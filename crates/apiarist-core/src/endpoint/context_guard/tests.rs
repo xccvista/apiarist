@@ -7,13 +7,12 @@ use serde_json::{json, Value};
 
 /// 临时目录与库同生命周期（本仓惯例：uuid 目录，不引入 tempfile）。
 struct TmpStore {
-    _dir: std::path::PathBuf,
     store: Store,
+    _dir: crate::testkit::TempDir,
 }
 
 fn tmp_store() -> TmpStore {
-    let _dir = std::env::temp_dir().join(format!("apiarist-ctxguard-test-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&_dir).expect("临时目录");
+    let _dir = crate::testkit::temp_dir("ctxguard-test");
     let store = Store::open(&_dir.join("apiarist.db")).expect("临时库");
     TmpStore { _dir, store }
 }

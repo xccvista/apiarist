@@ -21,7 +21,12 @@ use super::probe;
 use crate::state::Store;
 
 /// 提交身份（理由见模块文档末段）。
-const IDENT: [&str; 4] = ["-c", "user.name=apiarist", "-c", "user.email=apiarist@localhost"];
+const IDENT: [&str; 4] = [
+    "-c",
+    "user.name=apiarist",
+    "-c",
+    "user.email=apiarist@localhost",
+];
 
 /// 把 `dir` 工作区的全部改动（含未跟踪文件）提交到它当前所在分支。
 ///

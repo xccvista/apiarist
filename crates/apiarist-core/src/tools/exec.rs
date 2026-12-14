@@ -158,6 +158,18 @@ pub(super) async fn run_script(
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_shell_passes_the_script_as_one_noninteractive_argument() {
+        let script = r#"Write-Output "中文 路径""#;
+        let (program, args) = shell_invocation(script);
+
+        assert_eq!(program, "powershell");
+        assert_eq!(&args[..3], ["-NoProfile", "-NonInteractive", "-Command"]);
+        assert_eq!(args.len(), 4);
+        assert!(args[3].ends_with(script));
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn linux_shell_uses_login_command() {

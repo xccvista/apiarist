@@ -253,7 +253,10 @@ fn markdown_session_scene(assistant_content: &str) -> Scene {
                 {"id": "ep1", "name": "本地", "is_default": true, "models": ["m1"]}
             ]}),
         )
-        .reply("_apiarist/model/check", json!({"online": true, "latencyMs": 3}))
+        .reply(
+            "_apiarist/model/check",
+            json!({"online": true, "latencyMs": 3}),
+        )
         .reply(
             "session/list",
             json!({"sessions": [

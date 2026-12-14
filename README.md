@@ -12,7 +12,7 @@ apiarist 是一个本地优先的个人 agent 工作台，全部跑在你自己�
 - **视图（`crates/apiarist-view`）**：GPUI 原生桌面界面，可退出、可重连、可替换；状态不驻留视图。
 - **CLI（`crates/apiarist-cli`）**：全量 RPC 透传的 `apiarist` 命令，便于脚本化与无头调用。
 
-模型只经 OpenAI 兼容端点接入（`apiarist.toml` 的 `[[provider]]`），本地推理服务与云端 API 可互换。构建与运行见下文[快速开始](#快速开始v0)；第三方工具 / agent IDE 集成见 [docs/integration/README.md](docs/integration/README.md)。
+模型只经 OpenAI 兼容端点接入（`apiarist.toml` 的 `[[provider]]`），本地推理服务与云端 API 可互换。构建与运行见[Windows 快速开始](#windows-x64msvc)或 [Ubuntu 快速开始](#ubuntu)；第三方工具 / agent IDE 集成见 [docs/integration/README.md](docs/integration/README.md)。
 
 **对外集成**：第三方工具 / agent IDE 读取和调用 apiarist 的统一入口见 [docs/integration/README.md](docs/integration/README.md)（编排 RPC 时序、线协议接入、任务卡派发协议、文档与 skill 索引；机器可读清单 [manifest.json](docs/integration/manifest.json)）。
 
@@ -22,7 +22,7 @@ apiarist 是一个本地优先的个人 agent 工作台，全部跑在你自己�
 
 **阶段（2026-11-29）**：**代码事实**为 V0 + 原生 GUI + 工具 / 授权 / MCP，并已增量落地**项目 / 编排 / 资产 / 知识 / 行业包 / 收件箱 / 审计 / 能力账本 / 定时 / 设置**的账本、RPC、CLI 与视图页（schema v15；证据见 [V0](docs/research/probes/2026-11-09-v0/INDEX.md)、[GUI](docs/research/probes/2026-11-09-v1-view/INDEX.md)、[工具](docs/research/probes/2026-11-10-agent-tools/RESULT.md)、[MCP](docs/research/probes/2026-11-10-mcp/RESULT.md) 与本文 2026-11-28 追加段）。**设计事实**已扩展到完整产品规格：高保真原型 + [完整需求文档](docs/requirements/apiarist-requirements.md) 覆盖行业包 / 项目 / 知识投影 / 任务编排 / 治理 / 能力中心。原型与需求是 `DESIGN`，不是已实现能力；代码状态以 `crates/` 与证据包为准。
 
-**平台（2026-11-25）**：按用户裁定（[ADR 0012](docs/decisions/0012-ubuntu-26-platform-pivot.md)），当前唯一目标环境改为**物理机 Ubuntu 26.04 LTS**；Windows 与 OS 级沙箱暂时后置。现有全部实机证据来自 Windows，降级为**历史事实**，不再作为当前环境的验收前提。
+**平台（2026-12-14）**：保留 Ubuntu 26.04 LTS 构建入口，补齐 Windows x64（MSVC）原生构建和运行。此前的平台取舍见 [ADR 0012](docs/decisions/0012-ubuntu-26-platform-pivot.md)。两端均未实现 OS 级沙箱。
 
 **2026-11-10 追加**：按用户裁定（[ADR 0006](docs/decisions/0006-agent-tools-and-permission.md)）落地 **会话独立工作目录（自动分配 + 可改绑）、六个模型工具、PowerShell 脚本执行、环境变量读取与分级授权记忆**，并在 CLI（终端确认）与原生视图（授权面板）两侧接通。Windows 实机端到端验证 **29/29 断言通过**，见 [实机证据](docs/research/probes/2026-11-10-agent-tools/RESULT.md)。
 
@@ -76,6 +76,32 @@ apiarist 是一个本地优先的个人 agent 工作台，全部跑在你自己�
 
 ## 快速开始（V0）
 
+### Windows x64（MSVC）
+
+已构建时，直接双击 `dist\apiarist-view.exe`。**请将 `apiarist.exe` 和 `apiarist-view.exe` 放在同一目录**。桌面版自动启动内核，正常关窗时会关闭自己启动的内核；如果已经手动启动了内核，则只连接，不代为关闭。
+
+从源码构建：安装 Git for Windows、Visual Studio 2022 Build Tools（「使用 C++ 的桌面开发」，含 MSVC x64 工具和 Windows SDK），通过 rustup 安装稳定版 `x86_64-pc-windows-msvc` 工具链。提交门禁另需 Git Bash 和 Python 3。在仓库根目录打开 PowerShell：
+
+```powershell
+.\scripts\build.bat             # 默认 debug；优化构建改用 .\scripts\build.bat release
+.\dist\apiarist-view.exe
+```
+
+重新构建前请先关闭占用这两个 exe 的程序。脚本默认保留编译缓存。无需桌面版时，在一个终端运行 `.\dist\apiarist.exe serve`，再在另一个终端执行下列命令；桌面版已启动时可以直接使用 CLI：
+
+```powershell
+.\dist\apiarist.exe session list
+.\dist\apiarist.exe model check
+```
+
+- **对话需要模型服务**。启动前将 `apiarist.toml` 中 `[[provider]]` 的 `base_url` 和模型清单改为实际可用的 OpenAI 兼容服务，也可用 `$env:APIARIST_CONFIG` 指向自己的配置文件。修改后重启内核。若服务不需要鉴权，省略 `api_key`；否则推荐写 `api_key = "env:APIARIST_API_KEY"` 并在启动内核的环境里设置该变量。
+- Windows 凭据管理器按端点名称保存密钥，不同配置中的不同服务请用不同名称。写入失败时内核会告警并跳过该端点的本次导入，不会把密钥改存到 SQLite 明文字段。
+- 默认数据目录为 `%LOCALAPPDATA%\apiarist`，可用 `$env:APIARIST_DATA_DIR` 覆盖。Windows 继承目录访问权限，数据里有会话和内核连接令牌，请勿选用共享目录。
+
+2026-12-14 Windows x64 验证：`cargo test --workspace --locked --no-fail-fast` 为 1105 通过、0 失败、2 忽略（依赖内网模型服务）。另用 debug 构建验证桌面启动、CLI 会话、模拟服务流式工具调用、中文路径文本替换与关窗回收；不代表真实模型兼容性验证。
+
+### Ubuntu
+
 ```bash
 cargo build
 ./target/debug/apiarist serve                                    # 常驻内核（前台）
@@ -123,7 +149,7 @@ cargo build
 ./target/debug/apiarist events since --after 0 --client cli                # 按游标增量拉取可重放事件
 ```
 
-> **Linux 已知差异（[R2](docs/research/open-items/R2-linux-runtime-port.md)）**：`run_script` 已按平台选择 shell —— Linux `bash -lc`（`APIARIST_SHELL` 可覆盖）、Windows PowerShell。`scripts/build.bat` 是 Windows 历史产物，当前不维护；Linux 用 `./scripts/build.sh`（`release` / `--full-clean`，产物落 `dist/`）。
+> **Linux 已知差异（[R2](docs/research/open-items/R2-linux-runtime-port.md)）**：`run_script` 已按平台选择 shell —— Linux `bash -lc`（`APIARIST_SHELL` 可覆盖）、Windows PowerShell。Windows 用 `scripts\build.bat`，Linux 用 `./scripts/build.sh`（`release` / `--full-clean`，产物落 `dist/`）。
 
 模型服务也可由**配置文件**提供：根目录 `apiarist.toml` 的 `[[provider]]` 块（内核启动时读取并加载，模型清单自动从 `/models` 路由拉取；查找顺序 `$APIARIST_CONFIG` → 从当前目录逐级向上 → 从可执行文件目录逐级向上 → 数据目录，向上递归以兼容从 `dist/`、`target/debug/` 等子目录启动）。每次新建会话自动做两项预检并随 `session/new` 返回：**检查模型**（在线清单校验，失败回退库内缓存）与**检查上下文**（装配参数合法性）。
 
@@ -470,7 +496,7 @@ scripts/verify-tool-profile.mjs  工具调用契约档位的端到端验证（�
 scripts/probe-strata-function-calling.mjs  真实部署的函数调用契约探测（/props 自述 + chat 请求矩阵）
 scripts/verify-view-kernel-lifecycle.mjs  视图↔内核进程树 / 无控制台 / 启停绑定 / 优雅停机 / 强杀兜底的端到端验证
 scripts/verify-view-copy.py  视图整条复制 / 选区复制 / 提示条的端到端验证
-scripts/build.bat             Windows 构建入口（历史产物；当前目标平台为 Ubuntu，不维护）
+scripts/build.bat             Windows 原生构建入口（MSVC；输出两个 exe 到 dist/）
 scripts/build.sh              同上（Git Bash 版）
 docs/product.md               产品定义、用户裁定、能力域、非目标
 docs/architecture.md          分层架构、会话工作区、ACP 通道、数据契约

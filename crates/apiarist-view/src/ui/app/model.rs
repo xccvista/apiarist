@@ -82,7 +82,10 @@ impl ApiaristView {
             })
             .ok();
             let r = client
-                .call("_apiarist/model/check", json!({ "endpointId": endpoint_id }))
+                .call(
+                    "_apiarist/model/check",
+                    json!({ "endpointId": endpoint_id }),
+                )
                 .await;
             this.update(cx, |this, cx| {
                 let st = this.model_checks.entry(endpoint_id.clone()).or_default();

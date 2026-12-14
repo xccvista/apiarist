@@ -47,11 +47,17 @@ run_gate "cargo fmt --all -- --check" cargo fmt --all -- --check
 run_gate "cargo clippy --workspace --all-targets -- -D warnings" \
   cargo clippy --workspace --all-targets -- -D warnings
 run_gate "单文件行数 < 300（无豁免需登记理由）" bash scripts/check_rs_lines.sh
-run_gate "生产代码零 panic（unwrap/expect/panic）" python3 scripts/unwrap_scan.py --gate
+# Windows 的 Python 安装通常只有 python.exe，也可能有不能运行的商店 python3 别名。
+python_cmd=python3
+if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && python -c 'import sys; sys.exit(sys.version_info.major != 3)' 2>/dev/null; then
+  python_cmd=python
+fi
+export PYTHONUTF8=1
+run_gate "生产代码零 panic（unwrap/expect/panic）" "$python_cmd" scripts/unwrap_scan.py --gate
 # 性能门禁（B7）：只在 Cargo.toml / 依赖 / 内核源码变化时跑——纯文档提交不值得
 # 烧一次全量构建；REGRESSION 即阻断（--gate 模式，噪声对也阻断防误判）。
 if printf '%s\n' "$staged" | grep -qE '^Cargo\.(toml|lock)$|^crates/apiarist-core/src/'; then
-  run_gate "性能回归预算（B7，5 对采样）" python3 scripts/perf_gate.py --gate
+  run_gate "性能回归预算（B7，5 对采样）" "$python_cmd" scripts/perf_gate.py --gate
 fi
 
 echo "pre-commit: Rust 门禁全绿"

@@ -166,17 +166,13 @@ async fn glob_tool_modified_sort_puts_newest_first() {
     std::fs::create_dir_all(&wd).unwrap();
     let a = wd.join("a.txt");
     let b = wd.join("b.txt");
-    std::fs::write(&a, "a\n").unwrap();
-    std::fs::write(&b, "b\n").unwrap();
-    // mtime 显式固定（不用当前时间，避免 flaky）：b 比 a 新。
-    std::fs::File::open(&a)
-        .unwrap()
-        .set_modified(UNIX_EPOCH + Duration::from_secs(100))
-        .unwrap();
-    std::fs::File::open(&b)
-        .unwrap()
-        .set_modified(UNIX_EPOCH + Duration::from_secs(200))
-        .unwrap();
+    // Windows 设置 mtime 需要写句柄；固定两份时间，不依赖文件系统时钟精度。
+    for (path, seconds) in [(a, 100), (b, 200)] {
+        std::fs::File::create(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    }
     let broker = Broker::new();
     let store = temp_store(&root);
     let (out_tx, _out_rx) = mpsc::channel::<String>(8);

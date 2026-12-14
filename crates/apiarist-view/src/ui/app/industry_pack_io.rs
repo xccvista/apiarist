@@ -20,7 +20,8 @@ impl ApiaristView {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_secs())
                             .unwrap_or(0);
-                        let path = std::env::temp_dir().join(format!("apiarist-industry-{ts}.json"));
+                        let path =
+                            std::env::temp_dir().join(format!("apiarist-industry-{ts}.json"));
                         let payload = json!({ "packs": packs });
                         match std::fs::write(
                             &path,

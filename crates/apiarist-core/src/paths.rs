@@ -1,5 +1,6 @@
 //! 本机路径约定。V0 只用三个位置：状态库、端点信息、日志。
 
+#[cfg(unix)]
 use crate::logging::LogErr;
 
 use std::path::{Path, PathBuf};

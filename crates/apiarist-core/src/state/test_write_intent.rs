@@ -141,4 +141,30 @@ mod tests {
         assert_eq!(queued.len(), 1, "获准会话应退出队列");
         assert_eq!(queued[0].session_id, "s3");
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_path_aliases_share_one_writer_and_query_key() {
+        let dir = temp_dir();
+        let store = Store::open(&dir.join("apiarist.db")).unwrap();
+        for (extended, plain) in [
+            (r"\\?\D:\工作 区\Note.md", "d:/工作 区/note.md"),
+            (r"\\?\UNC\server\share\Note.md", r"\\SERVER\share\note.md"),
+        ] {
+            let first = store
+                .claim_write_intent("s1", extended, None, None)
+                .unwrap();
+            let second = store.claim_write_intent("s2", plain, None, None).unwrap();
+
+            assert!(matches!(first, WriteIntentClaim::Granted(_)));
+            assert!(
+                matches!(second, WriteIntentClaim::Conflict { holder_session, .. } if holder_session == "s1")
+            );
+            let queued = store
+                .list_write_intents(Some(extended), Some("queued"), 10)
+                .unwrap();
+            assert_eq!(queued.len(), 1);
+            assert_eq!(queued[0].session_id, "s2");
+        }
+    }
 }

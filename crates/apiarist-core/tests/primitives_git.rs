@@ -37,7 +37,8 @@ struct Fixture {
 impl Fixture {
     /// 建夹具。调用方必须已持有 [`DATA_DIR_LOCK`]（内部会改写 APIARIST_DATA_DIR）。
     fn new(tag: &str) -> Self {
-        let base = std::env::temp_dir().join(format!("apiarist-wt-git-{tag}-{}", uuid::Uuid::new_v4()));
+        let base =
+            std::env::temp_dir().join(format!("apiarist-wt-git-{tag}-{}", uuid::Uuid::new_v4()));
         let data = base.join("data");
         let repo = base.join("repo");
         std::fs::create_dir_all(&data).expect("创建数据目录");

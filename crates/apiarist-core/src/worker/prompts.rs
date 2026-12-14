@@ -20,7 +20,8 @@ use super::*;
 ///
 /// 全文与理由在 `docs/design/worker-execution-spec.md`。这里只放**每轮都必须在场**的
 /// 四条硬要求，长理由不进 system——它每轮都占预算。
-const EXEC_SYSTEM_BASE: &str = "你是 apiarist 的编排 worker。只完成给定任务，输出可核对的交付正文；\
+const EXEC_SYSTEM_BASE: &str =
+    "你是 apiarist 的编排 worker。只完成给定任务，输出可核对的交付正文；\
 不要声称执行了未执行的动作，也不要补充与任务无关的内容。\
 需要产出文件时，必须实际调用 write_file 工具（path 只写文件名，会自动落到交付目录）；\
 只在正文里贴代码或写 shell 命令并声称已保存，都不算完成。\
@@ -257,10 +258,11 @@ pub(crate) fn build_window_messages(batch: &WindowBatch) -> Vec<ChatMessage> {
     vec![
         ChatMessage {
             role: "system".into(),
-            content: "你是 apiarist 的编排窗口核对器。一批事件已在合并窗口内汇总，只做一次概要判断：\
+            content:
+                "你是 apiarist 的编排窗口核对器。一批事件已在合并窗口内汇总，只做一次概要判断：\
 是否出现重复失败、租约异常、谎报完成、终态冲突等风险。你只给建议，不改写任务终态。\
 只输出严格 JSON：{\"risk\":\"none|low|high\",\"summary\":\"不超过 120 字\"}"
-                .into(),
+                    .into(),
             ..Default::default()
         },
         ChatMessage {

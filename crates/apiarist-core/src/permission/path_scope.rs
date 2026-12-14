@@ -20,22 +20,24 @@ pub(crate) fn canonical_grant_scope(p: &Path) -> PathBuf {
 ///
 /// Windows 含盘符根与 UNC 共享根；Unix 只有 `/`。
 pub(crate) fn is_root_like(p: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        let s = p.to_string_lossy().replace('/', "\\");
-        let t = s.trim_end_matches('\\');
-        if t.len() == 2 && t.ends_with(':') {
-            return true; // "D:"
-        }
-        if t.starts_with("\\\\") {
-            return t.matches('\\').count() <= 3; // \\server\share
-        }
-        t.is_empty() || t == "\\"
-    }
-    #[cfg(not(windows))]
-    {
-        p.parent().is_none()
-    }
+    p.parent().is_none()
+}
+
+/// 标准库 canonicalize 返回扩展路径，工具与 Git 通常使用普通路径。
+/// 只合并盘符与 UNC 两种已知别名，不把其他设备路径当作普通目录。
+#[cfg(windows)]
+pub(crate) fn windows_path_key(path: &str) -> String {
+    use std::path::{Component, Prefix};
+    let key = path.replace('/', "\\");
+    let ordinary = match Path::new(&key).components().next() {
+        Some(Component::Prefix(p)) => match p.kind() {
+            Prefix::VerbatimDisk(_) => key[4..].to_owned(),
+            Prefix::VerbatimUNC(..) => format!(r"\\{}", &key[8..]),
+            _ => key,
+        },
+        _ => key,
+    };
+    ordinary.to_lowercase()
 }
 
 /// 路径前缀覆盖判定：按目录边界，避免 `/out` 命中 `/outside`。
@@ -46,7 +48,7 @@ pub fn covers_path(target: &Path, prefix: &Path) -> bool {
     fn key(p: &Path) -> String {
         #[cfg(windows)]
         {
-            return p.to_string_lossy().replace('/', "\\").to_lowercase();
+            windows_path_key(&p.to_string_lossy())
         }
         #[cfg(not(windows))]
         {

@@ -1,7 +1,7 @@
 //! 侧栏这一侧的 tab 状态与渲染：激活哪个文档、详情怎么回填、卡片怎么画。
 
-use chrono::Utc;
 use apiarist_core::logging::LogErr;
+use chrono::Utc;
 use gpui_kit::InteractiveElement;
 use gpui_kit::StatefulInteractiveElement;
 use serde_json::{json, Value};

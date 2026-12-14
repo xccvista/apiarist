@@ -60,17 +60,15 @@ fn scope() -> ScopeRow {
     }
 }
 
-#[cfg(unix)]
-fn temp_store() -> (Arc<Store>, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("apiarist-worker-test-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
+// 守卫先绑定，保证 Windows 在清理目录前先释放 SQLite 文件句柄。
+fn temp_store() -> (crate::testkit::TempDir, Arc<Store>) {
+    let dir = crate::testkit::temp_dir("worker-test");
     let store = Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     store.ensure_default_project().unwrap();
-    (store, dir)
+    (dir, store)
 }
 
 /// 测试用执行运行时：不接 MCP（空注册表 = 工具面只有内建全集）。
-#[cfg(unix)]
 fn test_runtime(store: &Arc<Store>) -> Arc<crate::agent::AgentRuntime> {
     let broker = Arc::new(crate::permission::Broker::with_store(store.clone()));
     let mcp = Arc::new(crate::mcp::McpRegistry::with_store(
@@ -87,7 +85,6 @@ fn test_runtime(store: &Arc<Store>) -> Arc<crate::agent::AgentRuntime> {
     )
 }
 
-#[cfg(unix)]
 fn cmd_task(command: &str) -> TaskRow {
     TaskRow {
         id: "ct1".into(),

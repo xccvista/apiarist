@@ -155,7 +155,10 @@ fn portable_candidates_stay_inside_the_release_dir() {
     let c = super::portable_config_candidates(&root);
 
     // Assert: 顺序 = 释放目录直下 → data/ 子目录，恰好两条、无向上搜索条目
-    assert_eq!(c, vec![root.join("apiarist.toml"), root.join("data/apiarist.toml")]);
+    assert_eq!(
+        c,
+        vec![root.join("apiarist.toml"), root.join("data/apiarist.toml")]
+    );
 }
 
 /// `config_candidates` 结构契约：非空、末位为数据目录 apiarist.toml、无重复路径。

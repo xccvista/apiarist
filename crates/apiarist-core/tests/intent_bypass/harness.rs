@@ -7,11 +7,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::State;
-use axum::http::{header, StatusCode};
-use axum::response::IntoResponse;
-use axum::routing::{any, post};
-use axum::Router;
 use apiarist_core::endpoint::{ws_handler, App, AppConfig};
 use apiarist_core::mcp::McpRegistry;
 use apiarist_core::models::ModelManager;
@@ -19,6 +14,11 @@ use apiarist_core::orchestrator::Orchestrator;
 use apiarist_core::permission::Broker;
 use apiarist_core::state::{CapabilityInput, Store};
 use apiarist_core::sync_ext::MutexExt;
+use axum::extract::State;
+use axum::http::{header, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::{any, post};
+use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;

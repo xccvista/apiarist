@@ -222,12 +222,11 @@ fn task_result_claim_and_evidence_are_compact() {
 }
 
 /// v26：pipeline 下游任务能拿到直接上游的完成声明与产物摘录。
-#[cfg(unix)]
 #[test]
 fn upstream_claim_and_artifacts_enter_downstream_prompt() {
     use crate::state::{ScopeInput, TaskInput};
 
-    let (store, dir) = super::temp_store();
+    let (_dir, store) = super::temp_store();
     let scope = store
         .create_scope(ScopeInput {
             isolation: "none",
@@ -291,5 +290,4 @@ fn upstream_claim_and_artifacts_enter_downstream_prompt() {
         msgs[1].content.contains("上游已完成抽取"),
         "下游 user 消息应带上游声明"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }

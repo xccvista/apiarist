@@ -37,7 +37,8 @@ impl PidRecord {
     /// 手动 `apiarist serve` 没有这些变量 → 记为 `external`，启动判定时只会被复用、
     /// 不会被回收。
     pub fn current() -> Self {
-        let owner = std::env::var("APIARIST_KERNEL_OWNER").unwrap_or_else(|_| "external".to_string());
+        let owner =
+            std::env::var("APIARIST_KERNEL_OWNER").unwrap_or_else(|_| "external".to_string());
         let view_pid = std::env::var("APIARIST_VIEW_PID")
             .ok()
             .and_then(|v| v.trim().parse().ok());

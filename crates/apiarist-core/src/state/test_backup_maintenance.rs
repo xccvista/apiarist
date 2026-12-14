@@ -57,7 +57,7 @@ mod tests {
             "apiarist-backup-v30-20261202T000000Z.db", // v30 次旧 → 删
             "apiarist-backup-v30-20261203T000000Z.db", // v30 最新 → 留
             "apiarist-backup-v31-20261201T000000Z.db", // v31 仅一份 → 留
-            "random-notes.db",                     // 不可解析 → 永不删
+            "random-notes.db",                         // 不可解析 → 永不删
         ] {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
@@ -118,9 +118,12 @@ mod tests {
             !dir.join("apiarist-backup-v30-20261211T120000Z.db").exists(),
             "同时间戳按序号排序，seq=0 最先被删"
         );
-        assert!(!dir.join("apiarist-backup-v30-20261211T120000Z-1.db").exists());
+        assert!(!dir
+            .join("apiarist-backup-v30-20261211T120000Z-1.db")
+            .exists());
         assert!(
-            dir.join("apiarist-backup-v30-20261211T120000Z-2.db").exists(),
+            dir.join("apiarist-backup-v30-20261211T120000Z-2.db")
+                .exists(),
             "序号最大者视为最新，应保留"
         );
     }

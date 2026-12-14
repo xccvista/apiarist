@@ -1,0 +1,4 @@
+# Git Bash cannot execute CRLF shebangs on Windows.
+.githooks/* text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf

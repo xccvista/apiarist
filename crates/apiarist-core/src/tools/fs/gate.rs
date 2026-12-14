@@ -12,7 +12,7 @@ use anyhow::Result;
 
 use serde_json::json;
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use tokio::sync::watch;
 
@@ -27,50 +27,35 @@ const PROTECTED_SYSTEM_DIRS: &[&str] = &[
 /// home 直下敏感子目录（与 `$HOME` 拼接后比较；凭据不可变区）。
 const PROTECTED_HOME_DIRS: &[&str] = &[".ssh", ".gnupg", ".password-store"];
 
-/// 词法归一：按组件折叠 `..`（弹不出根），防 `/etc/../usr` 类绕道。不解析符号链接——
-/// 符号链接绕道属 OS 沙箱远期项（规格 D7），本层定位「防误不防攻」。
-fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::Prefix(p) => out.push(p.as_os_str()),
-            Component::RootDir => out.push(std::path::MAIN_SEPARATOR.to_string()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::Normal(s) => out.push(s),
-        }
-    }
-    out
-}
-
-/// 目标是否落在受保护目录内（或恰为受保护目录 / 根本身）；命中返回该受保护祖先。
-/// 纯函数：`home` 注入便于测试；`None` 时跳过 home 敏感目录检查。
-pub(in crate::tools) fn protected_ancestor(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    let abs = normalize_lexical(path);
-    let text = abs.to_string_lossy().into_owned();
-    if text == "/" {
-        return Some(PathBuf::from("/"));
+/// 写保护只作词法匹配，不取代操作系统沙箱。目标与授权前缀用同一套路径规则。
+fn protected_ancestor(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let abs = normalize(path);
+    if abs.has_root() && crate::permission::is_root_like(&abs) {
+        return Some(abs);
     }
     for dir in PROTECTED_SYSTEM_DIRS {
-        // 组件边界比较："/etcx" 不是 "/etc" 的内目录，字符串前缀会误判。
-        if text == *dir || text.starts_with(&format!("{dir}/")) {
-            return Some(PathBuf::from(*dir));
+        if abs.starts_with(dir) {
+            return Some(PathBuf::from(dir));
         }
     }
-    if let Some(home) = home {
-        let home_norm = normalize_lexical(home);
-        if let Ok(rest) = abs.strip_prefix(&home_norm) {
-            if let Some(Component::Normal(name)) = rest.components().next() {
-                let name = name.to_string_lossy();
-                if PROTECTED_HOME_DIRS.contains(&name.as_ref()) {
-                    return Some(home_norm.join(name.as_ref()));
-                }
+    #[cfg(windows)]
+    for var in [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+    ] {
+        if let Some(dir) = std::env::var_os(var).map(PathBuf::from) {
+            if dir.is_absolute() && covers_path(&abs, &dir) {
+                return Some(dir);
             }
         }
     }
-    None
+    let home = normalize(home?);
+    PROTECTED_HOME_DIRS
+        .iter()
+        .map(|name| home.join(name))
+        .find(|dir| covers_path(&abs, dir))
 }
 
 /// 文件系统访问门控。`write` 区分读/写（写其他会话目录硬拒绝）；`dir_op` 影响记忆前缀。
@@ -86,6 +71,9 @@ pub(in crate::tools) async fn gate_fs(
     // D7 trash 护栏：写侧对受保护目录祖先一律硬拒绝（与「写其他会话目录」同级
     // 硬边界，授权 / worker 模式都绕不开；读侧与目录列举不受影响）。
     if write {
+        #[cfg(windows)]
+        let home = std::env::home_dir();
+        #[cfg(not(windows))]
         let home = std::env::var_os("HOME").map(PathBuf::from);
         if protected_ancestor(target, home.as_deref()).is_some() {
             return Ok(Authz::Denied(DenyReason::Refused));
@@ -249,5 +237,32 @@ mod tests {
     fn home_check_is_skipped_when_home_is_absent() {
         assert!(protected_ancestor(Path::new("/home/u/.ssh/x"), None).is_none());
         assert!(protected_ancestor(Path::new("/etc/passwd"), None).is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn drive_and_share_roots_are_protected_but_not_their_whole_subtrees() {
+        for root in [r"D:\", r"\\server\share", r"\\?\UNC\server\share\"] {
+            let path = Path::new(root);
+            assert!(protected_ancestor(path, None).is_some(), "{root}");
+            assert!(protected_ancestor(&path.join("work"), None).is_none());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_system_and_profile_checks_respect_case_and_boundaries() {
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let home = Path::new(r"D:\Users\开发");
+
+        assert_eq!(
+            protected_ancestor(&system.join("System32"), None),
+            Some(system)
+        );
+        assert_eq!(
+            protected_ancestor(Path::new(r"d:/users/开发/tmp/../.SSH/key"), Some(home)),
+            Some(home.join(".ssh"))
+        );
+        assert!(protected_ancestor(&home.join(".ssh-backup"), Some(home)).is_none());
     }
 }

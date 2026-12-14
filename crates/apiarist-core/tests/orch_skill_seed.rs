@@ -3,11 +3,17 @@
 //! 不写内联单测的原因：`builtin_skill.rs` 行数余量已被 1.3.0 正文用满（门禁 <300），
 //! 且标记解析 / 按段比较 / 备份覆盖都是内部实现，公开函数行为可全覆盖。
 
-use apiarist_core::capability::{ensure_orch_skill, orch_skill_dir, ORCH_SKILL_MD, ORCH_SKILL_VERSION};
+use apiarist_core::capability::{
+    ensure_orch_skill, orch_skill_dir, ORCH_SKILL_MD, ORCH_SKILL_VERSION,
+};
 use std::path::{Path, PathBuf};
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("apiarist-orch-skill-{}-{}", tag, std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "apiarist-orch-skill-{}-{}",
+        tag,
+        std::process::id()
+    ));
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).expect("建临时目录");
     dir

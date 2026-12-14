@@ -1,5 +1,6 @@
 //! Store 内部辅助函数与行映射器。
 
+#[cfg(unix)]
 use crate::logging::LogErr;
 
 use super::*;

@@ -43,7 +43,11 @@ pub(super) fn find_kernel_exe() -> Result<std::path::PathBuf> {
     }
     if let Ok(me) = std::env::current_exe() {
         if let Some(dir) = me.parent() {
-            let sibling = dir.join(if cfg!(windows) { "apiarist.exe" } else { "apiarist" });
+            let sibling = dir.join(if cfg!(windows) {
+                "apiarist.exe"
+            } else {
+                "apiarist"
+            });
             if sibling.is_file() {
                 return Ok(sibling);
             }

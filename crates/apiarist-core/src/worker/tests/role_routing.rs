@@ -2,7 +2,6 @@
 //! （任务模型 > 角色绑定 > 父会话模型 > 默认端点）、未知模型名回落、
 //! 角色 prompt 进 worker 首条消息、无模型配置时 RoutingWorker 的可用性边界。
 
-#[cfg(unix)]
 use super::{cmd_task, temp_store, test_runtime};
 use super::{scope, task};
 use crate::models::ModelManager;
@@ -85,10 +84,9 @@ fn make_task(
 
 /// 验收①：绑定 implement→radiance 后建 role="implement" 任务，
 /// resolve_for 命中绑定模型；任务自带模型仍优先于角色绑定。
-#[cfg(unix)]
 #[test]
 fn resolve_for_role_binding_hits_bound_model() {
-    let (store, dir) = temp_store();
+    let (_dir, store) = temp_store();
     let models = Arc::new(ModelManager::new(store.clone()));
     // 默认端点挂别的模型、绑定模型挂非默认端点：命中绑定才证明链走了角色档。
     models
@@ -138,14 +136,12 @@ fn resolve_for_role_binding_hits_bound_model() {
     // 角色 prompt 能从绑定条目读出（进首条消息见下一条验收）。
     let prompt = w.role_prompt_for(&t).expect("应读到角色 prompt");
     assert!(prompt.contains("你扮演实现角色"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 验收②：绑定未知模型名 → warn 回落默认端点，不报错。
-#[cfg(unix)]
 #[test]
 fn resolve_for_unknown_role_model_falls_back_to_default() {
-    let (store, dir) = temp_store();
+    let (_dir, store) = temp_store();
     let models = Arc::new(ModelManager::new(store.clone()));
     models
         .upsert(
@@ -165,14 +161,12 @@ fn resolve_for_unknown_role_model_falls_back_to_default() {
     let (ep, model) = w.resolve_for(&t).expect("未知模型名应回落而非报错");
     assert_eq!(ep.id, "ep-default");
     assert_eq!(model, "fallback-model");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 链第三档：无任务模型、无角色，只挂父会话 → 命中会话模型。
-#[cfg(unix)]
 #[test]
 fn resolve_for_falls_back_to_parent_session_model() {
-    let (store, dir) = temp_store();
+    let (_dir, store) = temp_store();
     let models = Arc::new(ModelManager::new(store.clone()));
     models
         .upsert(
@@ -216,7 +210,6 @@ fn resolve_for_falls_back_to_parent_session_model() {
     let (ep, model) = w.resolve_for(&t).expect("解析应成功");
     assert_eq!(ep.id, "ep-sess");
     assert_eq!(model, "sess-model");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 验收③：角色 prompt 出现在 worker 首条消息（系统消息）；未绑定角色不出现。
@@ -245,10 +238,9 @@ fn role_prompt_appears_in_first_message() {
 
 /// 未配置默认端点时 RoutingWorker 的可用性边界：llm 子任务不可派发，
 /// command 子任务不受模型配置影响。
-#[cfg(unix)]
 #[tokio::test]
 async fn routing_worker_runs_command_without_model_config() {
-    let (store, dir) = temp_store();
+    let (_dir, store) = temp_store();
     let worker = RoutingWorker::new(test_runtime(&store));
     // 未配置默认端点：llm 子任务不可派发，command 子任务不受影响。
     assert!(!worker.available());
@@ -269,5 +261,4 @@ async fn routing_worker_runs_command_without_model_config() {
     assert_eq!(out.result.kind, "command");
     assert_eq!(out.result.status, "succeeded");
     assert_eq!(out.result.artifacts[0]["stdout_head"], "routed-ok");
-    let _ = std::fs::remove_dir_all(&dir);
 }

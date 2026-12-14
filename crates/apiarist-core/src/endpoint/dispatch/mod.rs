@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use super::*;
 
+mod apiarist;
 mod asset;
 mod audit;
 mod capability;
 mod chain;
 mod changeset;
-mod apiarist;
 mod draft;
 mod events;
 mod inbox;

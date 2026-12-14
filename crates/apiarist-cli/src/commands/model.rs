@@ -82,7 +82,11 @@ pub(crate) async fn model_cmd(cmd: ModelCmd) -> Result<()> {
                 std::process::exit(1);
             }
             let r = c
-                .call("_apiarist/model/check", json!({ "endpointId": target }), |_| {})
+                .call(
+                    "_apiarist/model/check",
+                    json!({ "endpointId": target }),
+                    |_| {},
+                )
                 .await?;
             println!(
                 "端点 {} | 连通={} | {} | 模型清单 {:?}",

@@ -11,7 +11,8 @@ use tokio::sync::mpsc;
 
 /// 临时库 + 默认项目 + 一个绑定该项目的会话；返回 (store, session_id, project_id, 临时目录)。
 fn setup() -> (std::sync::Arc<Store>, String, String, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = std::sync::Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     let pid = store.ensure_default_project().unwrap().id;
@@ -103,7 +104,8 @@ fn orch_create_lands_scope_tasks_echo_and_audit() {
 
 #[test]
 fn orch_create_rejects_unbound_session() {
-    let dir = std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = std::sync::Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     // 会话不绑定项目。
@@ -184,7 +186,8 @@ fn orch_cancel_task_marks_cancelled() {
 
 #[test]
 fn orch_create_parses_command_tasks_and_default_model() {
-    let dir = std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = std::sync::Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     let pid = store.ensure_default_project().unwrap().id;

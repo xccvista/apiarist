@@ -4,6 +4,16 @@ use super::*;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 
+// 文件工具和资产表可能分别传入普通与扩展路径。逻辑键（如 knowledge://）保持原样。
+#[cfg(windows)]
+fn intent_key(path: &str) -> String {
+    if std::path::Path::new(path).is_absolute() {
+        crate::permission::windows_path_key(path)
+    } else {
+        path.to_owned()
+    }
+}
+
 impl Store {
     /// 回收过期写意图：带 lease 的以 `lease_until` 为准；无 lease 的短写按
     /// [`WRITE_INTENT_STALE_MS`] 空闲回收，覆盖进程在 claim 后崩溃的情况。
@@ -38,6 +48,10 @@ impl Store {
         baseline_hash: Option<&str>,
         lease_until: Option<i64>,
     ) -> Result<WriteIntentClaim> {
+        #[cfg(windows)]
+        let path = intent_key(path);
+        #[cfg(windows)]
+        let path = path.as_str();
         self.reclaim_write_intents()?;
         let now = now_ms();
         let conn = self.conn();
@@ -182,6 +196,8 @@ impl Store {
         state: Option<&str>,
         limit: i64,
     ) -> Result<Vec<WriteIntentRow>> {
+        #[cfg(windows)]
+        let path = path.map(intent_key);
         let conn = self.conn();
         let mut stmt = conn.prepare(&format!(
             "{WRITE_INTENT_SELECT}

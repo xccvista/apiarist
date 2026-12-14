@@ -135,8 +135,10 @@ mod view_state_tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("apiarist-view-state-{}-{unique}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "apiarist-view-state-{}-{unique}",
+            std::process::id()
+        ));
         let path = dir.join("view-state.json");
         let st = ViewState {
             tabs: vec!["s1".to_string()],

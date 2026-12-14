@@ -111,6 +111,7 @@ impl<T, E: std::fmt::Display> LogErr for Result<T, E> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync_ext::MutexExt;
     use std::sync::Mutex;
 
     /// 捕获 log 输出的替身（spec §6.1：手写替身，不引 mock 框架）。
@@ -127,8 +128,7 @@ mod tests {
         fn log(&self, record: &log::Record<'_>) {
             if self.enabled(record.metadata()) {
                 CAPTURED
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
+                    .lock_recover()
                     .push(format!("[{}] {}", record.level(), record.args()));
             }
         }
@@ -140,13 +140,13 @@ mod tests {
     static GLOBAL_LOCK: Mutex<()> = Mutex::new(());
 
     fn with_capture<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
-        let _guard = GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        CAPTURED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let _guard = GLOBAL_LOCK.lock_recover();
+        CAPTURED.lock_recover().clear();
         // 首次安装成功，后续用例复用同一替身（install 失败无副作用）。
         let _ = log::set_boxed_logger(Box::new(CaptureLogger));
         log::set_max_level(log::LevelFilter::Warn);
         let r = f();
-        let out = std::mem::take(&mut *CAPTURED.lock().unwrap_or_else(|e| e.into_inner()));
+        let out = std::mem::take(&mut *CAPTURED.lock_recover());
         (r, out)
     }
 
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn env_filter_parses_known_words() {
         // 进程级 env 与 log 门面全局状态：拿全局锁串行，测毕还原。
-        let _guard = GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = GLOBAL_LOCK.lock_recover();
         let saved = std::env::var("RUST_LOG").ok();
         for (word, expect) in [
             ("off", log::LevelFilter::Off),

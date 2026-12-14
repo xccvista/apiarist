@@ -26,7 +26,8 @@ impl Drop for Fixture {
 }
 
 fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!("apiarist-inbox-dispatch-{}", uuid::Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("apiarist-inbox-dispatch-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     store.ensure_default_project().unwrap();

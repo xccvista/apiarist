@@ -95,7 +95,8 @@ mod tests {
 
     /// 把内容写进临时文件并返回路径；调用方负责清理。
     fn temp_file(tag: &str, content: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("apiarist-b5-{tag}-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("apiarist-b5-{tag}-{}.json", std::process::id()));
         std::fs::write(&path, content).expect("临时文件写入失败");
         path
     }

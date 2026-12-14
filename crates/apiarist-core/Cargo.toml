@@ -30,6 +30,8 @@ uuid.workspace = true
 
 # Windows Job Object：把内核子进程与视图进程做生命周期硬绑定
 [target.'cfg(windows)'.dependencies]
+# 不启用原生后端时 keyring 3 回退到 mock，新建 Entry 无法读回已保存的模型密钥。
+keyring = { workspace = true, features = ["windows-native"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",

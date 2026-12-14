@@ -4,12 +4,12 @@ use gpui_kit::*;
 
 use crate::{palette, shell, view_state};
 
+pub(crate) mod apiarist_view;
 pub(crate) mod app;
 pub(crate) mod approval_countdown;
 pub(crate) mod approval_settle;
 pub(crate) mod asset_format;
 pub(crate) mod chain_view;
-pub(crate) mod apiarist_view;
 pub(crate) mod composer_ime;
 pub(crate) mod constants;
 pub(crate) mod ctx_meter;

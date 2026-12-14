@@ -28,7 +28,8 @@ impl Drop for Fixture {
 
 /// fixture：默认项目 + 一个真实落盘的文本资产（scratch）。
 fn fixture_with_asset(body: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("apiarist-asset-dispatch-{}", uuid::Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("apiarist-asset-dispatch-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("note.txt");
     std::fs::write(&file, body).unwrap();

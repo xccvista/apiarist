@@ -64,7 +64,10 @@ async fn enabled_mechanism_is_resident_and_carries_no_verdict() {
 
     // 机制段：告诉模型结论在哪、什么时候该读。
     assert_eq!(got, enabled_system(&app, None), "开启态只多机制段");
-    assert!(got.contains(".apiarist/intent.json"), "机制段要给出结论落点");
+    assert!(
+        got.contains(".apiarist/intent.json"),
+        "机制段要给出结论落点"
+    );
     assert!(got.contains("read_file"), "机制段要给出读取方式");
     // 关键护栏：词表取值一个都不许出现在 system 里——出现即说明结论被塞回提示词。
     for word in INTENT_VOCAB {
