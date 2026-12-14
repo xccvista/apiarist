@@ -1,14 +1,16 @@
 # 产品定义与边界
 
-日期：2026-11-07（2026-11-08 修订；2026-11-09 按 ADR 0005 同步视图选型；2026-11-24 按 ADR 0011 纳入 Skill / Spec / 插件与文本资产编辑；2026-11-25 按需求文档复核 `OPEN`，并按 ADR 0012 把目标平台改为物理机 Ubuntu 26.04） · 状态：规格文档，非任务状态库。标记体系见 [README](../README.md)。
+> 产品范围与裁定档案 · 2026-12-14 校对。现行要求由[开发指南](requirements/development-guide.md)管理；下表保留历史表述，不逐条代表现状。
 
 ## 1. 一句话定义
 
-**apiarist 是单用户、本机长期在线的个人 agent 工作台**：内核常驻并持有全部状态与权限，原生 GUI 按需打开、关闭即释放，模型能力全部来自远端服务。当前目标运行环境为**物理机 Ubuntu 26.04 LTS**（[ADR 0012](decisions/0012-ubuntu-26-platform-pivot.md)）；Windows 与 OS 级沙箱暂时后置，跨平台不是承诺。
+**apiarist 是单用户、本机运行的个人 Agent 工作台。** 内核掌管项目、任务、权限和审计，原生 GUI 与 CLI 共享内核。推理由独立服务提供。先确定项目，再发起工作、确认高风险动作、验收产物并追溯知识来源。
 
 它不是插件、不是一个 IDE 分支，也不是某个开发流程规范的执行器。
 
 ## 2. 用户裁定（`USER`）
+
+> 读表时先应用这些更新：U4 限制产品不内置推理，不排斥用户自建同机或局域网服务；U8/U16 的平台范围按 [ADR 0023 D9](decisions/0023-portable-portal-form.md) 更新，不同时解除 OS 沙箱后置。U19 已决定不保留 Ratatui。U21 是方案，当前 CLI 为 `audit list/export/verify`，容量告警与链完整性告警分开看 FR-GOV-06。
 
 | # | 裁定 | 日期 |
 |---|---|---|
@@ -41,26 +43,20 @@
 
 > U5 是目标设备档位，不是验收门槛；U3 明确禁止把任何候选数字（100/256 MiB、1/2 GiB 等）升格为指标。
 
-### 明确未裁定（`OPEN`）
+### 未决项与后续裁定
 
-> 2026-11-25 复核：交互与字段已由[完整需求文档](requirements/apiarist-requirements.md)定型为 `DESIGN` 的项不再重复列在产品 `OPEN`；本节只保留仍需产品/机制裁定的问题。`DESIGN` 不等于已实现。
+未决项统一维护在[开发指南 §10](requirements/development-guide.md)，包括治理数值、OS 隔离、项目删除、能力覆盖和模板归属。原生验证看[界面基线](requirements/ui-specification.md)，新交互看 [V2 目标](requirements/ui-v2-contract.md)。
 
-- OS 级沙箱的具体机制与默认档位；目标 Windows 版本与 edition（用途由 ADR 0004 重新定位）。**按 U16 与 [ADR 0012](decisions/0012-ubuntu-26-platform-pivot.md) 后置，不进入当前批次**；Linux 机制选型待主流程稳定后再做。
-- 内核数据契约与唯一写入入口：存储格式、事务边界、备份恢复与迁移路径（需单独 ADR）。
-- GPUI + GPUI Kit 的 **G2 正式人工验证**（原 Windows 用例改为 **Linux / Wayland 对应项**：中文 IME、高 DPI、多显示器、长历史为 go / no-go 项），见 [ADR 0005](decisions/0005-ui-framework-gpui-kit.md)。**版本、分进程与 loopback WS 已由 ADR 0005 / 0007 固定，不再是 OPEN。**
-- 是否保留 Ratatui 作为无 GUI 环境的应急入口。
-- 资产治理的数值：配额 / 保留期 / 容量阈值、lease 时长、引用信号权重与片段级提取、回收窗口数值。**机制已由 [ADR 0013](decisions/0013-asset-governance-baseline.md) 裁定（U17）**，数值待实测与产品裁定。
-- 插件宿主 P1–P7 与 Ratatui 已由 [ADR 0015](decisions/0015-plugin-boundary-and-terminal.md) 裁定（U19）；L0 规则 schema 与 GPUI 插槽实现仍待定。
-- Spec 的权威存储形态（文件 vs 状态库）与 claim / unknown / RTM 归属；检查器输出契约 schema（R11 / R10 遗留）。
+已明确：状态由内核与 SQLite 账本管理；[ADR 0015](decisions/0015-plugin-boundary-and-terminal.md) 规定声明式扩展边界和 CLI 方向。稳定插槽不等于任意插件宿主，见 FR-CAP-03/04。
 
 ## 3. 产品边界
 
 | 维度 | 边界 |
 |---|---|
-| 使用者与部署 | 单用户、本机、长期在线；内核常驻，GUI 可退出并重连 |
-| 目标平台 | **物理机 Ubuntu 26.04 LTS（当前唯一目标环境，[ADR 0012](decisions/0012-ubuntu-26-platform-pivot.md)）**；Windows 与 OS 沙箱暂时后置；不考虑 WSL2，跨平台不是承诺 |
-| 计算分布 | 调度、上下文装配、工具、工作区、状态在本机；推理在远端 |
-| 状态 | 内核是唯一有状态方；视图只持快照 + 事件游标，不持有批准状态 |
+| 使用者与部署 | 单用户本机；可独立运行内核，或由 GUI 拉起并在正常退出时回收 |
+| 目标平台 | Ubuntu 26.04 与 Windows x64 MSVC 原生构建；macOS 为后续阶段，见 ADR 0023 D9 |
+| 计算分布 | 调度、工具、工作区与账本在本机；通过兼容端点调用独立推理服务 |
+| 状态 | 内核掌管业务事实；视图持快照、游标与界面偏好，不持有批准权 |
 | 视图形态 | **原生 GUI（GPUI + GPUI Kit 为当前技术选型，[ADR 0005](decisions/0005-ui-framework-gpui-kit.md)）**，不做浏览器 / WebView |
 | **能力扩展** | 插件 / Skill / Spec 为声明式文本资产（插件与 Skill 可含脚本，执行仍需授权），MCP 为独立进程；文本资产可读可改，但保存仍走内核写意图与审计；不把声明当授权 |
 | **写入面** | **默认仅当前会话目录；跨会话目录禁写；共享路径由 L1 写意图仲裁；删除默认软删除 + 回收区** |
@@ -69,12 +65,16 @@
 | 多 agent | 单一控制台展示任务列表、详情、决策收件箱、资源面板；不为每个 agent 常开窗口 |
 | 资源 | 「高性能、低占用」为定性目标，以固定负载下的同负载实测对照裁定 |
 
-## 4. 七个能力域
+## 4. 产品目标与工程约束
+
+以下按用户目标和工程约束分组，不是导航数量或完成状态。开发分域和验证入口按[现行指南 §9](requirements/development-guide.md)。
 
 | 域 | 必须提供 | 详见 |
 |---|---|---|
-| 会话与任务 | 任务列表、详情、决策收件箱、资源面板、日志与 diff、批准输入 | [architecture.md](architecture.md) |
-| 权限与安全 | 路径授权根、动作前复检、写前批准、审计、OS 级沙箱（兜底） | [security.md](security.md) |
+| 会话与任务 | 会话装配、模型切换、编排内 DAG 与定时、待办干预、验收和归档 | [开发指南](requirements/development-guide.md) |
+| 行业与项目 | 浏览行业包与修订，预览项目、进入工作区、改绑三种意图分开 | [V2-10](requirements/ui-v2-contract.md) |
+| 知识与 Spec | 项目 Spec、源文档、真值裁决、证据来源与只读快照分开管理 | [ADR 0021](decisions/0021-knowledge-verdict-w1.md) |
+| 权限与安全 | 路径授权根、动作前复检、写前批准、审计、OS 级沙箱（目标，尚未启用） | [security.md](security.md) |
 | **会话资产** | 会话目录、写入仲裁、**冷归档（默认不删）**、成果升级、资产清单、改动透明与可回滚 | [ADR 0004](decisions/0004-session-workspace-and-asset-governance.md) |
 | **能力扩展** | 插件扩展点、Skill 指令包与严格执行、Spec 实施上下文、MCP 工具接入；四类能力的文本资产可查看与修改 | [ADR 0011](decisions/0011-skill-spec-plugin-scope.md) · [ADR 0010](decisions/0010-mcp-client-integration.md) |
 | 资源与性能 | 流式/分页/背压、虚拟列表、按需订阅、关窗释放、进程归属计量 | [evidence.md](research/evidence.md) |
@@ -92,7 +92,7 @@
 - 把 MCP 跨宿主通用性作为版本主目标；MCP 仅是内核可选的工具接入方式之一。
 - **浏览器视图、WebView 渲染、Electron / Tauri / Wails 桌面壳**。
 - **WSL2 开发环境；上游 goose 的 WSL2/Hermit 构建流程、Electron 桌面与文档站。**
-- **当前不承诺 Windows / macOS 交付**；Windows 实现与证据按 [ADR 0012](decisions/0012-ubuntu-26-platform-pivot.md) 后置，不以 Windows 读数作为 Linux 环境的验收前提。
+- 不以 Windows 结果代替 Linux 验收，反之亦然；不承诺已交付 macOS、跨平台安装器或 OS 级隔离。
 - **fork 整棵上游 goose**、上游本地推理组件、上游贡献者治理材料及其指令文件。
 - 公网服务、多用户、账号体系。
 - 数字内存指标、未实测的性能承诺、把二手评测或本机观察当结论。

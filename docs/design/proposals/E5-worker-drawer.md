@@ -1,3 +1,5 @@
+> **历史资料 · 未采纳为接口契约**。字段名和方法仅属旧提案，不作为实现依据或待办。见[文档地图](../../README.md)。
+
 1. 私有上下文从哪取：优先从 `orchestration/task/list` 返回的 task 对象中读取 `private_context`；若列表接口不返回完整上下文，则点击 task 后按 `task_id` 调 `orchestration/task/detail` 或 `orchestration/task/context` 补齐，并缓存到抽屉状态。
 2. claim/verdict 字段叫什么：沿用 task 对象中的 `claim` 与 `verdict` 两个字段；展示时读取 `claim.status`、`claim.claimed_by`、`claim.claimed_at`，以及 `verdict.status`、`verdict.reason`、`verdict.checked_at`。若后端实际为 snake_case，则兼容 `claim_status` / `verdict_status`。
 3. 产物在哪：产物从 task 对象的 `artifacts` 数组读取；每项展示 `name`、`path` 或 `url`、`size`、`created_at`。若 `artifacts` 缺失或为空，显示“无产物”。

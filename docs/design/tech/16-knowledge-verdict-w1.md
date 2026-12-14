@@ -1,5 +1,7 @@
 # 16 · 知识真值裁决（W1）详细设计
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：FR-KN、ADR 0021。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 日期：2026-12-06 · 状态：**`DESIGN`**（落代码前必须立 ADR）
 上游依据：[知识投影·资产账本调研](../../research/knowledge-projection-and-assets.md) §3.1 / §3.2 / §9.1(b) / §9.1(h) / §9.4 W1
 波次定位：**W1**（W2 渲染落盘、W3 自指资产、W4 读入口收敛 均以本文为数据地基）
@@ -518,7 +520,7 @@ for (name, stored, evidence, anchors, want) in [
 ## 14. 验收（交付时每波都要全绿）
 
 ```bash
-cargo test --workspace                                  # ≥434 passed
+cargo test --workspace                                  # 按本次实际结果验收
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 bash scripts/check_rs_lines.sh

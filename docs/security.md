@@ -1,6 +1,6 @@
 # 安全与隔离基线
 
-日期：2026-11-07（2026-11-08 修订重心；2026-11-25 按 ADR 0006 与需求文档复核状态） · 状态：技术设计定型（`DESIGN`）+ 一手事实（`FACT`）+ 已裁定（`USER`）。标记体系见 [README](../README.md)。本文与 [architecture.md](architecture.md) 配套；ACP 与 Windows 机制的一手依据见 [evidence.md](research/evidence.md)。
+> **授权不是隔离**。本页保留安全设计与历史选型，不是逐项实测。当前行为和缺口对照[开发指南 §5.1](requirements/development-guide.md)及[架构](architecture.md)。OS 级沙箱未启用；预检、进程回收和工作树都不能代替它。
 
 ## 1. 两层模型与当前优先级
 
@@ -29,7 +29,7 @@
 
 **已落地（2026-11-10，[ADR 0006](decisions/0006-agent-tools-and-permission.md)）**：上述判定在 `tools::gate_fs` / `permission::Broker` 中成为平台侧强制的路径——工作目录内免确认；写其他会话目录**先于授权硬拒绝（D2）**；其余目录外访问、`run_script`、`get_env` 经 `permission/request` → `permission/reply`；视图提交的裁定只是输入事件。授权按分级记忆（路径前缀 / 类别，本会话有效），盘符根与 UNC 根不记忆；超时 300s 按拒绝、轮次取消按取消并推 `permission/resolved`。
 
-> **必须同时声明的残余风险**：这套判定是**进程内约定级**，不是 B 层 OS 隔离。`run_script` 由 PowerShell 执行（**Linux 上仍固定调用 `powershell`，当前会失败，见 [R2](research/open-items/R2-linux-runtime-port.md)**），获批后可读写工作目录之外、读取环境变量、发起网络连接，从而绕过文件门控；选择「本会话允许」后同类命令不再逐条确认。因此用户批准的是「这次要不要问」，不是「进程能做什么」。OS 级沙箱机制与档位仍 `OPEN` 且已后置，在它落地前不得宣称隔离已生效。
+> **必须同时声明的残余风险**：这套判定是**进程内约定级**，不是 B 层 OS 隔离。`run_script` 在 Windows 使用 PowerShell、在 Linux 默认使用 `bash -lc`，获批后可读写工作目录之外、读取环境变量、发起网络连接，从而绕过文件门控；选择「本会话允许」后同类命令不再逐条确认。因此用户批准的是「这次要不要问」，不是「进程能做什么」。OS 级沙箱机制与档位仍 `OPEN` 且已后置，在它落地前不得宣称隔离已生效。
 
 ## 3. 会话工作区与资产治理（`USER` 裁定 + `DESIGN`）
 
@@ -70,6 +70,8 @@
 
 ## 7. 联网检索端点（`DESIGN`）
 
+> 以下为网络收敛目标，不能作为现有联网工具均受白名单或逐域批准限制的证据。现有工具与外部进程风险见[运行手册](operations.md)和 NFR-S11 / S14。
+
 - 工具执行进程**零网络 capability**；出网唯一收敛到 **L1 受控检索代理**，**不是全局断网**（L1 同时承担模型出站与回环 WS）。
 - 调研子代理需要的是「检索能力」而非「网络权限」：只读 + 检索端点、无 shell、无写、独立上下文只回 1–2k token 摘要，权限反而最低。
 - 检索端点：域名白名单 allowlist-first、仅 HTTPS GET、重定向重过白名单、超时与限长、剥离 HTML / 脚本 / 隐藏文本、只回结构化 `title/url/snippet`、全部标记 untrusted、会话检索预算、引用 ID 按需展开、结构化审计。
@@ -78,7 +80,7 @@
 
 ## 8. OS 级沙箱（Windows，`FACT/A` + `OPEN`）
 
-> **后置（2026-11-25，[ADR 0012](decisions/0012-ubuntu-26-platform-pivot.md)）**：目标平台改为 Ubuntu 26.04，本节 Windows 机制整体后置，**不撤销 U9**。Linux 侧候选（bubblewrap / Landlock / seccomp / cgroup v2）待主流程稳定后另立调研；在此之前仍不得宣称 OS 级隔离已生效。
+> 本节 Windows 机制是候选研究而非实现声明。平台按 [ADR 0023 D9](decisions/0023-portable-portal-form.md) 更新，U9 后置不撤销。Linux 候选亦需单独裁决。
 
 | 机制 | 结论 |
 |---|---|

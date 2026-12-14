@@ -1,5 +1,7 @@
 # 界面差距实现任务清单
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](../../README.md)。
+
 > 依据：[interface-gap-analysis.md](interface-gap-analysis.md)。
 > 与 `scripts/impl-orchestrator.py` 的 `TASKS` 同源；改清单请改脚本后 `--emit-plan`。
 > 生成时间：2026-12-01 10:32

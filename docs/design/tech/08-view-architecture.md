@@ -1,9 +1,11 @@
 # 08 视图架构
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：原生界面基线；新目标另见 V2。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（组件树、状态字段、事件流、布局常量、持久化取自 2026-11-26 源码）；`TARGET` / `OPEN` 分项标注 |
-| 代码锚点 | [main.rs](/crates/apiarist-view/src/main.rs) · [shell.rs](/crates/apiarist-view/src/shell.rs) · [permission_panel.rs](/crates/apiarist-view/src/permission_panel.rs) · [view_state.rs](/crates/apiarist-view/src/view_state.rs) · [client.rs](/crates/apiarist-core/src/client.rs) |
+| 代码锚点 | [view 源码](../../../crates/apiarist-view/src/) · [客户端](../../../crates/apiarist-core/src/client/) |
 | 本文范围 | 进程形态、模块划分、启动与事件泵、组件树、视图状态、状态流转、布局与交互、持久化、文本安全、无头测试与缺口 |
 | 不在本文 | 协议方法表（03）、内核运行时（04）、授权判定（06）、工具契约（07） |
 
@@ -457,18 +459,10 @@ GPUI 的精确选区投影只在 **paint** 阶段写入，而 `render` 在 paint
 
 ---
 
-## 13. 已知缺口（`TARGET` / `OPEN`）
+## 13. 现状校正与迁移边界
 
-| 编号 | 类型 | 内容 | 影响 |
-|---|---|---|---|
-| V1 | `PARTIAL` | 非会话视图已落地 8 页（编排 / 资产 / 知识 / 行业 / 收件箱 / 审计 / 能力 / 设置）；模型页仍缺 | 非会话页已接真实账本；模型页仍是缺口 |
-| V2 | `TARGET` | 无连接重连 | `Disconnected` 后界面保持断线，恢复需重启视图 |
-| V3 | `TARGET` | 授权卡片 `detail` 截断 500 字符且无展开 | 长 MCP 参数可能未被看全（06 R5） |
-| V4 | `FACT` | 草稿随会话落库（v15 `session_drafts`） | 视图经 `draft/list` / `draft/set` 读写，内核重启 / 重连后恢复；关窗不再丢（FR-SESS-19） |
-| V5 | `TARGET` | `tabs` 无可见 tab 条 | 只能从左侧会话列切换；持久化字段暂无对应 UI |
-| V6 | `TARGET` | 检查器只有 5 个只读字段 | 资产 / 改动 / 授权 / 能力面板缺失 |
-| V7 | `TARGET` | 无消息内搜索 / 定位 | 长会话只能滚动 |
-| V8 | `TARGET` | 无多窗口 | 授权面板按「主窗口独占」设计，但当前只开一个窗口 |
-| V9 | `OPEN` | 多窗口时的授权面板归属与「请到主窗口处理」提示 | ADR 0014 D6 已有方向，未实现 |
-| V10 | `OPEN` | 视图侧渲染性能（长会话、超长单条消息） | 无实测基线 |
-| V11 | `PARTIAL` | 无头 UI 测试基座（`ui/tests_harness`）+ selector 契约表（`ui/test_selectors`）+ JSON 场景驱动（`tests/ui/scenarios/`，模型可读写的观测/点击脚本）；rail / 占位页 / 选区复制 / 会话发送 / 流式 / 授权已有真实视图用例 | 删除会话与二级视图交互仍缺自动化；像素 golden 与真窗口（AT-SPI）层未启动 |
+本章替代早期 V1–V11 缺口表；历史目录与布局不再作为新任务依据。
+
+- 原生已有模型、归档、重连与检查器五页签。断线恢复、游标回退和布局恢复看[原生说明 §5](../../requirements/ui-specification.md)。切换会话可暂存草稿，跨重启不承诺恢复，见 ADR 0014。
+- 原生 11 个一级视图、检查器 <1100 自动收起；[V2](../../requirements/ui-v2-contract.md) 将归档移入会话、模型移入设置、DAG 留在任务内、检查器 <1180 收起。这是目标，不是当前代码常量。
+- 无头测试检查可达和状态，不证明长会话性能、真机像素或多窗口已验收。开放项回到开发指南 §10。

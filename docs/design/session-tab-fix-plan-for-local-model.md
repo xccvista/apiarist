@@ -1,5 +1,7 @@
 # 「会话」Tab 剩余问题修正计划（本地模型批量派发）
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](../README.md)。
+
 > 依据：`session-tab-gap-checklist.md`（102 项，已修复 19、剩余 83）与
 > `session-tab-prototype-vs-actual-r3.md` §16（核实结论、根因 A/B、R1 复现）。
 > 派发机制：`scripts/run_card.py` + `scripts/cards/*.json`（SEARCH/REPLACE 块、锚点唯一、

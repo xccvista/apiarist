@@ -3,7 +3,7 @@
 > 面向第三方工具与 agent IDE（Trae / Claude Code / Cursor / 自研编排器等）的统一入口：
 > apiarist 的编排能力、RPC 接口、文档、skill 都在这里索引。
 > 机器可读清单见同目录 [manifest.json](manifest.json)（由 `scripts/gen_integration_manifest.py`
-> 从源码自动生成，RPC 方法目录与 skill 索引零漂移）。
+> 生成；RPC 方法目录与 skill 索引自动提取，编排语义与文档目录需人工同步）。
 
 ## 1. apiarist 是什么
 
@@ -16,7 +16,7 @@ RPC 通道（JSON-RPC 2.0 变体），CLI / GUI / 第三方共用同一套方法
 | 层 | 是什么 | 入口 | 权威文档 |
 |---|---|---|---|
 | **产品运行时编排** | 内核调度任务 / 定时作业：事件账本、收件箱审批、worktree 隔离 | `orchestration/*` 等 RPC | [tech/15 编排域](../design/tech/15-orchestration-domain.md)、[ADR 0019](../decisions/0019-worktree-multi-agent-collaboration.md)、[ADR 0020](../decisions/0020-agent-execution-api.md) |
-| **开发工作流派卡** | apiarist 仓自身的开发任务派给本地模型执行 | `scripts/run_card.py` + `scripts/cards/*.json` | [README「本地模型任务派发」](../../README.md) |
+| **开发工作流派卡** | apiarist 仓自身的开发任务派给本地模型执行 | `scripts/run_card.py` + `scripts/cards/*.json` | [协作指南](../../CONTRIBUTING.md) |
 
 ### 1.1 场景 → 关联读取（服务前按场景加载，不要只读本指南）
 
@@ -39,13 +39,13 @@ apiarist rpc orchestration/status '{}'
 apiarist rpc orchestration/task/list '{"projectId":"<pid>"}'
 ```
 
-`apiarist rpc <method> ['<json>']` 是通用透传命令，自动拉起或复用内核、原样打印响应。
-另有专用子命令（`apiarist orch` / `apiarist task` / `apiarist schedule` / `apiarist permission` /
+`apiarist rpc <method> ['<json>']` 是通用透传命令，建议先启动独立内核，透传命令打印响应。
+另有专用子命令（`apiarist orch` / `apiarist orch task` / `apiarist schedule` / `apiarist permission` /
 `apiarist events` 等），完整清单见 `apiarist --help`。
 
 ### 2.2 WebSocket 直连（深度集成）
 
-1. 读运行期发现文件 `<data_dir>/endpoint.json`（内容 `{port, token, pid}`，0600）。
+1. 读运行期发现文件 `<data_dir>/endpoint.json`（含端口、令牌和进程信息；Unix 限制文件权限，Windows 注意 ACL）。
    **每次重连必须重读**——内核重启后端口与 token 都会变。
 2. 连 `ws://127.0.0.1:<port>/ws`，首帧握手：
 
@@ -63,14 +63,16 @@ apiarist rpc orchestration/task/list '{"projectId":"<pid>"}'
 `apiarist_core::client`：`Client`（请求 / 响应）与 `EventClient`（多路复用订阅通知）。
 内核不区分对端是 GUI 还是 CLI。
 
-## 3. 编排域调用流程（外部 agent 当 worker）
+## 3. 编排域调用流程
+
+要调用本地模型，优先使用[可执行编排示例](../../CONTRIBUTING.md)：指定隔离项目、任务模型和材料，创建 scope 后查询，内核负责派发、心跳和核对。不要替内置 worker 发声明或写 verdict。CLI 创建作用域使用 `apiarist orch scope new`，批量带依赖用下面的 RPC。
 
 完整方法目录见 [manifest.json](manifest.json) 的 `rpc` 与 `orchestration_flows` 段。
 典型时序：
 
 ```text
-orchestration/scope/create → orchestration/task/create → task/list
-  → task/claim（认领）→ task/heartbeat（续租，停跳视为失联）
+orchestration/scope/create（可带 tasks[]）→ 按需 task/create → task/list
+  → 调度执行 → task/heartbeat（续租，停跳视为失联）
   → task/artifact（交付产物）→ task/claim（提交完成声明 + 证据）
   → 内核机械验证 / LLM 核对 → task/verdict（verified | failed）
 人工介入：task/await ↔ task/resume、task/answer
@@ -91,10 +93,9 @@ orchestration/scope/create → orchestration/task/create → task/list
 
 ### 3.1 并行与串行机制（核心调度语义）
 
-编排器由 **500ms tick** 驱动（无独立唤醒通道），并行 / 串行的组织方式全部落在
-`orchestration/scope/create` 的参数上（语义与 manifest 的 `orchestration_flows.parallel_and_serial` 一致）：
+内核负责调度，并行与串行由 `orchestration/scope/create` 的参数决定，参见 manifest 的 `orchestration_flows.parallel_and_serial`。
 
-**① mode 决定 DAG 边**（`orchestrator/dag.rs`）：
+**① mode 决定 DAG 边**（`orchestrator 域`）：
 
 | mode | 依赖边 | 适用 |
 |---|---|---|
@@ -112,11 +113,7 @@ concurrency」获得，串行靠 deps / pipeline 表达，不要自己 sleep 轮
 **③ 并发上限**：同一 scope 内 running 任务数达到 `concurrency` 后，ready 任务留到
 下一轮 tick 再启动；`kind=human` 决策节点不占并发额度。
 
-**④ 双时钟**（`orchestrator/policy.rs`）：租约 `budget.leaseMs`（默认 30s，夹紧
-5–60s）由心跳续期，到期走看门狗阶梯 normal → suspect → probe → cancelled；进度预算
-`budget.budgetMs`（默认 18s，夹紧 5–60s）在模型调用期间挂起，耗尽即取消并掐停循环；
-等授权（`task/await`）预算挂起为 ∞。**给模型的含义：执行期间必须按租约节奏发
-`task/heartbeat`，长思考前先把预算花销控制在 budgetMs 内或及时续租。**
+**④ 双时钟**：租约 `budget.leaseMs` 靠心跳续期，进度预算 `budget.budgetMs` 用于判断进展。等待授权、人工节点、模型调用有不同挂起规则。不要把预算当成模型回答的整轮超时。参数可能被限幅，按实际回读和事件判断。
 
 **⑤ joinSemantics 收敛阈值**：全部任务终态后判定——`all` 全部 verified 才 done
 （默认）、`any` 至少 1 个、`quorum` 达 `budget.quorum` 个（未配置则多数决）。
@@ -140,8 +137,8 @@ apiarist rpc orchestration/scope/create '{
 }'
 ```
 
-前两项无边并行（受 concurrency=2 约束），第三项等两者 verified 后自动启动；
-`isolation=worktree` 时每个任务独享 worktree，并行任务互不踩文件，执行结束自动提交回
+前两项无边并行（受 concurrency=2 约束），第三项在两者 verified 后才具备运行条件。**依赖不会自动合并两个分支**，该命令只测它实际所在的工作树，不能替代显式合并后的全量回归。
+`isolation=worktree` 时每个任务独享 worktree，并行任务互不踩文件，由内核记账提交到
 任务分支（合并回主线仍须收件箱人工批准）。
 
 配套域：**定时** `orchestration/schedule/*`（绑定行业包修订版本）；**审批**
@@ -150,7 +147,7 @@ apiarist rpc orchestration/scope/create '{
 
 ## 4. 任务卡派发协议（开发工作流层）
 
-给本地模型派卡的机器可读协议（字段全集由脚本实测自 `scripts/cards/*.json`，
+这是仓外开发脚本 `scripts/run_card.py` 的协议，直接使用其自身端点环境变量，不等同于 §3 的内核编排或私有 provider 配置。以下为开发卡片字段（样例见 `scripts/cards/*.json`，
 同步收录在 [manifest.json](manifest.json) 的 `task_card` 段）：
 
 - **卡字段**：`id` / `crate` / `mode`（patch\|analysis）/ `title` / `goal` /
@@ -160,25 +157,37 @@ apiarist rpc orchestration/scope/create '{
 - **输出收据**（JSON）：`changed_files` / `edits`（SEARCH/REPLACE 块）/
   `verification`（自述，仅参考）/ `leftovers`。
 - **端点环境变量**：`APIARIST_CARD_API` / `APIARIST_CARD_MODEL` / `APIARIST_CARD_MAX_TOKENS`
-  （默认 32000，含思考链，不得调低）。
+  （旧脚本默认 32000；按 AGENTS §3 **必须显式设 `APIARIST_CARD_MAX_TOKENS=32768`**，不要沿用旧默认）。
 - **并行 / 串行纪律**（同步收录在 manifest 的 `task_card.parallel_discipline`）：
   按**冲突组分波**派发——会改同一批文件的卡不在同一波；并发卡各自开独立 worktree
   （落 `<repo>/.worktrees/`，操作见 [git-worktree-isolation-spec](../design/git-worktree-isolation-spec.md)
   与 `apiarist-worktree-isolation` skill）；**执行 → 反审是串行接力**，执行者与审查者必须
   是两个独立会话；不跨模型并发大批量（共享 GPU），卡间依赖用任务台账的依赖图表达。
-- **纪律**：产出一律过五条门禁（test / fmt / clippy / 行数 / unwrap 扫描）才可合入，
-  不以模型自述为准；模型分工与派发六步见 [README「本地模型任务派发」](../../README.md)。
+- **纪律**：代码交付按 AGENTS §1 过固定与条件门禁，
+  不以模型自述为准；协调、校对与验收见 [协作指南](../../CONTRIBUTING.md)。
 
 ## 5. 文档索引
 
-与 [manifest.json](manifest.json) 的 `docs` 段一致；`status` 含义：FACT=源码实测、
-DESIGN=设计稿、裁定=ADR 决议、台账=任务清单。
+与 [manifest.json](manifest.json) 的 `docs` 段同源。先按问题选择入口；技术参考仅还原当时设计，DEMO 不是发布证据。
 
 | 路径 | 职责 | 状态 |
 |---|---|---|
-| [docs/design/tech/03-protocol-api.md](../design/tech/03-protocol-api.md) | 线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误 | FACT |
-| [docs/design/tech/07-tools-and-mcp.md](../design/tech/07-tools-and-mcp.md) | 内建工具与 MCP 接入契约 | FACT（分项标注） |
-| [docs/design/tech/15-orchestration-domain.md](../design/tech/15-orchestration-domain.md) | 编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox | PARTIAL |
+| [README.md](../../README.md) | 项目说明、私有配置与启动 | 入口 |
+| [docs/README.md](../README.md) | 文档地图与冲突裁决 | 入口 |
+| [CONTRIBUTING.md](../../CONTRIBUTING.md) | 协作与编排校对模板 | 约定 |
+| [docs/operations.md](../operations.md) | 使用与排障 | 运行 |
+| [docs/requirements/development-guide.md](../requirements/development-guide.md) | 现行 FR / NFR 与开发追溯 | 基线 |
+| [docs/requirements/ui-specification.md](../requirements/ui-specification.md) | 原生界面与既有场景 | 现状快照 |
+| [docs/requirements/ui-v2-contract.md](../requirements/ui-v2-contract.md) | V2 目标与验收 | DESIGN |
+| [docs/design/apiarist-ui-v2.html](../design/apiarist-ui-v2.html) | 交互原型，非产品实现 | DEMO |
+| [docs/architecture.md](../architecture.md) | 内核与客户端职责 | 基线 |
+| [docs/design/tech/README.md](../design/tech/README.md) | 技术分册适用范围 | 入口 |
+| [docs/decisions/0021-knowledge-verdict-w1.md](../decisions/0021-knowledge-verdict-w1.md) | 知识裁决范围 | 裁定 |
+| [docs/decisions/0022-model-pairing.md](../decisions/0022-model-pairing.md) | 模型配对 | 裁定 |
+| [docs/decisions/0023-portable-portal-form.md](../decisions/0023-portable-portal-form.md) | 便携形态和分阶段平台 | 裁定 |
+| [docs/design/tech/03-protocol-api.md](../design/tech/03-protocol-api.md) | 线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误 | 技术参考 |
+| [docs/design/tech/07-tools-and-mcp.md](../design/tech/07-tools-and-mcp.md) | 内建工具与 MCP 接入契约 | 技术参考 |
+| [docs/design/tech/15-orchestration-domain.md](../design/tech/15-orchestration-domain.md) | 编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox | 技术参考 |
 | [docs/decisions/0002-host-and-protocol.md](../decisions/0002-host-and-protocol.md) | 宿主与协议裁定（ACP 单通道） | 裁定 |
 | [docs/decisions/0010-mcp-client-integration.md](../decisions/0010-mcp-client-integration.md) | MCP 客户端集成裁定 | 裁定 |
 | [docs/decisions/0019-worktree-multi-agent-collaboration.md](../decisions/0019-worktree-multi-agent-collaboration.md) | 产品运行时 worktree 多 agent 协作裁定 | 裁定 |
@@ -187,17 +196,14 @@ DESIGN=设计稿、裁定=ADR 决议、台账=任务清单。
 | [docs/design/worktree-collab-spec.md](../design/worktree-collab-spec.md) | 产品运行时层 worktree 实现契约 | DESIGN |
 | [docs/design/worker-execution-spec.md](../design/worker-execution-spec.md) | worker 执行规范 | DESIGN |
 | [docs/design/orch-task-granularity-spec.md](../design/orch-task-granularity-spec.md) | 编排任务粒度规范 | DESIGN |
-| [docs/design/rust-test-authoring-spec.md](../design/rust-test-authoring-spec.md) | Rust 测试编写规范 | DESIGN |
-| [docs/design/refactor-tasks-for-local-model.md](../design/refactor-tasks-for-local-model.md) | 重构任务卡台账 + 门禁豁免登记 | 台账 |
-| [docs/design/orchestration-gap-tasks-for-local-model.md](../design/orchestration-gap-tasks-for-local-model.md) | 编排缺口任务卡台账 | 台账 |
-| [docs/plugin-and-capability-boundary.md](../plugin-and-capability-boundary.md) | 插件 / Skill / MCP 能力边界权威层级稿 | DESIGN |
-| [AGENTS.md](../../AGENTS.md) | agent 工作约定：红线 / 五条门禁 / 编码惯例 | 约定 |
-| [README.md](../../README.md) | 项目总览 + 本地模型任务派发 | 约定 |
+| [docs/design/rust-test-authoring-spec.md](../design/rust-test-authoring-spec.md) | Rust 测试编写规范（分层 / 命名 / 反模式） | DESIGN |
+| [docs/plugin-and-capability-boundary.md](../plugin-and-capability-boundary.md) | 插件 / Skill / MCP 能力边界设计稿 | DESIGN |
+| [AGENTS.md](../../AGENTS.md) | agent 工作约定：红线 / 提交门禁 / 编码惯例 | 约定 |
 
 ## 6. skill 索引
 
 仓内 skill 位于 `.trae/skills/`（frontmatter 的 `description` 即触发条件，
-完整描述见 [manifest.json](manifest.json) 的 `skills` 段）：
+下表只列常用项，完整清单及描述见 [manifest.json](manifest.json) 的 `skills` 段）：
 
 | skill | 用途 | 路径 |
 |---|---|---|
@@ -217,7 +223,7 @@ DESIGN=设计稿、裁定=ADR 决议、台账=任务清单。
 - **审批超时排序**：内核授权审批超时 300s（`permission::ask::APPROVAL_TIMEOUT_SECS`）。
   任何覆盖审批等待的客户端超时（fetch / 心跳 / 轮次）必须**严格大于**它，
   否则会把仍在等待的请求渲染成假终态。
-- **不得绕过门禁**：`git commit --no-verify` 仅限用户明确要求；五条门禁见
+- **不得绕过门禁**：`git commit --no-verify` 仅限用户明确要求；固定与条件门禁见
   [AGENTS.md](../../AGENTS.md) §1。
 - **项目作用域隔离**：编排、定时、资产、会话、审计日志均按项目隔离，跨项目操作先切作用域。
 - **审计只追加**：事件账本与审计日志不可更新 / 删除。

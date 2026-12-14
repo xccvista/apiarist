@@ -1,5 +1,7 @@
 # 界面差距分析 与 本地模型执行卡（r2）
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](../README.md)。
+
 > 基线提交：`6f28d81`（rail 图标 + 标题栏拖动修复）
 > 输入：`docs/design/apiarist-ui-prototype.html`、`docs/requirements/apiarist-requirements.md`、`crates/apiarist-view`、`crates/apiarist-core`
 > 行号以 `6f28d81` 为准；**每张卡都要求执行者自己 `grep` 复核锚点**，不要相信本文行号。

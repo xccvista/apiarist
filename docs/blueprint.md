@@ -1,5 +1,7 @@
 # apiarist 功能清单与蓝图（功能 · 架构 · 业务流程）
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](README.md)。
+
 日期：2026-11-09 · 状态：**代理设计稿**（`DESIGN`，非产品裁定）+ 引用已裁定项（`USER`）+ 上游调研结论（`FACT/A`）。标记体系见 [README](../README.md)。
 关联：[product.md](product.md) · [architecture.md](architecture.md) · [security.md](security.md) · [ADR 0003](decisions/0003-native-gui-and-reference-only.md) · [ADR 0004](decisions/0004-session-workspace-and-asset-governance.md) · [ADR 0005](decisions/0005-ui-framework-gpui-kit.md) · [goose 源码导读](research/goose-source/INDEX.md)
 

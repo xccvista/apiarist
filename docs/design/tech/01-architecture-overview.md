@@ -1,5 +1,7 @@
 # 01 系统架构总览
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：架构 §1。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT` + `DESIGN`（已实现部分逐条带代码锚点；未实现部分标 `TARGET`） |
@@ -299,7 +301,7 @@ sequenceDiagram
 | 参数 | 默认值 | 范围 / 说明 |
 |---|---|---|
 | `max_context_messages` | 40 条 | 装配上下文时保留的近期消息上限 |
-| `max_tokens` | 1024 | 单轮输出上限；档位可要求更高下限 |
+| `max_tokens` | 32768 | 常规单轮预算，例外仅按 AGENTS §3 |
 | `system_prompt` | `context::DEFAULT_SYSTEM_PROMPT` | 内核统一注入 |
 | `MAX_TOOL_ROUNDS` | 8 | 工具循环硬上限 |
 | WS 发送队列 | 256 帧 | 满时阻塞发送，形成背压 |

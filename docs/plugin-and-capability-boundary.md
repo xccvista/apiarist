@@ -1,5 +1,7 @@
 # 插件与能力边界：完整思路
 
+> **边界设计参考**。已裁定部分参见 [ADR 0015](decisions/0015-plugin-boundary-and-terminal.md)，项目覆盖和 Spec 模板按 V2-11 / V2-12 待决。 见[文档地图](README.md)。
+
 日期：2026-11-22 · 状态：**代理设计稿（`DESIGN`）**，供用户裁定；本文**不新增任何 `USER` 裁定**，所有边界建议标 `DESIGN`，所有待裁定项标 `OPEN`，未实测项标 `UNKNOWN`。标记体系见 [README](../README.md) 状态纪律表，证据等级见 [evidence.md](research/evidence.md)。
 
 > **读法警告**：项目曾因把代理建议误写为用户裁定、把不存在的本机仓库写成 `FACT` 而做过全库清除（[ADR 0002](decisions/0002-host-and-protocol.md) 路线演进与幻觉更正）。本文严格区分：已落地能力（带实机证据链接）、已裁定边界（带 ADR 链接）、代理建议（标 `DESIGN`）、待你裁定（标 `OPEN`）。**任何一行不得脱离标记单独引用。**

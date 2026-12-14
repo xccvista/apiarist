@@ -1,5 +1,7 @@
 # 13 非功能、测试与追溯
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：开发指南 §7、§9。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `REQ`（[需求文档](../../requirements/apiarist-requirements.md) §16–§19）+ `FACT`（测试与代码现状 2026-11-29）+ `OPEN`（未裁定项全部保留） |
@@ -28,7 +30,7 @@
 | 编号 | 原文要求 | 状态 | 证据 / 差距 |
 |---|---|---|---|
 | NFR-01 | 单用户、本机、长期在线；不依赖公网账号 | `FACT` | loopback + token；无账号体系 |
-| NFR-02 | 目标平台 Ubuntu 26.04；Windows 支持后置；不以跨平台为当前目标 | `FACT` | 需求 v1.1 已按 ADR 0012 回写；Linux 构建通过；历史冲突见 §7.3 C1（已修复） |
+| NFR-02 | Ubuntu 26.04 与 Windows x64 MSVC 分平台验证 | `DESIGN` | 平台范围以 ADR 0023 D9、现行 NFR-PL1 为准 |
 | NFR-03 | 原生 GUI（GPUI + GPUI Kit）；不做浏览器 / WebView | `FACT` | `apiarist-view` 只依赖 GPUI；无静态页托管 |
 | NFR-04 | 内核作为视图子进程，在视图会话期内常驻；正常关窗优雅停机；视图重开时重新拉起；复用外部 `apiarist serve` 不接管 | `FACT` | 需求 v1.1 已按 ADR 0007 回写；P0-3 以 `kernel.pid` + 启动分类回收覆盖 Linux 强杀残留（2026-11-29） |
 | NFR-05 | 推理全部远端；本机不部署模型 | `FACT` | 只调用 OpenAI 兼容 HTTP；无本地推理 |

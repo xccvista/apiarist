@@ -1,6 +1,6 @@
-# apiarist UI 功能说明
+# apiarist 原生界面基线
 
-> 版本 v1.0 · 2026-12-12 · 依据：**apiarist-view 源码实读**（非原型稿）。原型 `docs/design/apiarist-ui-prototype.html` 仅在 §6 作对照。
+> **现状快照，不是 V2 设计要求**。依据 2026-12-12 原生视图盘点，2026-12-14 增补迁移对照。既有标注按当时证据理解，未逐控件复测。
 >
 > 配套文档：[development-guide.md](development-guide.md)（行为契约与真值裁决）。本文管逐视图的布局、控件、稳定键、交互与边界。
 >
@@ -95,7 +95,7 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 ### 2.4 内核停机遮罩
 
-`!connected` 时全屏覆盖（root 最后追加）：标题「内核已停机」/「正在启动内核…」；说明「视图与内核父子绑定（Job Object）：关闭视图即结束内核。」「数据已落库，重新启动后可无损续接。」；按钮 `restart-kernel`（restarting 时文案「连接中…」降 MUTED）。重连成功遮罩消失。
+`!connected` 时全屏覆盖（root 最后追加）：标题「内核已停机」/「正在启动内核…」；提示恢复已落库状态。正常退出只关闭自拉内核，外部内核不接管；Job Object 属 Windows 回收机制。；按钮 `restart-kernel`（restarting 时文案「连接中…」降 MUTED）。重连成功遮罩消失。
 
 ## 3. 会话视图（最重的一页）
 
@@ -291,7 +291,19 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 - 本地游标高于内核水位 → 判数据目录重置 → `reset_required` 回退全量快照。
 - 首连全量+追平；重连只走增量并对齐草稿与 pending 授权。
 
-## 6. 原型对照与裁定
+## 6. 原生入口与 V2 目标映射
+
+保留旧功能语义和对象 ID；不能把入口减少理解为功能删除。下表右列仅为[目标与验收](ui-v2-contract.md)。
+
+| 原生基线 | V2 目标 | 对照 ID |
+|---|---|---|
+| 11 个视图、三个徽标、检查器 <1100 收起 | 分组导航与补集菜单、切换项目刷新，检查器 <1180 收起 | V2-01、V2-02 |
+| 会话、五页签检查器、独立归档 | 会话内聚合检查器和归档，恢复仍须显式 | V2-03、V2-04 |
+| 编排、定时、收件箱 | 任务内看 DAG 与定时，待办按来源分类处理 | V2-05 至 V2-07 |
+| 资产、知识、行业 | 文件与证据互查，独立知识投影，行业预览和项目进入分离 | V2-08 至 V2-10 |
+| 能力、审计、模型、设置 | 能力双范围、Spec 单一项目对象、审计独立、模型归设置 | V2-11 至 V2-15 |
+
+### 6.1 旧版原型对照（历史，不是 V2）
 
 原型（`apiarist-ui-prototype.html`，6707 行，VIEWS 10 视图 + 设置 modal）是交互灵感源，与实现的差异及裁定：
 
@@ -307,9 +319,8 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 | 三挡授权段控（confirm/memory/auto） | `auth-mode-{mode}` 分段 + 授权面板三档 | LoopForge 融合裁定（单用户本机，判定归内核） |
 | 交付链路八段 | `ind-chain` 页签落地，映射由内核外键提供 | LoopForge 融合（视图不自建映射） |
 
-mcode / LoopForge 借鉴的权威状态表在 `docs/design/mcode-absorption-spec.md` §3（33 项 A1–D10）：A 波（provider 重试/归档续读/编辑内核/检索工具等 8 项）与 B 波（MCP 延迟披露/前缀不变量/压缩阶梯/CLI 结构化输出/性能门禁等 7 项）、C 波（能力租约/revision/轮次围栏/receipt/水位等）已收口；C6/C7/C8 设计期吸收（随插件体系）；D1 PTC、D4 Hooks、D8 Mini Apps 缓行登记；D9 模型配对零代码收口（ADR 0022）。刻意不吸收：团队共享会话、独立审查模型代批、SOP 流水线、多租户、本机编码执行器（UI融合升级说明 §3）。
 
-## 7. 未实现项（明文裁定或登记）
+## 7. 原生基线缺口（不作为自动派发清单）
 
 | 项 | 状态 | 依据 |
 |---|---|---|
@@ -323,8 +334,10 @@ mcode / LoopForge 借鉴的权威状态表在 `docs/design/mcode-absorption-spec
 
 ## 8. 验证口径
 
+场景编号是回归入口，不证明新布局已经实现或在真实窗口通过。迁移还需验证键盘、窗口宽度、系统缩放、中文输入、断连与失败恢复，按 [V2 §3](ui-v2-contract.md) 记录实际观察。
+
 - **无头测试基座**：`ui/tests_harness/` 渲染真实 `ApiaristView` + 内存假 `KernelClient`；Scene 提供 rail_only/session_two；survey.rs 登记 11 视图默认态 selector；reveals.rs「点 X 出现 Y」；tests_view_surfaces.rs 结构守门。不新写影子 Harness。
-- **JSON 场景 28 个**（`crates/apiarist-view/tests/ui/scenarios/`）：01–05 rail 导航/会话发送流/授权裁定/检查器页签/设置读写；06–09 资产/收件箱/审计/能力详情；10–14 编排 scope·task·定时/归档重开/行业包/知识页签/模型探活；15–18 斜杠菜单/能力贡献/结束取消再确认/会话筛选与 pills；19–25 编排来源筛选/答题/新建任务流/事件日志/DAG/视觉走查；26–28 知识缺口/快照动作态/确认弹窗。
+- **既有 JSON 场景索引**（`crates/apiarist-view/tests/ui/scenarios/`）：01–05 rail 导航/会话发送流/授权裁定/检查器页签/设置读写；06–09 资产/收件箱/审计/能力详情；10–14 编排 scope·task·定时/归档重开/行业包/知识页签/模型探活；15–18 斜杠菜单/能力贡献/结束取消再确认/会话筛选与 pills；19–25 编排来源筛选/答题/新建任务流/事件日志/DAG/视觉走查；26–28 知识缺口/快照动作态/确认弹窗。
 - **专项**：tests_settings_input（数值夹取）、tests_approval_countdown / tests_approval_settle（倒计时/落定）、tests_permission_cards（授权浮层 RPC 参数）、tests_selector_contract（契约守门）。
 - **资产盘点门禁**：`bash scripts/ui_test_inventory.sh --gate`。
 - **可交互元素登记纪律**：`.debug_selector()` 必须同时登记 `test_selectors.rs`（固定名或 DYNAMIC_PREFIXES）。

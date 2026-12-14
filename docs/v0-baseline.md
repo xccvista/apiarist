@@ -1,5 +1,7 @@
 # apiarist V0 基线：范围、架构与功能需求
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](README.md)。
+
 日期：2026-11-09 · 状态：**代理设计稿**（`DESIGN`，非产品裁定）· V0 范围建议需用户确认
 **实施状态**：V0 已按本文档实现并实机跑通三个验收场景 → 见 [第 10 节](#10-实现状态与实测结果) 与 [实机证据包](research/probes/2026-11-09-v0/INDEX.md)
 关联：[blueprint.md](blueprint.md) · [architecture.md](architecture.md) · [product.md](product.md) · [ADR 0003](decisions/0003-native-gui-and-reference-only.md) · [ADR 0004](decisions/0004-session-workspace-and-asset-governance.md) · [ADR 0011](decisions/0011-skill-spec-plugin-scope.md) · [goose 源码导读](research/goose-source/INDEX.md)

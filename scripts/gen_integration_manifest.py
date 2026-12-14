@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成 docs/integration/manifest.json —— apiarist 对外集成的机器可读能力清单。
 
-面向第三方工具 / agent IDE： RPC 方法目录与 skill 索引从源码**自动提取**（零漂移），
+面向第三方工具 / agent IDE： RPC 方法目录与 skill 索引从源码**自动提取**（需运行 --check 校验），
 connection / orchestration_flows / docs / task_card 为脚本内静态段（改动即改本脚本重生成）。
 
 用法：
@@ -44,7 +44,7 @@ EXTRA_METHODS = [
     ("session/new", "crates/apiarist-core/src/endpoint/ws.rs"),
 ]
 
-REL = lambda p: str(Path(p).relative_to(REPO))
+REL = lambda p: Path(p).relative_to(REPO).as_posix()
 
 
 def _git_commit() -> str:
@@ -145,13 +145,13 @@ ORCHESTRATION_FLOWS = {
         ],
     },
     "task_execution": {
-        "summary": "任务（task）执行时序：create → claim → heartbeat → artifact → verdict；人工介入走 await/resume/answer。",
+        "summary": "任务（task）执行时序：create → heartbeat → artifact → claim（完成声明）→ verdict；人工介入走 await/resume/answer。",
         "steps": [
             {"method": "orchestration/task/create", "purpose": "创建任务卡（描述、角色、模型、执行方式）"},
             {"method": "orchestration/task/list", "purpose": "列出任务及状态"},
-            {"method": "orchestration/task/claim", "purpose": "worker 认领任务（获得租约）"},
             {"method": "orchestration/task/heartbeat", "purpose": "执行期间续租；停跳视为失联"},
             {"method": "orchestration/task/artifact", "purpose": "交付产物 / 执行收据"},
+            {"method": "orchestration/task/claim", "purpose": "提交完成声明与证据，不是认领任务"},
             {"method": "orchestration/task/verdict", "purpose": "写入核对结论（verdict）"},
             {"method": "orchestration/task/await", "purpose": "任务等待人工输入时挂起"},
             {"method": "orchestration/task/resume", "purpose": "人工输入后恢复任务"},
@@ -163,7 +163,7 @@ ORCHESTRATION_FLOWS = {
     "parallel_and_serial": {
         "summary": "并行 / 串行的组织方式：mode 决定 DAG 边，tasks[].deps 表达任意依赖，"
                    "concurrency 控制并行度，joinSemantics 决定 scope 收敛阈值。"
-                   "调度由 500ms tick 驱动，无独立唤醒通道。",
+                   "由内核按依赖和并发额度调度。",
         "dag_modes": [
             {"mode": "fanout", "semantics": "无边，全部任务并行（默认）"},
             {"mode": "pipeline", "semantics": "线性链 0→1→2…，全串行；下游 worker 自动收到直接上游的完成声明与产物摘录，可接着做"},
@@ -171,7 +171,7 @@ ORCHESTRATION_FLOWS = {
             {"mode": "custom", "semantics": "tasks[].deps 显式声明上游任务下标，构成任意 DAG；入图前检环，成环整体拒绝（零写入）"},
         ],
         "gating": {
-            "ready": "ready 集只含「全部上游 verified」的 pending 任务；无边任务恒 ready；其余留在 pending 等下一轮 tick（≤500ms 重扫）",
+            "ready": "ready 集只含「全部上游 verified」的 pending 任务；无边任务恒 ready；其余留在 pending 等下一轮 tick",
             "failure_propagation": "上游 verified 才算活；failed / cancelled / skipped（含传递闭包）算死——传递不可达的 pending 下游被置 skipped 并逐个落 terminal 事件，保证 scope 收敛",
             "source": "crates/apiarist-core/src/orchestrator/gating.rs",
         },
@@ -200,7 +200,7 @@ ORCHESTRATION_FLOWS = {
         "summary": "状态查询与事件账本。",
         "steps": [
             {"method": "orchestration/status", "purpose": "编排整体状态"},
-            {"method": "orchestration/event/list", "purpose": "读取任务事件账本（追加式，不可篡改）"},
+            {"method": "orchestration/event/list", "purpose": "读取任务事件账本（只追加）"},
             {"method": "events/since", "purpose": "按游标增量拉取通知事件（WebSocket 订阅同源的轮询口）"},
             {"method": "orchestration/export", "purpose": "项目级导出（统一脱敏后）"},
             {"method": "orchestration/reset", "purpose": "重置编排状态"},
@@ -244,9 +244,22 @@ ORCHESTRATION_FLOWS = {
 }
 
 DOCS_INDEX = [
-    {"path": "docs/design/tech/03-protocol-api.md", "role": "线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误", "status": "FACT"},
-    {"path": "docs/design/tech/07-tools-and-mcp.md", "role": "内建工具与 MCP 接入契约", "status": "FACT（分项标注）"},
-    {"path": "docs/design/tech/15-orchestration-domain.md", "role": "编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox", "status": "PARTIAL"},
+    {"path": "README.md", "role": "项目说明、私有配置与启动", "status": "入口"},
+    {"path": "docs/README.md", "role": "文档地图与冲突裁决", "status": "入口"},
+    {"path": "CONTRIBUTING.md", "role": "协作与编排校对模板", "status": "约定"},
+    {"path": "docs/operations.md", "role": "使用与排障", "status": "运行"},
+    {"path": "docs/requirements/development-guide.md", "role": "现行 FR / NFR 与开发追溯", "status": "基线"},
+    {"path": "docs/requirements/ui-specification.md", "role": "原生界面与既有场景", "status": "现状快照"},
+    {"path": "docs/requirements/ui-v2-contract.md", "role": "V2 目标与验收", "status": "DESIGN"},
+    {"path": "docs/design/apiarist-ui-v2.html", "role": "交互原型，非产品实现", "status": "DEMO"},
+    {"path": "docs/architecture.md", "role": "内核与客户端职责", "status": "基线"},
+    {"path": "docs/design/tech/README.md", "role": "技术分册适用范围", "status": "入口"},
+    {"path": "docs/decisions/0021-knowledge-verdict-w1.md", "role": "知识裁决范围", "status": "裁定"},
+    {"path": "docs/decisions/0022-model-pairing.md", "role": "模型配对", "status": "裁定"},
+    {"path": "docs/decisions/0023-portable-portal-form.md", "role": "便携形态和分阶段平台", "status": "裁定"},
+    {"path": "docs/design/tech/03-protocol-api.md", "role": "线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误", "status": "技术参考"},
+    {"path": "docs/design/tech/07-tools-and-mcp.md", "role": "内建工具与 MCP 接入契约", "status": "技术参考"},
+    {"path": "docs/design/tech/15-orchestration-domain.md", "role": "编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox", "status": "技术参考"},
     {"path": "docs/decisions/0002-host-and-protocol.md", "role": "宿主与协议裁定（ACP 单通道）", "status": "裁定"},
     {"path": "docs/decisions/0010-mcp-client-integration.md", "role": "MCP 客户端集成裁定", "status": "裁定"},
     {"path": "docs/decisions/0019-worktree-multi-agent-collaboration.md", "role": "产品运行时 worktree 多 agent 协作裁定", "status": "裁定"},
@@ -256,11 +269,8 @@ DOCS_INDEX = [
     {"path": "docs/design/worker-execution-spec.md", "role": "worker 执行规范", "status": "DESIGN"},
     {"path": "docs/design/orch-task-granularity-spec.md", "role": "编排任务粒度规范", "status": "DESIGN"},
     {"path": "docs/design/rust-test-authoring-spec.md", "role": "Rust 测试编写规范（分层 / 命名 / 反模式）", "status": "DESIGN"},
-    {"path": "docs/design/refactor-tasks-for-local-model.md", "role": "重构任务卡台账 + 门禁豁免登记", "status": "台账"},
-    {"path": "docs/design/orchestration-gap-tasks-for-local-model.md", "role": "编排缺口任务卡台账", "status": "台账"},
-    {"path": "docs/plugin-and-capability-boundary.md", "role": "插件 / Skill / MCP 能力边界权威层级稿", "status": "DESIGN"},
-    {"path": "AGENTS.md", "role": "agent 工作约定：红线 / 五条门禁 / 编码惯例", "status": "约定"},
-    {"path": "README.md", "role": "项目总览 + 本地模型任务派发（端点 / 分工 / 派发六步）", "status": "约定"},
+    {"path": "docs/plugin-and-capability-boundary.md", "role": "插件 / Skill / MCP 能力边界设计稿", "status": "DESIGN"},
+    {"path": "AGENTS.md", "role": "agent 工作约定：红线 / 提交门禁 / 编码惯例", "status": "约定"},
 ]
 
 TASK_CARD = {
@@ -294,15 +304,15 @@ TASK_CARD = {
     ],
     "endpoint_env": {
         "APIARIST_CARD_API": "OpenAI 兼容 chat/completions 端点",
-        "APIARIST_CARD_MODEL": "模型 id（代码卡与通用卡分工见 README「本地模型任务派发」）",
-        "APIARIST_CARD_MAX_TOKENS": "输出预算，默认 32000（含思考链，不得调低）",
+        "APIARIST_CARD_MODEL": "私有服务返回的精确模型 ID，分工见 ADR 0022",
+        "APIARIST_CARD_MAX_TOKENS": "显式设为 32768（含思考）；不要依赖旧脚本的 32000 默认值",
     },
     "parallel_discipline": [
         "按冲突组分波调度：会改同一批文件的卡不在同一波派发，避免多文件编辑冲突",
         "并发卡各自开独立 worktree（落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .trae/skills/apiarist-worktree-isolation/",
         "执行 → 反审是串行接力：执行者与审查者必须是两个独立会话（默认不同模型），不得同会话自审",
-        "不跨模型并发大批量：两模型共享 GPU 卡，并发优先同一模型跑 2 张卡；跨模型只用于执行→反审接力",
-        "卡间依赖用任务台账表达（docs/design/refactor-tasks-for-local-model.md 的依赖图），编排者决定哪些卡可并行",
+        "共享 GPU 从并发 1 开始，不跨模型并发大批量；执行与反审分开",
+        "按本批依赖图和写集分波，旧台账不是待派发命令",
     ],
 }
 

@@ -6,7 +6,7 @@ description: 子代理拆分判定——决定一块工作该派给子代理 / �
 # 子代理拆分判定（subagent-split-check）
 
 > 出处：MiniMax-AI/mcode-stack（MIT）`subagent-split-check`，按本仓编排面改编。
-> apiarist 的对应面：编排任务卡派发（README「本地模型任务派发」）、子代理
+> apiarist 的对应面：编排任务卡派发（CONTRIBUTING.md §3）、子代理
 > （Agent 工具）、编排 worker（`worker/loop_chat`）。
 
 子代理是**上下文管理工具**，不是领土划分工具。默认一个主循环 + 按需加载

@@ -1,5 +1,7 @@
 # 03 协议与 API
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：集成指南与 manifest。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（全部方法、字段、错误文本均取自 2026-11-25 源码）；演进建议标 `DESIGN` / `TARGET` |
@@ -241,7 +243,7 @@ sequenceDiagram
   "ok": true,
   "limit": 40,
   "used": 0,
-  "max_tokens": 1024,
+  "max_tokens": 32768,
   "system_prompt_chars": 205,
   "detail": "上下文装配参数正常（保留最近 40 条，系统提示 205 字）"
 }

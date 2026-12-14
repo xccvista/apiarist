@@ -1,5 +1,7 @@
 # 界面设计 vs 实现：逐条对照清单
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](../../README.md)。
+
 > 比对基线：提交 `c9596ba`（schema v15）。设计侧以 `docs/requirements/apiarist-requirements.md` 的 189 条 `FR-*` 为主基准，辅以 `docs/design/tech/08-view-architecture.md`、`docs/design/UI融合升级说明-LoopForge.md`、`docs/blueprint.md` §2.10。
 > 实现侧以 `crates/apiarist-view/src/`（main.rs 8077 / shell.rs 756 / permission_panel.rs 209 / view_state.rs 363 / event_recovery.rs 215 行）为准。
 

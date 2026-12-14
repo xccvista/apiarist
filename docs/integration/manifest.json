@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_from": "8439465-dirty",
+  "generated_from": "cee4963-dirty",
   "generator": "scripts/gen_integration_manifest.py（rpc / skills 自动提取，其余静态段）",
   "connection": {
     "summary": "内核只暴露一条 loopback WebSocket 通道；CLI / GUI / 第三方共用同一套方法名。",
@@ -851,7 +851,7 @@
       ]
     },
     "task_execution": {
-      "summary": "任务（task）执行时序：create → claim → heartbeat → artifact → verdict；人工介入走 await/resume/answer。",
+      "summary": "任务（task）执行时序：create → heartbeat → artifact → claim（完成声明）→ verdict；人工介入走 await/resume/answer。",
       "steps": [
         {
           "method": "orchestration/task/create",
@@ -862,16 +862,16 @@
           "purpose": "列出任务及状态"
         },
         {
-          "method": "orchestration/task/claim",
-          "purpose": "worker 认领任务（获得租约）"
-        },
-        {
           "method": "orchestration/task/heartbeat",
           "purpose": "执行期间续租；停跳视为失联"
         },
         {
           "method": "orchestration/task/artifact",
           "purpose": "交付产物 / 执行收据"
+        },
+        {
+          "method": "orchestration/task/claim",
+          "purpose": "提交完成声明与证据，不是认领任务"
         },
         {
           "method": "orchestration/task/verdict",
@@ -900,7 +900,7 @@
       ]
     },
     "parallel_and_serial": {
-      "summary": "并行 / 串行的组织方式：mode 决定 DAG 边，tasks[].deps 表达任意依赖，concurrency 控制并行度，joinSemantics 决定 scope 收敛阈值。调度由 500ms tick 驱动，无独立唤醒通道。",
+      "summary": "并行 / 串行的组织方式：mode 决定 DAG 边，tasks[].deps 表达任意依赖，concurrency 控制并行度，joinSemantics 决定 scope 收敛阈值。由内核按依赖和并发额度调度。",
       "dag_modes": [
         {
           "mode": "fanout",
@@ -920,7 +920,7 @@
         }
       ],
       "gating": {
-        "ready": "ready 集只含「全部上游 verified」的 pending 任务；无边任务恒 ready；其余留在 pending 等下一轮 tick（≤500ms 重扫）",
+        "ready": "ready 集只含「全部上游 verified」的 pending 任务；无边任务恒 ready；其余留在 pending 等下一轮 tick",
         "failure_propagation": "上游 verified 才算活；failed / cancelled / skipped（含传递闭包）算死——传递不可达的 pending 下游被置 skipped 并逐个落 terminal 事件，保证 scope 收敛",
         "source": "crates/apiarist-core/src/orchestrator/gating.rs"
       },
@@ -965,7 +965,7 @@
         },
         {
           "method": "orchestration/event/list",
-          "purpose": "读取任务事件账本（追加式，不可篡改）"
+          "purpose": "读取任务事件账本（只追加）"
         },
         {
           "method": "events/since",
@@ -1183,19 +1183,84 @@
   ],
   "docs": [
     {
+      "path": "README.md",
+      "role": "项目说明、私有配置与启动",
+      "status": "入口"
+    },
+    {
+      "path": "docs/README.md",
+      "role": "文档地图与冲突裁决",
+      "status": "入口"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "role": "协作与编排校对模板",
+      "status": "约定"
+    },
+    {
+      "path": "docs/operations.md",
+      "role": "使用与排障",
+      "status": "运行"
+    },
+    {
+      "path": "docs/requirements/development-guide.md",
+      "role": "现行 FR / NFR 与开发追溯",
+      "status": "基线"
+    },
+    {
+      "path": "docs/requirements/ui-specification.md",
+      "role": "原生界面与既有场景",
+      "status": "现状快照"
+    },
+    {
+      "path": "docs/requirements/ui-v2-contract.md",
+      "role": "V2 目标与验收",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/apiarist-ui-v2.html",
+      "role": "交互原型，非产品实现",
+      "status": "DEMO"
+    },
+    {
+      "path": "docs/architecture.md",
+      "role": "内核与客户端职责",
+      "status": "基线"
+    },
+    {
+      "path": "docs/design/tech/README.md",
+      "role": "技术分册适用范围",
+      "status": "入口"
+    },
+    {
+      "path": "docs/decisions/0021-knowledge-verdict-w1.md",
+      "role": "知识裁决范围",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0022-model-pairing.md",
+      "role": "模型配对",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0023-portable-portal-form.md",
+      "role": "便携形态和分阶段平台",
+      "status": "裁定"
+    },
+    {
       "path": "docs/design/tech/03-protocol-api.md",
       "role": "线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误",
-      "status": "FACT"
+      "status": "技术参考"
     },
     {
       "path": "docs/design/tech/07-tools-and-mcp.md",
       "role": "内建工具与 MCP 接入契约",
-      "status": "FACT（分项标注）"
+      "status": "技术参考"
     },
     {
       "path": "docs/design/tech/15-orchestration-domain.md",
       "role": "编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox",
-      "status": "PARTIAL"
+      "status": "技术参考"
     },
     {
       "path": "docs/decisions/0002-host-and-protocol.md",
@@ -1243,28 +1308,13 @@
       "status": "DESIGN"
     },
     {
-      "path": "docs/design/refactor-tasks-for-local-model.md",
-      "role": "重构任务卡台账 + 门禁豁免登记",
-      "status": "台账"
-    },
-    {
-      "path": "docs/design/orchestration-gap-tasks-for-local-model.md",
-      "role": "编排缺口任务卡台账",
-      "status": "台账"
-    },
-    {
       "path": "docs/plugin-and-capability-boundary.md",
-      "role": "插件 / Skill / MCP 能力边界权威层级稿",
+      "role": "插件 / Skill / MCP 能力边界设计稿",
       "status": "DESIGN"
     },
     {
       "path": "AGENTS.md",
-      "role": "agent 工作约定：红线 / 五条门禁 / 编码惯例",
-      "status": "约定"
-    },
-    {
-      "path": "README.md",
-      "role": "项目总览 + 本地模型任务派发（端点 / 分工 / 派发六步）",
+      "role": "agent 工作约定：红线 / 提交门禁 / 编码惯例",
       "status": "约定"
     }
   ],
@@ -1365,15 +1415,15 @@
     ],
     "endpoint_env": {
       "APIARIST_CARD_API": "OpenAI 兼容 chat/completions 端点",
-      "APIARIST_CARD_MODEL": "模型 id（代码卡与通用卡分工见 README「本地模型任务派发」）",
-      "APIARIST_CARD_MAX_TOKENS": "输出预算，默认 32000（含思考链，不得调低）"
+      "APIARIST_CARD_MODEL": "私有服务返回的精确模型 ID，分工见 ADR 0022",
+      "APIARIST_CARD_MAX_TOKENS": "显式设为 32768（含思考）；不要依赖旧脚本的 32000 默认值"
     },
     "parallel_discipline": [
       "按冲突组分波调度：会改同一批文件的卡不在同一波派发，避免多文件编辑冲突",
       "并发卡各自开独立 worktree（落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .trae/skills/apiarist-worktree-isolation/",
       "执行 → 反审是串行接力：执行者与审查者必须是两个独立会话（默认不同模型），不得同会话自审",
-      "不跨模型并发大批量：两模型共享 GPU 卡，并发优先同一模型跑 2 张卡；跨模型只用于执行→反审接力",
-      "卡间依赖用任务台账表达（docs/design/refactor-tasks-for-local-model.md 的依赖图），编排者决定哪些卡可并行"
+      "共享 GPU 从并发 1 开始，不跨模型并发大批量；执行与反审分开",
+      "按本批依赖图和写集分波，旧台账不是待派发命令"
     ]
   }
 }

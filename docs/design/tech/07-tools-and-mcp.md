@@ -1,5 +1,7 @@
 # 07 工具与 MCP
 
+> **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：FR-CAP 与 ADR 0010。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
+
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（工具定义、参数、限制、MCP 生命周期取自 2026-11-26 源码）；`DESIGN` / `TARGET` / `OPEN` 分项标注 |

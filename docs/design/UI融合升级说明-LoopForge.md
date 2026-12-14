@@ -1,5 +1,7 @@
 # apiarist UI 融合升级：LoopForge 经验的概念落地
 
+> **历史资料 · 非现行需求或待执行任务**。旧编号、完成状态、数值仅对原文有效；已固化约束按现行指南与 ADR 复核。 见[文档地图](../README.md)。
+
 > 日期：2026-11-21 · 对象：`docs/design/apiarist-ui-prototype.html`
 > 备份：`docs/design/_backup/apiarist-ui-prototype.before-loopforge-20261121.html`
 > 依据：《LoopForge 调研与融合方案》 + `product.md` / `architecture.md` / ADR 0004·0006·0007·0008
