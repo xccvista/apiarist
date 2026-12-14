@@ -1,0 +1,123 @@
+{
+  "batch": "W21",
+  "note": "会话 Tab W21（plan 生产者）：生产代码全部由编排者手写并通过编译——schema v21 建 `session_plan` 表（`state/schema_base_migrations.rs` + `migrations.rs` + `backup_maintenance.rs` 账本）、`state/sessions_plan.rs`（`set_session_plan` / `session_plan` / `session_plan_row`）、`tools/plan.rs`（`update_plan` 工具）、`endpoint/dispatch/session_lifecycle.rs` 的 `session/load` 投影。本批只补测试：J52 在编排者已建好并跑通的测试文件上追加 4 个用例，J53 给既有 migrations 测试追加 1 个 v21 用例。",
+  "cards": [
+    {
+      "id": "J52",
+      "crate": "apiarist-core",
+      "title": "test_session_plan 追加 4 个用例（清空、投影行契约、无清单、不入消息表）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state/test_session_plan.rs"
+      ],
+      "anchors": [
+        "mod tests"
+      ],
+      "goal": "在已有的会话任务清单测试文件末尾追加 4 个 #[test] 用例。既有 helper（`store_with_session`、`tasks`）与已通过的两个用例必须原样保留，不修改一个字符。",
+      "facts": [
+        "文件里已有 `fn store_with_session() -> (Store, String, std::path::PathBuf)`（临时库 + 一个会话）、`fn tasks(items: &[(&str, bool)]) -> Vec<PlanTask>`（按 (文案, 是否完成) 造清单）与 2 个通过的用例；照它们的写法续写，**不要新造 helper**。",
+        "`store.session_plan(&sid)` 返回 `Result<Option<Vec<PlanTask>>>`；没有清单时是 `Ok(None)`。",
+        "`store.session_plan_row(&sid)` 返回 `Result<Option<MessageRow>>`，是给会话流用的**投影行**：`id` 固定为 `-1`（真实消息是 SQLite 自增正整数，-1 永不冲突且保证单例）、`kind` 为 `\"plan\"`、`role` 为 `\"assistant\"`、`session_id` 等于传入的会话 id、`reasoning` / `usage` / `tool_json` 都是 `None`、`created_at` 非空；`content` 是一个 JSON 字符串，形如 `{\"items\":[{\"text\":\"读代码\",\"done\":false},{\"text\":\"改代码\",\"done\":true}]}`（字段名就是 `text` / `done`）。",
+        "`store.set_session_plan(&sid, &tasks(&[]))`（空清单）表示**清空**：之后 `session_plan` 与 `session_plan_row` 都必须返回 `Ok(None)`。",
+        "`store.list_messages(&sid, None)` 返回 `Result<Vec<MessageRow>>`，它是模型上下文与消息表的真值源，**绝不包含**投影行：里面不该有任何 `kind == \"plan\"` 的行，也不该有任何 `id == -1` 的行。",
+        "`MessageRow` 字段：`id: i64`、`session_id: String`、`role: String`、`content: String`、`reasoning: Option<String>`、`usage: Option<serde_json::Value>`、`created_at: String`、`tool_json: Option<serde_json::Value>`、`kind: String`。读 JSON 正文用 `serde_json::from_str(&row.content)`，判等用 `assert_eq!`。",
+        "沿用文件既有写法：`Result` 用 `.expect(\"中文说明\")` 收尾，用例末尾固定 `drop(store); std::fs::remove_dir_all(&dir).ok();`。断言消息一律简体中文。"
+      ],
+      "goal_constraints": [
+        "只追加 4 个用例，不修改既有 helper 与已通过用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动 mod 声明、不改其它文件。",
+        "禁止 `unwrap()`；`expect()` 只允许出现在 `.expect(\"中文说明\")` 这种既有写法里。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-core/src/state/test_session_plan.rs（在 `mod tests` 末尾、其闭合大括号之前追加）",
+      "blocks_hint": [
+        "第一个用例 `empty_tasks_clears_plan`：先 `set_session_plan(&sid, &tasks(&[(\"步骤一\", false)]))`，再 `set_session_plan(&sid, &tasks(&[]))`；断言 `session_plan` 读回 `Ok(None)`（用 `assert!(store.session_plan(&sid).expect(\"读清单应成功\").is_none(), \"空清单必须清空\")` 这类写法），并断言 `session_plan_row` 也返回 `None`。",
+        "第二个用例 `projection_row_is_plan_singleton_card`：`set_session_plan(&sid, &tasks(&[(\"读代码\", false), (\"改代码\", true)]))` 后取 `session_plan_row(&sid).expect(...)`，用 `let Some(row) = ... else { panic 之外 }` 的替代写法：`let row = store.session_plan_row(&sid).expect(\"投影应成功\").expect(\"应有投影行\");`。断言 `row.id == -1`、`row.kind == \"plan\"`、`row.role == \"assistant\"`、`row.session_id == sid`、`row.reasoning.is_none()`、`row.usage.is_none()`、`row.tool_json.is_none()`；再把 `&row.content` 解析成 `serde_json::Value`，断言 `value[\"items\"]` 是长度为 2 的数组，且 `value[\"items\"][0][\"text\"] == \"读代码\"`、`value[\"items\"][0][\"done\"] == false`、`value[\"items\"][1][\"done\"] == true`（JSON 值判等用 `assert_eq!(value[\"items\"][0][\"done\"], serde_json::json!(false))`）。",
+        "第三个用例 `no_plan_projects_no_row`：只建会话、不写清单；断言 `session_plan(&sid)` 与 `session_plan_row(&sid)` 都是 `None`。",
+        "第四个用例 `plan_row_never_enters_list_messages`：写入 2 项清单后 `list_messages(&sid, None)`；断言消息条数为 0（`assert_eq!(rows.len(), 0, \"清单不该变成消息\")`），并断言 `rows.iter().all(|m| m.kind != \"plan\")` 与 `rows.iter().all(|m| m.id != -1)`。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "empty_tasks_clears_plan",
+        "projection_row_is_plan_singleton_card",
+        "no_plan_projects_no_row",
+        "plan_row_never_enters_list_messages",
+        "session_plan_row",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state/test_session_plan.rs",
+          "anchor": "fn store_with_session",
+          "before": 4,
+          "after": 55
+        },
+        {
+          "path": "crates/apiarist-core/src/state/sessions_plan.rs",
+          "anchor": "pub fn session_plan_row",
+          "before": 6,
+          "after": 30
+        }
+      ]
+    },
+    {
+      "id": "J53",
+      "crate": "apiarist-core",
+      "title": "test_migrations 追加 1 个 v21 用例（session_plan 建表与版本对齐）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state/test_migrations.rs"
+      ],
+      "anchors": [
+        "mod tests"
+      ],
+      "goal": "在既有 migrations 测试文件末尾追加 1 个 #[test]，验证 v21 迁移真的建出了 `session_plan` 表并且库版本推进到 `SCHEMA_VERSION`。既有 2 个用例必须原样保留。",
+      "facts": [
+        "文件里已有 `fn cleanup_keeps_two_latest_backups_per_version()` 与 `fn store_v20_adds_message_dedup_key_and_partial_index()`；新用例请**照 v20 那个用例的写法**（`let dir = temp_dir(); let store = Store::open(&dir.join(\"apiarist.db\")).unwrap(); { let conn = store.conn(); ... } assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION); drop(store); std::fs::remove_dir_all(&dir).ok();`）。本文件是测试文件，`.unwrap()` 是它的既有风格，可以沿用。",
+        "v21 建表语句是：`CREATE TABLE IF NOT EXISTS session_plan (session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, items_json TEXT NOT NULL, updated_at TEXT NOT NULL)`。",
+        "查表存在与建表 SQL 用：`conn.query_row(\"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'session_plan'\", [], |r| r.get(0))`，返回 `rusqlite::Result<String>`。"
+      ],
+      "goal_constraints": [
+        "只追加 1 个用例，不修改既有用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动 mod 声明、不改其它文件。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-core/src/state/test_migrations.rs（在 `mod tests` 末尾、其闭合大括号之前追加）",
+      "blocks_hint": [
+        "用例名 `store_v21_creates_session_plan_table`；doc 注释一行写明「v21：会话任务清单表 `session_plan`（plan 是会话级单例，不进 messages）」。",
+        "断言顺序：先取出 `session_plan` 的建表 SQL（取不到就 `.unwrap()` 直接失败即可），断言 SQL 里同时含 `\"items_json\"` 与 `\"updated_at\"`；再 `assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);`。断言消息用简体中文并把 SQL 打进消息里（形如 `\"v21 应建出 session_plan 表，实际：{sql}\"`）。"
+      ],
+      "forbid": [
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "store_v21_creates_session_plan_table",
+        "session_plan",
+        "SCHEMA_VERSION"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state/test_migrations.rs",
+          "anchor": "fn store_v20_adds_message_dedup_key_and_partial_index",
+          "before": 3,
+          "after": 34
+        }
+      ]
+    }
+  ]
+}

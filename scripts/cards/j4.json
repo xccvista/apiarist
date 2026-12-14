@@ -1,0 +1,89 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J4（清单 #110）：重命名弹窗内按 Enter 不提交 —— init_events.rs 只订阅了会话输入框与搜索框，缺重命名输入框的 PressEnter 订阅。files_allow 必须 2 个：init_subscriptions 拿不到 rename_name，要加第 5 个参数并同步改 init.rs 的调用点。",
+  "cards": [
+    {
+      "id": "J4",
+      "crate": "apiarist-view",
+      "title": "重命名弹窗：Enter 提交（给重命名输入框补 PressEnter 订阅）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/init_events.rs",
+        "crates/apiarist-view/src/ui/app/init.rs"
+      ],
+      "anchors": [
+        "    input_state: &Entity<InputState>,",
+        "        cx.subscribe_in(search_state, window, |_, _, ev: &InputEvent, _, cx| {",
+        "            init_subscriptions(cx, window, &inputs.input_state, &inputs.search_state);"
+      ],
+      "goal": "让「重命名会话」弹窗里的输入框按 Enter 就提交：给重命名输入框（字段名 rename_name）加一个 InputEvent::PressEnter 订阅，Enter 时调用 submit_rename_session。Esc 行为（palette_interceptor 关弹窗）保持不变。",
+      "facts": [
+        "重命名弹窗已经存在：crates/apiarist-view/src/ui/app/session_rename.rs 里有 open_rename_modal / render_rename_session / submit_rename_session / rename_input_error；弹窗状态是 ModalKind::RenameSession，输入框字段名**逐字**是 `rename_name: Entity<InputState>`（crates/apiarist-view/src/ui/apiarist_view.rs 第 175 行），渲染处是 `Input::new(&self.rename_name).w_full()`。",
+        "提交方法的签名逐字是 `pub(crate) fn submit_rename_session(&mut self, cx: &mut Context<Self>)` —— **只要 cx，没有 window**，所以调用写 `this.submit_rename_session(cx);`。",
+        "订阅形状照抄本文件里 search_state 那一段：`cx.subscribe_in(<实体>, window, |this, _, ev: &InputEvent, _, cx| { … })`，闭包 5 个参数，返回值是 Subscription。",
+        "`init_subscriptions` 现在的签名是 `(cx, window, input_state, search_state)`，**拿不到** rename_name。本卡给它加第 5 个参数 `rename_name: &Entity<InputState>`，并在 init.rs 的调用点补 `&inputs.rename_name`（`Inputs` 结构体里字段就叫 `rename_name`，见 init_inputs.rs 第 16 行；init.rs 里 `inputs` 是先按引用取字段、再整体 move 进 build_state 的）。",
+        "订阅返回值必须放进文件末尾那个 `let _subscriptions = vec![ … ];`，否则会被立刻丢弃。",
+        "只处理 `InputEvent::PressEnter { secondary, shift }` 且 `!*secondary && !*shift`（与 input_state 订阅同一口径），其余事件一律不管。",
+        "重命名输入框只在弹窗里渲染，弹窗关着时收不到事件，**不要**再加 modal 判断。",
+        "Esc 已由本文件的 palette_interceptor（`modal_open && ks.key.eq_ignore_ascii_case(\"escape\")` → close_modal）处理，本卡不动它。",
+        "本卡**没有新增单测**：init_events.rs 当前 271 行且无 tests 模块，加测试模块会顶破 300 行门禁；Enter 提交路径调用的校验函数 rename_input_error 已有两条单测（空名/空白名拒绝、非空名通过）在 session_rename.rs 的 `#[cfg(test)] mod tests` 里。验收靠人工核验 + 编译门禁。",
+        "init_events.rs 当前 271 行，本卡新增约 12 行，仍 < 300。"
+      ],
+      "where": "改两个文件：crates/apiarist-view/src/ui/app/init_events.rs（init_subscriptions 签名加第 5 个参数 rename_name，并在末尾 `let _subscriptions = vec![ … ];` 里追加一个 cx.subscribe_in(rename_name, …)）；crates/apiarist-view/src/ui/app/init.rs（调用点补 &inputs.rename_name）。",
+      "blocks_hint": [
+        "块 1（init.rs 调用点）：SEARCH 逐字复制这一行（文件里唯一）：\n            init_subscriptions(cx, window, &inputs.input_state, &inputs.search_state);\nREPLACE 逐字改成：\n            init_subscriptions(\n                cx,\n                window,\n                &inputs.input_state,\n                &inputs.search_state,\n                &inputs.rename_name,\n            );",
+        "块 2（init_events.rs 签名）：SEARCH 逐字复制这 3 行（文件里唯一）：\n    input_state: &Entity<InputState>,\n    search_state: &Entity<InputState>,\n) -> Vec<Subscription> {\nREPLACE 逐字改成（只多一行参数）：\n    input_state: &Entity<InputState>,\n    search_state: &Entity<InputState>,\n    rename_name: &Entity<InputState>,\n) -> Vec<Subscription> {",
+        "块 3（init_events.rs 订阅）：SEARCH 逐字复制这 6 行（文件里唯一）：\n        cx.subscribe_in(search_state, window, |_, _, ev: &InputEvent, _, cx| {\n            if matches!(ev, InputEvent::Change) {\n                cx.notify();\n            }\n        }),\n    ];\nREPLACE 逐字改成（前面 5 行原样保留，只在 `    ];` 之前插入一段新订阅）：\n        cx.subscribe_in(search_state, window, |_, _, ev: &InputEvent, _, cx| {\n            if matches!(ev, InputEvent::Change) {\n                cx.notify();\n            }\n        }),\n        cx.subscribe_in(rename_name, window, |this, _, ev: &InputEvent, _, cx| {\n            if let InputEvent::PressEnter { secondary, shift } = ev {\n                if !*secondary && !*shift {\n                    this.submit_rename_session(cx);\n                }\n            }\n        }),\n    ];"
+      ],
+      "forbid": [
+        "不要改 submit_rename_session 的内部逻辑",
+        "不要改 render_rename_session（弹窗渲染）与 open_rename_modal",
+        "不要改 palette_interceptor（Esc 行为必须保持不变）",
+        "不要动 input_state 与 search_state 这两个已有订阅",
+        "不要新增依赖",
+        "生产代码不要 unwrap()/expect()/panic!()",
+        "不要给本卡加单测（见 facts：行数门禁）",
+        "不要发明名字：只有 rename_name / submit_rename_session / inputs.rename_name / InputEvent::PressEnter { secondary, shift }",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "rename_name: &Entity<InputState>,",
+        "&inputs.rename_name,",
+        "this.submit_rename_session(cx);"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_events.rs",
+          "anchor": "    input_state: &Entity<InputState>,",
+          "before": 8,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_events.rs",
+          "anchor": "        cx.subscribe_in(search_state, window, |_, _, ev: &InputEvent, _, cx| {",
+          "before": 45,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/init.rs",
+          "anchor": "            init_subscriptions(cx, window, &inputs.input_state, &inputs.search_state);",
+          "before": 20,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_inputs.rs",
+          "anchor": "    pub(crate) rename_name: Entity<InputState>,",
+          "before": 12,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/session_rename.rs",
+          "anchor": "pub(crate) fn submit_rename_session(&mut self, cx: &mut Context<Self>) {",
+          "before": 10,
+          "after": 12
+        }
+      ]
+    }
+  ]
+}

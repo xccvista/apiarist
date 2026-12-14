@@ -1,0 +1,74 @@
+{
+  "name": "orch-ask-exit-and-inbox-entry",
+  "scene": "rail_only",
+  "note": "D8 退场与收件箱入口：上游 failed → human skipped 无问题卡入口（B6）；cancel 退场后同样无入口（A3）；收件箱 blocked 问题卡「去作答」跳编排页打开同一答题面板，两入口共用 answer RPC。",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 0,
+      "awaitingTasks": 1,
+      "verifiedTasks": 0,
+      "scopes": [
+        { "id": "sc1", "status": "running", "name": "Scope 一", "task_total": 4, "task_terminal": 2, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t-up", "status": "failed", "epoch": 1, "title": "上游失败", "kind": "llm", "watchdog": "normal" },
+        { "id": "th-open", "status": "awaiting_input", "epoch": 1, "title": "方案评审", "kind": "human",
+          "ask": { "question": "选哪个方案？", "options": ["方案A", "方案B"], "multi": false,
+                    "branches": { "方案A": [ { "title": "做 A" } ], "方案B": [ { "title": "做 B" } ] } } },
+        { "id": "th-skip", "status": "skipped", "epoch": 1, "title": "被跳过的决策", "kind": "human" },
+        { "id": "th-cancel", "status": "cancelled", "epoch": 1, "title": "已取消的决策", "kind": "human" }
+      ],
+      "events": [],
+      "scheduler": { "state": "idle", "modelCalls": 0 }
+    },
+    "orchestration/schedule/list": { "schedules": [] },
+    "inbox/list": {
+      "items": [
+        { "id": "i1", "kind": "blocked", "state": "pending", "risk": "medium",
+          "title": "编排决策：方案评审", "reason": "选哪个方案？", "project_id": "p1",
+          "payload": { "action": "orchestration.ask", "scopeId": "sc1", "taskId": "th-open",
+                        "question": "选哪个方案？", "options": ["方案A", "方案B"], "multi": false } }
+      ],
+      "pending": 1
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "task-answer-th-open", "present": true },
+
+    { "op": "assert_selector", "selector": "task-answer-th-skip", "present": false },
+    { "op": "assert_selector", "selector": "task-terminal-th-skip", "present": true },
+
+    { "op": "assert_selector", "selector": "task-answer-th-cancel", "present": false },
+    { "op": "assert_selector", "selector": "task-retry-th-cancel", "present": true },
+
+    { "op": "click", "selector": "rail-inbox" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "inbox-answer-i1", "present": true },
+    { "op": "assert_selector", "selector": "inbox-audit-i1", "present": true },
+
+    { "op": "click", "selector": "inbox-answer-i1" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "view", "equals": "orchestration" },
+    { "op": "assert_state", "field": "orch_ask_open", "equals": "th-open" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-opt-0", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-opt-1", "present": true },
+
+    { "op": "click", "selector": "task-answer-cancel" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": false },
+    { "op": "assert_state", "field": "orch_ask_open", "equals": null },
+
+    { "op": "dump", "label": "21-ask-exit-inbox" }
+  ]
+}

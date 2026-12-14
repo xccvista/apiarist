@@ -1,0 +1,186 @@
+{
+  "batch": "I",
+  "note": "斜杠菜单（原 E4 方案落地）。候选来自已加载的能力贡献命令，不发新请求；浮层走文档流（不加遮罩）。",
+  "cards": [
+    {
+      "id": "I1",
+      "crate": "apiarist-view",
+      "title": "斜杠菜单：状态字段 + 候选构建 + Change 检测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "    rb_dir: Entity<InputState>,",
+        "            pj_dir: cx.new(|cx| {"
+      ],
+      "goal": "给会话输入框加斜杠菜单的状态与检测：当输入框内容以 `/` 开头且不含空白时，用能力贡献里的 command slug 做候选（本地过滤，不发请求）。本卡不画界面、不处理回车。",
+      "facts": [
+        "输入框状态字段叫 `input_state: Entity<InputState>`；字段区里已有 `rb_dir: Entity<InputState>,`，新字段放在它附近。",
+        "初始化区里 `pj_dir,` 那一行是 12 空格缩进，新字段初始化紧随其后。",
+        "候选来源：`self.cap_contributions[\"commands\"]` 是数组，每项有 `slug`（命令名）与 `title`（显示名）；`palette_items` 里就是这么读的，照抄字段名。",
+        "检测点：输入框订阅在 `cx.subscribe_in(&input_state, window, move |this, _, ev: &InputEvent, window, cx| match ev { … })`，目前只处理 `InputEvent::PressEnter { secondary, shift }`，其余走 `_ => {}`。在 `_ => {}` 之前加一个 `InputEvent::Change => { … }` 分支。",
+        "`InputEvent::Change` 分支里取当前文本：`let text = this.input_state.read(cx).value().to_string();` 然后调 `this.refresh_slash_menu(&text, cx);`。",
+        "候选类型固定为 `Vec<(String, String)>`（slug, title），不要发明结构体。",
+        "过滤规则：query 是 `/` 之后的部分，小写后对 slug 与 title 做 `contains`；query 为空时全给。候选超过 0 个才算打开。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs：字段区、初始化区、输入框订阅、以及新增两个方法（放在 submit_rebind_project_dir 之后）。",
+      "blocks_hint": [
+        "字段区 `rb_dir: Entity<InputState>,` 之后加四个字段：`slash_open: bool,` / `slash_query: String,` / `slash_selected: usize,` / `slash_candidates: Vec<(String, String)>,`（带一行文档注释）",
+        "初始化区在 `pj_dir: cx.new(|cx| { … });` 这个字段初始化**之前或之后**（照字母顺序随意，但必须在结构体字面量内）加四行：`slash_open: false,` / `slash_query: String::new(),` / `slash_selected: 0,` / `slash_candidates: Vec::new(),`",
+        "两个方法：`fn slash_candidates(&self) -> Vec<(String, String)>`（读 cap_contributions，跳过空 slug）与 `fn refresh_slash_menu(&mut self, text: &str, cx: &mut Context<Self>)`（判断是否以 `/` 开头且无空白 → 过滤 → 写状态 → cx.notify；不满足就关闭菜单）",
+        "在输入框订阅的 `_ => {}` 之前插入 `InputEvent::Change => { let text = this.input_state.read(cx).value().to_string(); this.refresh_slash_menu(&text, cx); }`"
+      ],
+      "forbid": [
+        "不要改 PressEnter 分支（下一张卡）",
+        "不要发任何内核请求（候选只在本地内存里筛）",
+        "不要加渲染代码",
+        "不要引入新依赖"
+      ],
+      "must_contain": [
+        "slash_candidates",
+        "refresh_slash_menu",
+        "InputEvent::Change =>"
+      ],
+      "max_blocks": 4,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "    rb_dir: Entity<InputState>,",
+          "before": 4,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            pj_dir: cx.new(|cx| {",
+          "before": 4,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            // 搜索框只影响会话列的渲染，输入即重绘",
+          "before": 30,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn palette_items(&self) -> Vec<palette::PaletteItem> {",
+          "before": 2,
+          "after": 24
+        }
+      ]
+    },
+    {
+      "id": "I2",
+      "crate": "apiarist-view",
+      "title": "斜杠菜单：回车选中 + 浮层渲染",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "            .child(Input::new(&self.input_state).w_full())",
+        "                    InputEvent::PressEnter { secondary, shift } => {"
+      ],
+      "goal": "把斜杠菜单接到界面上：输入框上方渲染候选列表（点一条即填入 `/slug `），并让回车在菜单打开时选中当前项而不是发送消息。",
+      "facts": [
+        "I1 已加好 `slash_open` / `slash_query` / `slash_selected` / `slash_candidates` 与 `refresh_slash_menu`。",
+        "输入框渲染在 composer 的纵向 `div()` 里，就是 `.child(Input::new(&self.input_state).w_full())` 这一行；`view` 在该函数作用域内可用。",
+        "插入文本用现成写法：`let state = this.input_state.clone(); cx.update_entity(&state, |st, st_cx| st.set_value(text, window, st_cx));`（`window` 在 on_click 的第二个参数 / PressEnter 分支的 `window` 里都有）。",
+        "回车分支的现有结构是：`InputEvent::PressEnter { secondary, shift } => { if !*secondary && !*shift { let text = …; if text.trim().is_empty() { return; } let Some(session_id) = this.selected.clone() else { return; }; this.do_send(session_id, text, window, cx); } }`。",
+        "菜单打开时回车必须**先**填候选并 return，绝不能发送消息。",
+        "浮层走文档流（不加 absolute、不加遮罩）：一个带 border/bg 的纵向 div，最多显示 8 条，选中项背景用 PANEL、未选中用 BG。",
+        "每条候选的 id 用 `format!(\"slash-item-{slug}\")`，on_click 是三参 `move |_, window, cx|`。",
+        "这个 composer 所在函数里 `view` 是 **Entity<Self>（-owned，不是引用）**，所以调用要写 `self.render_slash_menu(&view)`。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs：新增 render_slash_menu、PressEnter 分支、以及 composer 里 Input 前插一行。",
+      "blocks_hint": [
+        "在 `fn render_rebind_project_dir` 之前或之后新增 `fn render_slash_menu(&self, view: &Entity<Self>) -> AnyElement`：未打开或没候选时返回 `div().into_any()`；否则渲染候选列（每项显示 `/slug  title`）",
+        "PressEnter 分支里，在 `if !*secondary && !*shift {` 之后、取 text 之前插入：`if this.slash_open && !this.slash_candidates.is_empty() { let slug = this.slash_candidates[this.slash_selected].0.clone(); let text = format!(\"/{slug} \"); let state = this.input_state.clone(); cx.update_entity(&state, |st, st_cx| st.set_value(text, window, st_cx)); this.slash_open = false; cx.notify(); return; }`",
+        "composer 里 `.child(Input::new(&self.input_state).w_full())` 之前插入 `.child(self.render_slash_menu(&view))`（注意取引用）"
+      ],
+      "forbid": [
+        "不要用 absolute 定位或加遮罩",
+        "不要改 do_send",
+        "不要改 I1 的检测逻辑",
+        "不要在渲染函数里发请求"
+      ],
+      "must_contain": [
+        "fn render_slash_menu(",
+        "slash-item-",
+        "if this.slash_open && !this.slash_candidates.is_empty()",
+        ".child(self.render_slash_menu(&view))"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            .child(Input::new(&self.input_state).w_full())",
+          "before": 10,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "                    InputEvent::PressEnter { secondary, shift } => {",
+          "before": 4,
+          "after": 16
+        }
+      ]
+    },
+    {
+      "id": "I3",
+      "crate": "apiarist-view",
+      "title": "斜杠菜单：上下键与 Esc",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "            copy_interceptor,"
+      ],
+      "goal": "菜单打开时接管上下方向键与 Esc：上下移动选中项（循环），Esc 关闭菜单。菜单没打开时完全不拦截，保持输入框默认行为。",
+      "facts": [
+        "仓库已有 `cx.intercept_keystrokes(move |event, _window, cx| { … cx.stop_propagation(); })` 的写法（`palette_interceptor`），照那个形状写一个 `slash_interceptor`。",
+        "`event.keystroke.key` 是字符串：`up` / `down` / `escape`（大小写不敏感，用 `eq_ignore_ascii_case`）。",
+        "拿视图状态用弱引用：`let weak = cx.weak_entity();` 然后 `weak.read_with(cx, |v, _| v.slash_open).unwrap_or(false)`；改状态用 `weak.update(cx, |this, cx| { … cx.notify(); })`。",
+        "拦截器必须放进 `let _subscriptions = vec![ … ]`，否则会被立刻丢弃（这是本仓库的既有写法）。",
+        "选中项循环：`if empty { 0 } else { (selected + n - 1) % n }` 之类，注意 len 为 0 时不要取模。",
+        "`should_ignore_key(event)` 是现成的辅助函数，palette 拦截器第一行就用了它；照抄。",
+        "候选字段的确切名字是 `slash_candidates: Vec<(String, String)>`（**不是** slash_items / slash_list）；长度就是 `this.slash_candidates.len()`。",
+        "选中项字段是 `slash_selected: usize`。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs：在 palette_interceptor 之后新增 slash_interceptor，并登记进 _subscriptions。",
+      "blocks_hint": [
+        "在 `let copy_interceptor = cx.intercept_keystrokes(…);` 之后新增 `let slash_interceptor = cx.intercept_keystrokes(move |event, _window, cx| { … });`：先 `should_ignore_key` 直接返回，再读 slash_open，未打开直接返回；up/down 改 slash_selected 并 `cx.stop_propagation()`；escape 关菜单并 stop",
+        "在 `let _subscriptions = vec![` 里的 `copy_interceptor,` 之前加 `slash_interceptor,`"
+      ],
+      "forbid": [
+        "不要改 palette_interceptor 的内部逻辑",
+        "不要在菜单关闭时拦截任何键",
+        "不要处理 enter（I2 已在输入框订阅里处理）",
+        "不要引入新依赖",
+        "不要发明字段名（只有 slash_open / slash_query / slash_selected / slash_candidates 四个）"
+      ],
+      "must_contain": [
+        "slash_interceptor",
+        "should_ignore_key(event)",
+        "slash_candidates.len()"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            copy_interceptor,",
+          "before": 8,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "        let weak_view_palette = cx.weak_entity();",
+          "before": 3,
+          "after": 26
+        }
+      ]
+    }
+  ]
+}

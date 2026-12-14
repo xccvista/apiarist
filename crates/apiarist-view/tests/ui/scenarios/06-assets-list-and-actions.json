@@ -1,0 +1,62 @@
+{
+  "name": "assets-list-and-actions",
+  "scene": "rail_only",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "asset/list": {
+      "assets": [
+        { "id": "a1", "name": "scratch.md", "kind": "scratch", "state": "scratch", "size": 120, "path": "/tmp/a1.md", "ref_count": 1, "session_id": "s1" },
+        { "id": "a2", "name": "report.md", "kind": "artifact", "state": "artifact", "size": 4200, "path": "/tmp/a2.md", "ref_count": 2, "session_id": "s1" },
+        { "id": "a3", "name": "old.md", "kind": "artifact", "state": "archived", "size": 90, "path": "/tmp/a3.md", "ref_count": 0, "session_id": "s2" }
+      ],
+      "stats": { "scratch": 1, "artifact": 1, "archived": 1 }
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-assets" },
+    { "op": "assert_rpc", "method": "asset/list" },
+
+    { "op": "assert_selector", "selector": "asset-row-a1", "present": true },
+    { "op": "assert_selector", "selector": "asset-row-a2", "present": true },
+    { "op": "assert_selector", "selector": "asset-row-a3", "present": true },
+    { "op": "assert_selector", "selector": "asset-pagination", "present": false },
+
+    { "op": "click", "selector": "asset-row-a1" },
+    { "op": "assert_state", "field": "asset_selected", "equals": 1 },
+    { "op": "assert_selector", "selector": "asset-detail", "present": true },
+    { "op": "dump", "label": "06-assets-detail-open", "selectors": [
+      "view-assets", "asset-scroll", "asset-tree", "asset-tree-all",
+      "asset-filter-all", "asset-filter-scratch", "asset-filter-artifact",
+      "asset-filter-archived", "asset-filter-deleted",
+      "asset-kind-all", "asset-kind-code", "asset-kind-doc",
+      "asset-sort-recent", "asset-sort-size", "asset-sort-name",
+      "asset-list", "asset-row-a1", "asset-row-a2", "asset-row-a3",
+      "asset-preserve-a1", "asset-archive-a2", "asset-request-delete-a1", "asset-restore-a3",
+      "asset-detail", "asset-search-apply", "asset-open-doc-tab",
+      "asset-register-toggle", "asset-batch-archive", "asset-batch-delete"
+    ] },
+
+    { "op": "assert_selector", "selector": "asset-preserve-a1", "present": true },
+    { "op": "assert_selector", "selector": "asset-request-delete-a1", "present": true },
+    { "op": "assert_selector", "selector": "asset-restore-a1", "present": false },
+    { "op": "assert_selector", "selector": "asset-restore-a3", "present": true },
+
+    { "op": "click", "selector": "asset-archive-a2" },
+    { "op": "assert_rpc", "method": "asset/archive" },
+    { "op": "click", "selector": "asset-request-delete-a1" },
+    { "op": "assert_rpc", "method": "asset/request-delete" },
+
+    { "op": "click", "selector": "asset-sort-name" },
+    { "op": "dump", "label": "06-assets-after-actions", "selectors": [
+      "view-assets", "asset-scroll", "asset-tree", "asset-tree-all",
+      "asset-list", "asset-row-a1", "asset-row-a2", "asset-row-a3",
+      "asset-detail", "asset-search-apply", "asset-sort-recent", "asset-sort-size", "asset-sort-name",
+      "asset-preserve-a1", "asset-archive-a2", "asset-request-delete-a1", "asset-restore-a3",
+      "asset-register-toggle", "asset-batch-archive", "asset-batch-delete"
+    ] }
+  ]
+}

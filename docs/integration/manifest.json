@@ -1,0 +1,1379 @@
+{
+  "schema_version": 1,
+  "generated_from": "8439465-dirty",
+  "generator": "scripts/gen_integration_manifest.py（rpc / skills 自动提取，其余静态段）",
+  "connection": {
+    "summary": "内核只暴露一条 loopback WebSocket 通道；CLI / GUI / 第三方共用同一套方法名。",
+    "cli": {
+      "usage": "apiarist rpc <method> '<json-params>'",
+      "note": "通用透传命令，自动拉起或复用内核，第三方 agent IDE 的最低成本接入路径。"
+    },
+    "websocket": {
+      "discovery": "<data_dir>/endpoint.json（内容 {port, token, pid}，0600，运行期发现文件非配置）",
+      "transport": "ws://127.0.0.1:<port>/ws（仅 loopback 明文，TLS 无）",
+      "handshake": "首帧 {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"token\":\"<token>\"}}；每次重连必须重读 endpoint.json",
+      "frame": "UTF-8 JSON；请求 {jsonrpc,id,method,params}；错误码恒为 -32000，只能按中文 message 文本判定",
+      "protocol_doc": "docs/design/tech/03-protocol-api.md"
+    },
+    "rust_crate": {
+      "usage": "apiarist_core::client（Client 请求/响应；EventClient 多路复用订阅通知）",
+      "note": "内核不区分对端是 GUI 还是 CLI。"
+    }
+  },
+  "rpc": [
+    {
+      "method": "_apiarist/mcp/enable",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/mcp/list",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/mcp/reload",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/model/add",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/model/check",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/model/default",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/model/list",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/model/use",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/session/project",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/session/rename",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "_apiarist/session/workspace",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
+    {
+      "method": "asset/archive",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/clear",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/delete",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/get",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/list",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/preserve",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/purge",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/ref",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/register",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/restore",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/stats",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/update",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "audit/export",
+      "domain": "audit",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/audit.rs"
+    },
+    {
+      "method": "audit/list",
+      "domain": "audit",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/audit.rs"
+    },
+    {
+      "method": "audit/verify",
+      "domain": "audit",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/audit.rs"
+    },
+    {
+      "method": "capability/contributions",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "capability/enable",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "capability/get",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "capability/list",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "capability/register",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "capability/update",
+      "domain": "capability",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/capability.rs"
+    },
+    {
+      "method": "chain/link",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/projection",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/add",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/session_progress",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "changeset/get",
+      "domain": "changeset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/changeset.rs"
+    },
+    {
+      "method": "changeset/list",
+      "domain": "changeset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/changeset.rs"
+    },
+    {
+      "method": "changeset/review",
+      "domain": "changeset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/changeset.rs"
+    },
+    {
+      "method": "changeset/summary",
+      "domain": "changeset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/changeset.rs"
+    },
+    {
+      "method": "draft/list",
+      "domain": "draft",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/draft.rs"
+    },
+    {
+      "method": "draft/set",
+      "domain": "draft",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/draft.rs"
+    },
+    {
+      "method": "events/since",
+      "domain": "events",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/events.rs"
+    },
+    {
+      "method": "inbox/add",
+      "domain": "inbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/inbox.rs"
+    },
+    {
+      "method": "inbox/count",
+      "domain": "inbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/inbox.rs"
+    },
+    {
+      "method": "inbox/decide",
+      "domain": "inbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/inbox.rs"
+    },
+    {
+      "method": "inbox/decide_batch",
+      "domain": "inbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/inbox.rs"
+    },
+    {
+      "method": "inbox/list",
+      "domain": "inbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/inbox.rs"
+    },
+    {
+      "method": "industry/auto_follow",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "industry/bind",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "industry/contract",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/delete",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/discard",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/draft_patch",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/edit",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/export",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "industry/get",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/import",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "industry/list",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/publish",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/register",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/restore",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/scan",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "industry/stage",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/toolgen/preview",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/toolgen/submit",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/toolgen/trial",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_pack.rs"
+    },
+    {
+      "method": "industry/unbind",
+      "domain": "industry",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/industry_binding.rs"
+    },
+    {
+      "method": "kernel/shutdown",
+      "domain": "kernel",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/kernel.rs"
+    },
+    {
+      "method": "knowledge/card/create",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_card.rs"
+    },
+    {
+      "method": "knowledge/card/decide",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_card.rs"
+    },
+    {
+      "method": "knowledge/pending/list",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_card.rs"
+    },
+    {
+      "method": "knowledge/snapshot/get",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/snapshot/list",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/snapshot/lock",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/snapshot/revoke",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/source/create",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/source/list",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/source/update",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/spec/create",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/spec/list",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/summary",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_catalog.rs"
+    },
+    {
+      "method": "knowledge/verdict/decide",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_verdict.rs"
+    },
+    {
+      "method": "knowledge/verdict/list",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_verdict.rs"
+    },
+    {
+      "method": "orchestration/chaos",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "orchestration/chaos/replay",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "orchestration/event/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "orchestration/export",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "orchestration/ledger/append",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_ledger.rs"
+    },
+    {
+      "method": "orchestration/ledger/close",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_ledger.rs"
+    },
+    {
+      "method": "orchestration/ledger/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_ledger.rs"
+    },
+    {
+      "method": "orchestration/ledger/supersede",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_ledger.rs"
+    },
+    {
+      "method": "orchestration/reset",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/roles/get",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/roles/set",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/schedule/create",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/delete",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/run",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/tick",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/toggle",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/schedule/update",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
+    },
+    {
+      "method": "orchestration/scope/create",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs"
+    },
+    {
+      "method": "orchestration/scope/delete",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/pause",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/release",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/resume",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/stop",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/takeover",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/scope/update",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs"
+    },
+    {
+      "method": "orchestration/status",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "orchestration/task/answer",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/artifact",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/await",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/cancel",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/claim",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/create",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/task/heartbeat",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs"
+    },
+    {
+      "method": "orchestration/task/resume",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/retry",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_task_execution.rs"
+    },
+    {
+      "method": "orchestration/task/verdict",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs"
+    },
+    {
+      "method": "permission/list",
+      "domain": "permission",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/permission.rs"
+    },
+    {
+      "method": "permission/reply",
+      "domain": "permission",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/permission.rs"
+    },
+    {
+      "method": "permission/requests",
+      "domain": "permission",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/permission.rs"
+    },
+    {
+      "method": "permission/revoke",
+      "domain": "permission",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/permission.rs"
+    },
+    {
+      "method": "project/archive",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/create",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/delete",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/list",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/rename",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/scaffold",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/select",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_selection.rs"
+    },
+    {
+      "method": "sandbox/status",
+      "domain": "sandbox",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/sandbox.rs"
+    },
+    {
+      "method": "session/auth_mode",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_settings.rs"
+    },
+    {
+      "method": "session/cancel",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/close",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/delete",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/fork",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/list",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/load",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/mark_read",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/new",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/ws.rs"
+    },
+    {
+      "method": "session/profile",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_settings.rs"
+    },
+    {
+      "method": "session/prompt",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/ws.rs"
+    },
+    {
+      "method": "session/reopen",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/rewind",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "session/upgrade_industry",
+      "domain": "session",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/session_lifecycle.rs"
+    },
+    {
+      "method": "set_config_option",
+      "domain": "set_config_option",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/set_config_option.rs"
+    },
+    {
+      "method": "settings/get",
+      "domain": "settings",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/settings.rs"
+    },
+    {
+      "method": "settings/update",
+      "domain": "settings",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/settings.rs"
+    },
+    {
+      "method": "worktree/add",
+      "domain": "worktree",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/worktree.rs"
+    },
+    {
+      "method": "worktree/list",
+      "domain": "worktree",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/worktree.rs"
+    },
+    {
+      "method": "worktree/merge",
+      "domain": "worktree",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/worktree.rs"
+    },
+    {
+      "method": "worktree/probe",
+      "domain": "worktree",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/worktree.rs"
+    },
+    {
+      "method": "worktree/remove",
+      "domain": "worktree",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/worktree.rs"
+    }
+  ],
+  "orchestration_flows": {
+    "note": "外部 agent 当 worker 的完整时序见 task_execution；方法参数细节以 dispatch 源码与 03-protocol-api.md 为准。",
+    "scope_lifecycle": {
+      "summary": "编排作用域（scope）生命周期。",
+      "steps": [
+        {
+          "method": "orchestration/scope/list",
+          "purpose": "列出全部编排作用域"
+        },
+        {
+          "method": "orchestration/scope/create",
+          "purpose": "创建编排作用域"
+        },
+        {
+          "method": "orchestration/scope/update",
+          "purpose": "编辑作用域配置"
+        },
+        {
+          "method": "orchestration/scope/pause",
+          "purpose": "暂停（不再派发新任务）"
+        },
+        {
+          "method": "orchestration/scope/resume",
+          "purpose": "恢复"
+        },
+        {
+          "method": "orchestration/scope/stop",
+          "purpose": "停止"
+        },
+        {
+          "method": "orchestration/scope/takeover",
+          "purpose": "接管他人持有的作用域"
+        },
+        {
+          "method": "orchestration/scope/release",
+          "purpose": "释放接管"
+        },
+        {
+          "method": "orchestration/scope/delete",
+          "purpose": "删除作用域"
+        }
+      ]
+    },
+    "task_execution": {
+      "summary": "任务（task）执行时序：create → claim → heartbeat → artifact → verdict；人工介入走 await/resume/answer。",
+      "steps": [
+        {
+          "method": "orchestration/task/create",
+          "purpose": "创建任务卡（描述、角色、模型、执行方式）"
+        },
+        {
+          "method": "orchestration/task/list",
+          "purpose": "列出任务及状态"
+        },
+        {
+          "method": "orchestration/task/claim",
+          "purpose": "worker 认领任务（获得租约）"
+        },
+        {
+          "method": "orchestration/task/heartbeat",
+          "purpose": "执行期间续租；停跳视为失联"
+        },
+        {
+          "method": "orchestration/task/artifact",
+          "purpose": "交付产物 / 执行收据"
+        },
+        {
+          "method": "orchestration/task/verdict",
+          "purpose": "写入核对结论（verdict）"
+        },
+        {
+          "method": "orchestration/task/await",
+          "purpose": "任务等待人工输入时挂起"
+        },
+        {
+          "method": "orchestration/task/resume",
+          "purpose": "人工输入后恢复任务"
+        },
+        {
+          "method": "orchestration/task/answer",
+          "purpose": "回答人工节点提问"
+        },
+        {
+          "method": "orchestration/task/cancel",
+          "purpose": "取消任务"
+        },
+        {
+          "method": "orchestration/task/retry",
+          "purpose": "重试失败任务"
+        }
+      ]
+    },
+    "parallel_and_serial": {
+      "summary": "并行 / 串行的组织方式：mode 决定 DAG 边，tasks[].deps 表达任意依赖，concurrency 控制并行度，joinSemantics 决定 scope 收敛阈值。调度由 500ms tick 驱动，无独立唤醒通道。",
+      "dag_modes": [
+        {
+          "mode": "fanout",
+          "semantics": "无边，全部任务并行（默认）"
+        },
+        {
+          "mode": "pipeline",
+          "semantics": "线性链 0→1→2…，全串行；下游 worker 自动收到直接上游的完成声明与产物摘录，可接着做"
+        },
+        {
+          "mode": "copilot",
+          "semantics": "暂等同 fanout（留位，台账 D3）"
+        },
+        {
+          "mode": "custom",
+          "semantics": "tasks[].deps 显式声明上游任务下标，构成任意 DAG；入图前检环，成环整体拒绝（零写入）"
+        }
+      ],
+      "gating": {
+        "ready": "ready 集只含「全部上游 verified」的 pending 任务；无边任务恒 ready；其余留在 pending 等下一轮 tick（≤500ms 重扫）",
+        "failure_propagation": "上游 verified 才算活；failed / cancelled / skipped（含传递闭包）算死——传递不可达的 pending 下游被置 skipped 并逐个落 terminal 事件，保证 scope 收敛",
+        "source": "crates/apiarist-core/src/orchestrator/gating.rs"
+      },
+      "concurrency": {
+        "rule": "同一 scope 内 running 任务数达到 concurrency 上限后，ready 任务留到下一轮 tick 再启动",
+        "human_nodes": "kind=human 决策节点不占并发额度、不起 worker，直接进 awaiting_input 等作答",
+        "source": "crates/apiarist-core/src/orchestrator/tick.rs"
+      },
+      "dual_clock": {
+        "lease": "租约（budget.leaseMs，默认 30s，夹紧 5s–60s）由心跳续期；到期走看门狗阶梯 normal → suspect → probe → cancelled（探针期短租约 2s）",
+        "budget": "进度预算（budget.budgetMs，默认 18s，夹紧 5s–60s）在模型调用期间挂起；耗尽即 cancelled 并立即掐停执行循环",
+        "awaiting": "等授权（task/await）预算挂起为 ∞、租约继续续期；awaiting_input（human）不发心跳，靠超时放行扫描",
+        "source": "crates/apiarist-core/src/orchestrator/policy.rs::budget_limits、tick.rs"
+      },
+      "join_semantics": [
+        {
+          "semantics": "all",
+          "rule": "全部任务 verified 才算 scope done（默认）"
+        },
+        {
+          "semantics": "any",
+          "rule": "至少 1 个 verified 即 done"
+        },
+        {
+          "semantics": "quorum",
+          "rule": "达到 budget.quorum 个（未配置则多数决 total/2+1）即 done"
+        },
+        {
+          "note": "收敛判定在全部任务终态（verified|failed|cancelled|skipped）后执行；不满足阈值则 scope failed"
+        }
+      ],
+      "upstream_context": "下游任务的 worker prompt 自动注入直接上游的完成声明（claim.text）与文本类产物摘录——串行链上传递上下文是机制内置的，不需要调用方搬运",
+      "isolation": "scope 创建参数 isolation=worktree 时每个任务独享 git worktree（落 <data_dir>/worktrees/<projectId>/），并行任务互不踩文件；执行结束自动提交回任务分支，合并回主线仍须收件箱人工批准",
+      "retry": "orchestration/task/retry 仅对 failed / cancelled 任务生效，epoch 推进（fencing：旧 worker 的迟到产物按 late_artifact 丢弃）"
+    },
+    "status_and_events": {
+      "summary": "状态查询与事件账本。",
+      "steps": [
+        {
+          "method": "orchestration/status",
+          "purpose": "编排整体状态"
+        },
+        {
+          "method": "orchestration/event/list",
+          "purpose": "读取任务事件账本（追加式，不可篡改）"
+        },
+        {
+          "method": "events/since",
+          "purpose": "按游标增量拉取通知事件（WebSocket 订阅同源的轮询口）"
+        },
+        {
+          "method": "orchestration/export",
+          "purpose": "项目级导出（统一脱敏后）"
+        },
+        {
+          "method": "orchestration/reset",
+          "purpose": "重置编排状态"
+        },
+        {
+          "method": "orchestration/roles/get",
+          "purpose": "读取 worker 角色配置"
+        },
+        {
+          "method": "orchestration/roles/set",
+          "purpose": "写入 worker 角色配置"
+        },
+        {
+          "method": "orchestration/chaos",
+          "purpose": "混沌故障注入"
+        },
+        {
+          "method": "orchestration/chaos/replay",
+          "purpose": "从本项目事件日志回放"
+        }
+      ]
+    },
+    "schedule": {
+      "summary": "定时作业（绑定行业包修订版本，项目级隔离）。",
+      "steps": [
+        {
+          "method": "orchestration/schedule/list",
+          "purpose": "列出定时作业"
+        },
+        {
+          "method": "orchestration/schedule/create",
+          "purpose": "创建（校验行业包与流程合法性）"
+        },
+        {
+          "method": "orchestration/schedule/update",
+          "purpose": "编辑（固定修订不可变）"
+        },
+        {
+          "method": "orchestration/schedule/toggle",
+          "purpose": "暂停 / 恢复（暂停不触发）"
+        },
+        {
+          "method": "orchestration/schedule/run",
+          "purpose": "手动触发一次"
+        },
+        {
+          "method": "orchestration/schedule/tick",
+          "purpose": "到期处理（调度器内部同用）"
+        },
+        {
+          "method": "orchestration/schedule/delete",
+          "purpose": "删除"
+        }
+      ]
+    },
+    "approval_and_isolation": {
+      "summary": "审批与隔离：授权、收件箱、worktree。合并 / 敏感操作必须进收件箱人工批准。",
+      "steps": [
+        {
+          "method": "permission/requests",
+          "purpose": "列出待授权请求"
+        },
+        {
+          "method": "permission/reply",
+          "purpose": "答复授权请求（内核审批超时 300s，客户端超时必须严格大于它）"
+        },
+        {
+          "method": "permission/list",
+          "purpose": "已登记授权清单"
+        },
+        {
+          "method": "permission/revoke",
+          "purpose": "撤销授权（会话删除时级联撤销）"
+        },
+        {
+          "method": "inbox/list",
+          "purpose": "收件箱待决条目（worktree 合并、资产删除等）"
+        },
+        {
+          "method": "inbox/count",
+          "purpose": "待决计数"
+        },
+        {
+          "method": "inbox/add",
+          "purpose": "投递收件箱条目"
+        },
+        {
+          "method": "inbox/decide",
+          "purpose": "裁定单条（仅 pending → 终态）"
+        },
+        {
+          "method": "inbox/decide_batch",
+          "purpose": "批量裁定（非 pending 自动跳过）"
+        },
+        {
+          "method": "worktree/probe",
+          "purpose": "探测项目 git 可用性"
+        },
+        {
+          "method": "worktree/add",
+          "purpose": "为任务开隔离 worktree（落 <data_dir>/worktrees/<projectId>/）"
+        },
+        {
+          "method": "worktree/list",
+          "purpose": "列出 worktree 槽位"
+        },
+        {
+          "method": "worktree/merge",
+          "purpose": "申请合并（进收件箱审批，不直接改主线）"
+        },
+        {
+          "method": "worktree/remove",
+          "purpose": "回收槽位"
+        }
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "apiarist-rust-patterns",
+      "description": "apiarist 仓 Rust 设计模式选型、模块重构与大文件拆分、反模式与安全红线防线。当要设计模块结构、选设计模式、拆大文件、重构代码、review Rust 实现方案时使用。红线与门禁仍以 AGENTS.md 和 rust-best-practices 为准，本 skill 不替代它们。",
+      "path": ".trae/skills/apiarist-rust-patterns/SKILL.md",
+      "refs": [
+        "scripts/check_rs_lines.sh",
+        "scripts/unwrap_scan.py"
+      ]
+    },
+    {
+      "name": "apiarist-test-case-design",
+      "description": "apiarist 仓的测试用例设计与自动化落地。当用户要求设计测试用例、评估某功能/界面是否符合 UI 设计、把设计比对固化为回归测试时使用。先出用例清单再落自动化，结论必须有证据。不用于写生产功能代码。",
+      "path": ".trae/skills/apiarist-test-case-design/SKILL.md",
+      "refs": [
+        "docs/design/session-tab-gap-checklist.md",
+        "scripts/ui_test_inventory.sh"
+      ]
+    },
+    {
+      "name": "apiarist-ui-automation",
+      "description": "apiarist 仓 GPUI 界面的无头观测与点击模拟。用于 UI 测试、验证界面改动、复现交互缺陷、与设计稿比对布局。触发词包括 UI 测试、无头测试、场景脚本、selector、观测界面、模拟点击。不用于写生产功能代码。",
+      "path": ".trae/skills/apiarist-ui-automation/SKILL.md",
+      "refs": [
+        "crates/apiarist-view/src/ui/test_selectors.rs",
+        "scripts/ui_test_inventory.sh"
+      ]
+    },
+    {
+      "name": "apiarist-worktree-isolation",
+      "description": "apiarist 仓多 agent / 多任务卡并发执行时的 git worktree 隔离操作手册。当要并发派发任务卡、给一个任务开独立工作区、避免多个 agent 互相踩文件、合并任务分支回主线、回收槽位时使用。单卡串行派发不需要本 skill。",
+      "path": ".trae/skills/apiarist-worktree-isolation/SKILL.md",
+      "refs": [
+        "docs/design/git-worktree-isolation-spec.md",
+        "docs/design/session-tab-fix-plan-for-local-model.md",
+        "docs/design/worktree-collab-spec.md",
+        "docs/integration/README.md",
+        "scripts/check_rs_lines.sh",
+        "scripts/run_card.py",
+        "scripts/unwrap_scan.py"
+      ]
+    },
+    {
+      "name": "context-tax-audit",
+      "description": "上下文税盘点——清点一次请求里除用户消息外注入的全部内容（system prompt、环境信息、工具定义、逐轮上下文块与提醒），逐项检查必要性、频率、精度、位置与 prompt 缓存影响。用于审查 apiarist 请求装配、排查缓存命中率低、或要削减每轮开销时。改编来自 mcode-stack（MIT）。",
+      "path": ".trae/skills/context-tax-audit/SKILL.md",
+      "refs": [
+        "scripts/efficiency_ledger.py"
+      ]
+    },
+    {
+      "name": "design-review-visual",
+      "description": "七维视觉质量走查与严重度分级（布局/字体/间距/颜色/层级/一致性/交互与窗口适配），含 squint 测试、暗色检查与语义 token 审计。用于界面质量审计、设计稿比对走查、样式或主题改动后复查；测试用例设计与回归固化见 apiarist-test-case-design。不用于写生产功能代码。",
+      "path": ".trae/skills/design-review-visual/SKILL.md",
+      "refs": []
+    },
+    {
+      "name": "evidence-first-review",
+      "description": "证据优先审查——验收 agent 的完工声明时先读它实际跑过的证据再读总结，说出每项检查证明了什么、没证明什么，挖出它默默做掉的决策，并在接受之前试着证伪。用于 worker / 子代理 / 会话报告任务完成时、合并其改动或采信其分析之前。改编来自 mcode-stack（MIT）。",
+      "path": ".trae/skills/evidence-first-review/SKILL.md",
+      "refs": []
+    },
+    {
+      "name": "independent-review",
+      "description": "独立审查——让审查者带着干净上下文、像外部评审一样审代码改动。用于实现完成后、合并之前，或需要对一份 diff 做独立 / 第二意见审查时。改编来自 mcode-stack（MIT）。",
+      "path": ".trae/skills/independent-review/SKILL.md",
+      "refs": [
+        "scripts/local_review.py"
+      ]
+    },
+    {
+      "name": "long-session-check",
+      "description": "长会话检查——检查 agent 或工作会话如何处理长对话：工具结果清理、压缩、什么写进文件、何时开新会话、记忆如何分域。用于长会话开始忘记约束、多次压缩之后，或审查 agent 的压缩与记忆设计时。改编来自 mcode-stack（MIT）。",
+      "path": ".trae/skills/long-session-check/SKILL.md",
+      "refs": []
+    },
+    {
+      "name": "subagent-split-check",
+      "description": "子代理拆分判定——决定一块工作该派给子代理 / 编排 worker，还是留在主循环里做。用于派发任务卡之前、设计多 agent 编排结构时，或审计既有子代理集合要不要合并回来。改编来自 mcode-stack（MIT）。",
+      "path": ".trae/skills/subagent-split-check/SKILL.md",
+      "refs": []
+    },
+    {
+      "name": "ui-visual-audit",
+      "description": "怀疑论视觉 QA 审计纪律——只管验证声明前的二次全屏扫描，界面驱动与观测方法见 apiarist-ui-automation。主任务之外强制扫环境异常（遮挡、裁切、重叠、空白盒、低对比、占位数据等），输出带证据与 P1-P3 分级的审计结论块。在声称 UI 已验证、已修复或看起来没问题之前使用。不用于写生产功能代码。",
+      "path": ".trae/skills/ui-visual-audit/SKILL.md",
+      "refs": []
+    }
+  ],
+  "docs": [
+    {
+      "path": "docs/design/tech/03-protocol-api.md",
+      "role": "线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误",
+      "status": "FACT"
+    },
+    {
+      "path": "docs/design/tech/07-tools-and-mcp.md",
+      "role": "内建工具与 MCP 接入契约",
+      "status": "FACT（分项标注）"
+    },
+    {
+      "path": "docs/design/tech/15-orchestration-domain.md",
+      "role": "编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox",
+      "status": "PARTIAL"
+    },
+    {
+      "path": "docs/decisions/0002-host-and-protocol.md",
+      "role": "宿主与协议裁定（ACP 单通道）",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0010-mcp-client-integration.md",
+      "role": "MCP 客户端集成裁定",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0019-worktree-multi-agent-collaboration.md",
+      "role": "产品运行时 worktree 多 agent 协作裁定",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0020-agent-execution-api.md",
+      "role": "agent 执行 API 统一裁定（run_turn 唯一实现）",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/design/git-worktree-isolation-spec.md",
+      "role": "开发工作流层 worktree 隔离规范（仓外派卡用）",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/worktree-collab-spec.md",
+      "role": "产品运行时层 worktree 实现契约",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/worker-execution-spec.md",
+      "role": "worker 执行规范",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/orch-task-granularity-spec.md",
+      "role": "编排任务粒度规范",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/rust-test-authoring-spec.md",
+      "role": "Rust 测试编写规范（分层 / 命名 / 反模式）",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/refactor-tasks-for-local-model.md",
+      "role": "重构任务卡台账 + 门禁豁免登记",
+      "status": "台账"
+    },
+    {
+      "path": "docs/design/orchestration-gap-tasks-for-local-model.md",
+      "role": "编排缺口任务卡台账",
+      "status": "台账"
+    },
+    {
+      "path": "docs/plugin-and-capability-boundary.md",
+      "role": "插件 / Skill / MCP 能力边界权威层级稿",
+      "status": "DESIGN"
+    },
+    {
+      "path": "AGENTS.md",
+      "role": "agent 工作约定：红线 / 五条门禁 / 编码惯例",
+      "status": "约定"
+    },
+    {
+      "path": "README.md",
+      "role": "项目总览 + 本地模型任务派发（端点 / 分工 / 派发六步）",
+      "status": "约定"
+    }
+  ],
+  "task_card": {
+    "source": "scripts/run_card.py + scripts/cards/*.json（62 文件 / 92 卡，字段为实测全集）",
+    "note": "开发工作流层的任务卡协议：编排者写卡、本地模型执行、产出一律过五条门禁后才合入。与产品运行时编排（orchestration/* RPC）是两层，依据文档不同。",
+    "fields": [
+      {
+        "name": "id",
+        "meaning": "唯一卡号"
+      },
+      {
+        "name": "crate",
+        "meaning": "目标 crate"
+      },
+      {
+        "name": "mode",
+        "meaning": "patch（改代码）| analysis（只分析）"
+      },
+      {
+        "name": "title",
+        "meaning": "一句话标题"
+      },
+      {
+        "name": "goal",
+        "meaning": "唯一目标"
+      },
+      {
+        "name": "goal_constraints",
+        "meaning": "目标约束（不得越界做什么）"
+      },
+      {
+        "name": "facts",
+        "meaning": "现状证据"
+      },
+      {
+        "name": "where",
+        "meaning": "目标位置说明"
+      },
+      {
+        "name": "read",
+        "meaning": "要贴进 prompt 的源码窗口（按锚点切）"
+      },
+      {
+        "name": "anchors",
+        "meaning": "逐字锚点（命中次数必须为 1，否则整卡作废）"
+      },
+      {
+        "name": "files_allow",
+        "meaning": "文件白名单（护栏）"
+      },
+      {
+        "name": "forbid",
+        "meaning": "禁改清单 / 反模式"
+      },
+      {
+        "name": "must_contain",
+        "meaning": "产物必须包含的字面标记"
+      },
+      {
+        "name": "blocks_hint",
+        "meaning": "期望编辑块数提示"
+      },
+      {
+        "name": "max_blocks",
+        "meaning": "编辑块数上限"
+      },
+      {
+        "name": "spec",
+        "meaning": "规格说明"
+      },
+      {
+        "name": "selfcheck",
+        "meaning": "自检清单"
+      },
+      {
+        "name": "dispatch_channel",
+        "meaning": "派发通道标注"
+      }
+    ],
+    "receipt_fields": [
+      {
+        "name": "changed_files",
+        "meaning": "改动文件清单"
+      },
+      {
+        "name": "edits",
+        "meaning": "SEARCH/REPLACE 编辑块（SEARCH 逐字唯一命中）"
+      },
+      {
+        "name": "verification",
+        "meaning": "模型自述验证结果（仅参考，验收以门禁为准）"
+      },
+      {
+        "name": "leftovers",
+        "meaning": "遗留问题"
+      }
+    ],
+    "endpoint_env": {
+      "APIARIST_CARD_API": "OpenAI 兼容 chat/completions 端点",
+      "APIARIST_CARD_MODEL": "模型 id（代码卡与通用卡分工见 README「本地模型任务派发」）",
+      "APIARIST_CARD_MAX_TOKENS": "输出预算，默认 32000（含思考链，不得调低）"
+    },
+    "parallel_discipline": [
+      "按冲突组分波调度：会改同一批文件的卡不在同一波派发，避免多文件编辑冲突",
+      "并发卡各自开独立 worktree（落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .trae/skills/apiarist-worktree-isolation/",
+      "执行 → 反审是串行接力：执行者与审查者必须是两个独立会话（默认不同模型），不得同会话自审",
+      "不跨模型并发大批量：两模型共享 GPU 卡，并发优先同一模型跑 2 张卡；跨模型只用于执行→反审接力",
+      "卡间依赖用任务台账表达（docs/design/refactor-tasks-for-local-model.md 的依赖图），编排者决定哪些卡可并行"
+    ]
+  }
+}

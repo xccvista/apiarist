@@ -1,0 +1,72 @@
+{
+  "cards": [
+    {
+      "card": "编排 D3a",
+      "id": "OD3A",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "新建 orchestrator/dag.rs：mode→依赖边生成 + DFS 检环（纯函数、零 DB、单测全带）",
+      "goal": "为编排 DAG 化（台账 D3）落地数据层纯函数：新文件 `crates/apiarist-core/src/orchestrator/dag.rs` 提供 `build_edges`（按 mode 生成依赖边）、`find_cycle`（DFS 三色检环，只返回环上节点）、`ensure_acyclic`（检环失败报错并列出环上任务标题）。零 DB、零 IO、不依赖 TaskSpec 结构（只吃 `&[String]` 标题与下标）。`orchestrator/mod.rs` 只加一行模块声明。",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/orchestrator/mod.rs` 第 24-34 行是模块声明区（`mod consts;` 起、`mod verification;` 止），第 30 行 `pub mod task_spec;`。",
+        "已核实：mode 合法集与既有文案在 `crates/apiarist-core/src/tools/orch/create.rs:26-27`：`matches!(mode, \"fanout\" | \"pipeline\" | \"copilot\" | \"custom\")`，报错文案「mode 仅支持 fanout / pipeline / copilot / custom。」。",
+        "已核实：任务上限 `MAX_TASKS` 当前 5（schema CHECK 允许 1..=64），图规模 ≤64，DFS 用递归实现无栈溢出风险。",
+        "本仓纪律：生产代码零 unwrap/expect/panic/todo!/unimplemented!（#[cfg(test)] 内允许）；注释用中文；不引入新依赖。",
+        "台账口径（D3 卡）：pipeline=线性链 0→1→2；fanout=无边全并行；custom=`tasks[].deps` 显式下标；copilot 暂等同 fanout 留位。检环文案须列出环上任务标题。"
+      ],
+      "where": "两个文件：① `crates/apiarist-core/src/orchestrator/dag.rs`（**新建**，纯函数 + 单测全在这里）；② `crates/apiarist-core/src/orchestrator/mod.rs`（加一行模块声明）。",
+      "blocks_hint": [
+        "块①（mod.rs）：在 `mod consts;` 之后、`mod dispatch;` 之前插入一行 `pub mod dag;`（保持字母序 consts < dag < dispatch），不带注释。",
+        "块②（dag.rs，**新建文件**——SEARCH 写 `(new file)`，一个块写整个文件）。文件结构自下而上：",
+        "块②续（dag.rs 文件头与类型）：模块注释「//! 编排 DAG 纯函数层（台账 D3）：mode → 依赖边生成与检环。零 DB、零 IO；由创建面（orch_create / RPC）在建图入库前调用，调度门控（D4）不复用本模块。」→ `use anyhow::Result;` → `use std::collections::BTreeSet;` → 类型别名 `pub type Edge = (usize, usize);` 附中文注释「有向边：(上游任务下标, 下游任务下标)。」",
+        "块②续（dag.rs，`pub fn build_edges(mode: &str, count: usize, deps: &[Vec<usize>]) -> Result<Vec<Edge>>`）：match mode 四臂——`\"pipeline\"` 返回 `(0..count.saturating_sub(1)).map(|i| (i, i + 1)).collect()`（线性链）；`\"fanout\" | \"copilot\"` 返回 `Ok(Vec::new())`（全并行；copilot 注释「暂等同 fanout，留位（台账 D3）」）；`\"custom\"` 先 `anyhow::ensure!(deps.len() == count, \"参数不合契约：custom 模式 deps 数量必须与任务数一致。\")`，然后对每个下游 i 的每个上游 u 生成边 `(u, i)`，u 越界（`u >= count`）时 `anyhow::ensure!` 拒绝（文案「参数不合契约：custom 模式 deps 下标 {u} 越界（共 {count} 项）。」）；兜底臂 `other => anyhow::bail!(\"mode 仅支持 fanout / pipeline / copilot / custom，收到 {other}。\")`。每个臂上方一行中文注释说明语义。",
+        "块②续（dag.rs，`pub fn find_cycle(count: usize, edges: &[Edge]) -> Option<Vec<usize>>`）：DFS 三色检环。邻接表 `adj: vec![Vec<usize>; count]`（edges 里 (u,v) 记到 adj[u]）；`color: vec![0u8; count]`（0 白=未访问 / 1 灰=在递归栈上 / 2 黑=已完成）；`stack: Vec<usize>` 记当前路径。私有递归助手 `fn dfs(node: usize, adj: &[Vec<usize>], color: &mut [u8], stack: &mut Vec<usize>, cycle: &mut BTreeSet<usize>) -> bool`：node 灰色 → 从 stack 里 node 首次出现的位置起截取到栈尾即环上节点，全部塞进 cycle（BTreeSet 去重）并返回 true；node 白色 → 染灰、入栈、遍历邻居递归，任一邻居返回 true 则本层也返回 true（提前终止）；返回前染黑、出栈。`find_cycle` 主体：for 0..count 对白色节点调 dfs，命中即 `Some(cycle.into_iter().collect())`；全部走完没命中返回 `None`。**关键性质（测试会断言）**：只收环上节点，环的下游节点（如 2→3 且环是 0→1→2→0 里的 3）**不得**出现在返回值里。",
+        "块②续（dag.rs，`pub fn ensure_acyclic(names: &[String], count: usize, edges: &[Edge]) -> Result<()>`）：`anyhow::ensure!(names.len() == count, \"检环失败：标题数与任务数不一致。\");` 然后 match find_cycle——None → Ok(())；Some(cyc) → 把下标映射成 `names[i]` 标题，`anyhow::bail!(\"检测到循环依赖：{}。请调整任务 deps 或 mode。\", titles.join(\" → \"))`（标题按环上原顺序输出即可，测试只断言三个标题都出现）。函数 doc 注释一行：「入图前检环：成环即拒，报错文案列出环上任务标题（台账 D3 验收）。」",
+        "块②续（dag.rs，`#[cfg(test)] mod tests`，测试内允许 unwrap）：六个测试——① `pipeline_builds_linear_chain`：build_edges(\"pipeline\", 3, &[]) == vec![(0,1),(1,2)]；count=1 与 count=0 都返回空；② `fanout_and_copilot_have_no_edges`：两 mode、count=3 都返回空 vec；③ `custom_uses_explicit_deps`：deps=vec![vec![], vec![0], vec![1,0]] → 边集含 (0,1),(1,2),(0,2)（用 contains 逐条断言 + 总长 3）；④ `bad_mode_and_bad_deps_rejected`：mode=\"weird\" is_err 且文案含「mode」；custom 但 deps.len() != count is_err；custom 里 u 越界 is_err；⑤ `acyclic_passes_and_cycle_lists_titles`：names=[\"调研\",\"开发\",\"审查\"]，edges=[(0,1),(1,2)] → ensure_acyclic Ok；加边 (2,0) 成环 → is_err 且错误文案同时含「调研」「开发」「审查」三个标题；⑥ `cycle_excludes_downstream`：环 0→1→2→0 外加 2→3，find_cycle(4, …) 返回集合含 {0,1,2} 且**不含** 3。",
+        "块③：不需要改 Cargo.toml、不需要改 task_spec.rs / policy.rs / tools/ 下任何文件、不建其它新文件。输出这类块会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动 dag.rs 与 orchestrator/mod.rs 之外的任何文件；orchestrator/mod.rs 只许加一行 `pub mod dag;`。",
+        "生产代码禁止 unwrap()/expect()/panic!/todo!/unimplemented!()（#[cfg(test)] 内允许）。",
+        "禁止引入新依赖、禁止 #[allow(...)]、禁止 DB / rusqlite / Store 相关代码（本模块纯函数）。",
+        "禁止给 TaskSpec / task_spec.rs / policy.rs / tick.rs 加任何字段或逻辑（deps 解析是 OD3B，调度门控是 D4）。",
+        "禁止实现拓扑排序输出队列（topo_order）——D3 只需要检环，不要过度交付。"
+      ],
+      "must_contain": [
+        "pub mod dag;",
+        "pub fn build_edges",
+        "pub fn find_cycle",
+        "pub fn ensure_acyclic",
+        "检测到循环依赖"
+      ],
+      "max_blocks": 3,
+      "files_allow": [
+        "crates/apiarist-core/src/orchestrator/dag.rs",
+        "crates/apiarist-core/src/orchestrator/mod.rs"
+      ],
+      "anchors": [
+        "mod consts;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/orchestrator/mod.rs",
+          "anchor": "mod consts;",
+          "before": 2,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/create.rs",
+          "anchor": "mode 仅支持",
+          "before": 8,
+          "after": 3
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/task_spec.rs",
+          "anchor": "pub struct TaskSpec {",
+          "before": 2,
+          "after": 10
+        }
+      ]
+    }
+  ]
+}

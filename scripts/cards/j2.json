@@ -1,0 +1,88 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷修复。J2（清单 #139）：视图侧授权列表由「只 upsert 不清空」改为「以内核返回为准重建」，清掉内核已过期但视图仍持有的僵尸卡片。",
+  "cards": [
+    {
+      "id": "J2",
+      "crate": "apiarist-view",
+      "title": "授权列表以内核返回为准重建，清掉僵尸卡片",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/permission_state.rs",
+        "crates/apiarist-view/src/ui/app/doc_view_state.rs"
+      ],
+      "anchors": [
+        "pub(crate) fn merge_permissions(list: &mut Vec<PermissionItem>, incoming: Vec<PermissionItem>) {",
+        "    fn merge_updates_same_request_in_place() {",
+        "    fn merge_keeps_entries_missing_from_kernel() {",
+        "use crate::permission_state::merge_permissions;",
+        "                    merge_permissions(&mut this.permissions, incoming);"
+      ],
+      "goal": "把视图侧授权列表的合并策略从「只 upsert、不清空」改成「以内核返回为准重建」：首次连接/重连时先 `list.clear()` 再逐条 upsert，从而清掉内核已标 timeout 但视图仍持有的僵尸卡片。`merge_permissions` 必须**改名**为 `rebuild_permissions` 并**彻底删除旧函数**（留着旧名会 dead_code，clippy `-D warnings` 直接失败），同步改调用点与单测。",
+      "facts": [
+        "现有函数逐字是：`pub(crate) fn merge_permissions(list: &mut Vec<PermissionItem>, incoming: Vec<PermissionItem>) {` / `for item in incoming {` / `upsert_permission(list, item);` / `}` / `}`，它上面还有 4 行文档注释，其中写着「现状是**只 upsert、不清空**：内核已标 timeout 但视图仍持有的卡片不会被移除」。",
+        "新函数只改两处：名字换成 `rebuild_permissions`（参数与返回类型一个字不变），函数体在 `for item in incoming {` **之前**加一行 `list.clear();`。文档注释跟着改成新语义（先清空再逐条 upsert，内核不再返回的 requestId 被清掉）。",
+        "`upsert_permission` 来自 `crate::permission_panel`，本文件顶部已有 `use crate::permission_panel::{upsert_permission, PermissionItem};` —— 这行不要改。`card_text` 与 `PermissionCardText` 一个字都不许动。",
+        "调用点只有一处，在 crates/apiarist-view/src/ui/app/doc_view_state.rs：第 8 行 `use crate::permission_state::merge_permissions;`，以及 `load_persisted_state` 里那两行 —— 注释 `// 只 upsert 不清空：内核已过期的卡片不会在这里消失（r3 §16.6 F4 / R1）。` 与 `merge_permissions(&mut this.permissions, incoming);`。两处都要换成 `rebuild_permissions`，注释也要改成新语义。",
+        "单测在同文件的 `#[cfg(test)] mod tests` 里，第 45 行 `use super::{card_text, merge_permissions};` 必须换成 `use super::{card_text, rebuild_permissions};`，否则编译不过。",
+        "三个测试都要改调用名，其中两个要改断言：`merge_updates_same_request_in_place`（现断言 `assert_eq!(list.len(), 3);` / `assert_eq!(list[0].summary, \"新\");` / `assert_eq!(list[2].request_id, \"r3\");`）与 `merge_keeps_entries_missing_from_kernel`（现断言 `assert_eq!(list.len(), 2, \"只 upsert 不清空\");` / `assert_eq!(list[0].request_id, \"r1\");`）。第三个 `merge_keeps_cross_session_requests` **只改调用名**，断言不动（它从空列表出发，跨会话条目仍保留）。",
+        "测试 1 新断言照抄：改名 `rebuild_updates_same_request_content`，`let mut list = vec![perm(\"r1\", \"s1\", \"旧\"), perm(\"r2\", \"s2\", \"别的\")];`，调用 `rebuild_permissions(&mut list, vec![perm(\"r1\", \"s1\", \"新\"), perm(\"r3\", \"s2\", \"新增\")]);`，断言 `assert_eq!(list.len(), 2);` / `assert_eq!(list[0].request_id, \"r1\");` / `assert_eq!(list[0].summary, \"新\");` / `assert_eq!(list[1].request_id, \"r3\");`（r2 被清掉，所以不再是 3 条）。",
+        "测试 2 新断言照抄：改名 `rebuild_drops_entries_missing_from_kernel`，`let mut list = vec![perm(\"r1\", \"s1\", \"已过期\"), perm(\"r2\", \"s2\", \"仍在\")];`，调用 `rebuild_permissions(&mut list, vec![perm(\"r2\", \"s2\", \"仍在\")]);`，断言 `assert_eq!(list.len(), 1);` / `assert_eq!(list[0].request_id, \"r2\");`。",
+        "测试辅助函数 `fn perm(request_id: &str, session_id: &str, summary: &str) -> PermissionItem` 与 `card_text` 的两个测试（`card_text_carries_no_session_identity` / `card_text_clips_long_detail`）一个字都不许动。",
+        "测试总数保持 5 个（只改内容/名字，不增不减）。permission_state.rs 现在 113 行，改完仍远小于 300 行门禁。"
+      ],
+      "where": "只改两个文件：crates/apiarist-view/src/permission_state.rs（函数与其文档注释、tests 模块的 import 行、三个测试）与 crates/apiarist-view/src/ui/app/doc_view_state.rs（顶部 import 行 + load_persisted_state 里调用点那两行）。",
+      "blocks_hint": [
+        "块 1 → crates/apiarist-view/src/permission_state.rs：SEARCH 抄 `merge_permissions` 的 4 行文档注释 + 整个函数（到收尾 `}`）。REPLACE：文档注释改成「/// 重建本地授权列表：以内核返回的 pending 为准（首次连接与重连都走这里）。」+「///」+「/// 先清空再逐条 upsert：内核不再返回的 requestId 被清掉，视图不再持有僵尸卡片（§16.6 F4 / R1）。」；函数改名 `rebuild_permissions`（参数不变），函数体在 `for item in incoming {` 之前加一行 `list.clear();`。",
+        "块 2 → crates/apiarist-view/src/permission_state.rs：SEARCH `    use super::{card_text, merge_permissions};`；REPLACE `    use super::{card_text, rebuild_permissions};`",
+        "块 3 → crates/apiarist-view/src/permission_state.rs：SEARCH 整个 `merge_updates_same_request_in_place` 测试（含它上面那行 `/// 合并是「就地更新」…` 注释与 `#[test]`）。REPLACE 改名 `rebuild_updates_same_request_content`，注释改成新语义（同 requestId 仍取最新内容），调用换成 `rebuild_permissions(&mut list, vec![perm(\"r1\", \"s1\", \"新\"), perm(\"r3\", \"s2\", \"新增\")]);`，断言改成 len 2 / list[0] 是 r1 且 summary 为「新」/ list[1] 是 r3。",
+        "块 4 → crates/apiarist-view/src/permission_state.rs：SEARCH 整个 `merge_keeps_entries_missing_from_kernel` 测试（含注释与 `#[test]`）。REPLACE 改名 `rebuild_drops_entries_missing_from_kernel`，注释改成「内核不再返回的 requestId 会被清掉」，调用换成 `rebuild_permissions(&mut list, vec![perm(\"r2\", \"s2\", \"仍在\")]);`，断言改成 `assert_eq!(list.len(), 1);` / `assert_eq!(list[0].request_id, \"r2\");`。",
+        "块 5 → crates/apiarist-view/src/ui/app/doc_view_state.rs：SEARCH `use crate::permission_state::merge_permissions;`；REPLACE `use crate::permission_state::rebuild_permissions;`",
+        "块 6 → crates/apiarist-view/src/ui/app/doc_view_state.rs：SEARCH 那两行（`// 只 upsert 不清空：内核已过期的卡片不会在这里消失（r3 §16.6 F4 / R1）。` + `merge_permissions(&mut this.permissions, incoming);`）；REPLACE 注释改成 `// 以内核返回为准重建：内核已过期的卡片在这里消失，不再留僵尸卡片（r3 §16.6 F4 / R1）。` + `rebuild_permissions(&mut this.permissions, incoming);`"
+      ],
+      "forbid": [
+        "不要改 card_text 与 PermissionCardText",
+        "不要改 crates/apiarist-view/src/permission_panel.rs（upsert_permission / PermissionItem 都不动）",
+        "不要改内核（crates/apiarist-core）",
+        "不要新增依赖",
+        "生产代码不要用 unwrap() / expect() / panic!()",
+        "不要保留 merge_permissions（旧名必须从两个文件里彻底消失，否则 dead_code + clippy `-D warnings` 失败）",
+        "不要增删测试（保持 5 个）、不要动 perm 辅助函数",
+        "不要改 permission_state.rs 顶部的模块文档与 `use crate::permission_panel::{upsert_permission, PermissionItem};`"
+      ],
+      "must_contain": [
+        "pub(crate) fn rebuild_permissions(list: &mut Vec<PermissionItem>, incoming: Vec<PermissionItem>) {",
+        "list.clear();",
+        "use crate::permission_state::rebuild_permissions;",
+        "rebuild_permissions(&mut this.permissions, incoming);"
+      ],
+      "max_blocks": 6,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/permission_state.rs",
+          "anchor": "pub(crate) fn merge_permissions(list: &mut Vec<PermissionItem>, incoming: Vec<PermissionItem>) {",
+          "before": 30,
+          "after": 16
+        },
+        {
+          "path": "crates/apiarist-view/src/permission_state.rs",
+          "anchor": "    fn merge_updates_same_request_in_place() {",
+          "before": 6,
+          "after": 34
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_view_state.rs",
+          "anchor": "use crate::permission_state::merge_permissions;",
+          "before": 4,
+          "after": 5
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_view_state.rs",
+          "anchor": "                    merge_permissions(&mut this.permissions, incoming);",
+          "before": 10,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "batch": "W17",
+  "note": "会话 Tab W17：#42 输入框多行化。本卡只写一个纯判定函数 + 单测（斜杠菜单在多行文本下的关闭条件）；字段类型替换、Textarea 渲染与 mod 声明由编排者手写。",
+  "cards": [
+    {
+      "id": "J48",
+      "crate": "apiarist-view",
+      "title": "#42 斜杠菜单开启判定 slash_query 纯函数 + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/slash_query.rs"
+      ],
+      "anchors": [
+        "斜杠命令菜单的开启判定"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/slash_query.rs 里，模块文档注释之下依次新增：模块级自由函数 `pub(crate) fn slash_query(text: &str) -> Option<String>`（必须在文件顶层，任何 `impl` 块之外），最后追加 `#[cfg(test)] mod tests`（恰好 5 个单测）。模块文档注释那一行必须**原样保留**。",
+      "facts": [
+        "本文件的唯一现有内容是模块文档注释 `//! 斜杠命令菜单的开启判定（#42）：整段文本无空白时「`/命令`」才算命令。`，没有任何 `use` 或代码。",
+        "`slash_query` 的语义：当 `text` 不以 `/` 开头，**或** `text` 中**任意一个字符**满足 `char::is_whitespace()`（含空格、全角空格 U+3000、换行 `\\n`、回车 `\\r`、制表符）时，返回 `None`；否则返回 `Some(text[1..].to_lowercase())`——即去掉开头的 `/` 后**转小写**返回。",
+        "空串 `\"\"` 不以 `/` 开头，所以返回 `None`。单独的 `\"/\"` 返回 `Some(String::new())`（空查询＝列出全部候选）。因为已经确认首字节是 ASCII 的 `/`，切片 `text[1..]` 不会切在多字节字符中间。",
+        "`slash_query` 是纯函数：不碰 `self` / `cx`、不打日志、不读文件、不修改入参；禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`；函数体不超过 6 行。",
+        "`#[cfg(test)] mod tests` 用 `use super::slash_query;`（**不要** `use super::*`），**恰好 5 个** `#[test]`，期望值必须与上面的语义逐条自洽：\n1. `bare_slash_yields_empty_query`：`slash_query(\"/\") == Some(String::new())`；\n2. `slug_is_lowercased`：`slash_query(\"/SPEC\") == Some(\"spec\".to_string())`；\n3. `space_closes_menu`：`slash_query(\"/spec foo\") == None` 且 `slash_query(\"/spec\\u{3000}\") == None`（全角空格也是空白）；\n4. `newline_closes_menu`：`slash_query(\"/spec\\n正文\") == None` 且 `slash_query(\"/spec\\r\\n\") == None`（多行输入框粘贴/Shift+Enter 带进换行时菜单必须关闭）；\n5. `non_slash_and_empty_closes_menu`：`slash_query(\"\") == None` 且 `slash_query(\"spec\") == None`。"
+      ],
+      "where": "一个编辑块：锚定文件里唯一的模块文档注释行 `//! 斜杠命令菜单的开启判定（#42）：整段文本无空白时「`/命令`」才算命令。`，REPLACE 里先原样重复该行，再依次写空行、函数（含一行 `///` 文档注释）、空行、`#[cfg(test)] mod tests { ... }`。",
+      "blocks_hint": [
+        "block 1：SEARCH 就是那一行模块文档注释（逐字复制，含行首 `//!`）；REPLACE = 同原行 + 空行 + 函数 + 空行 + 测试模块。",
+        "形状提示：`pub(crate) fn slash_query(text: &str) -> Option<String> { if !text.starts_with('/') || text.chars().any(|c| c.is_whitespace()) { return None; } Some(text[1..].to_lowercase()) }`。",
+        "`slash_query` 上面写一行 `///` 文档注释，说明「返回 `None` 表示斜杠菜单应当关闭」。"
+      ],
+      "forbid": [
+        "禁止把 `slash_query` 写进任何 `impl` 块——它必须是文件顶层自由函数。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`，禁止 `unsafe`。",
+        "禁止 trim、禁止保留开头的 `/`、禁止改成返回 `Option<&str>` 或 `&str`——签名固定为 `fn(text: &str) -> Option<String>`。",
+        "禁止新增 `use`（测试模块里那一行 `use super::slash_query;` 除外）。",
+        "禁止给任何项加 `#[allow(...)]`。",
+        "禁止改本文件以外的任何文件（`mod` 声明与调用点替换由编排者处理）。",
+        "禁止改变模块名、函数名、签名或把 `pub(crate)` 改成 `pub`。"
+      ],
+      "must_contain": [
+        "pub(crate) fn slash_query",
+        "text[1..].to_lowercase()",
+        "fn newline_closes_menu"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/slash_query.rs",
+          "anchor": "斜杠命令菜单的开启判定",
+          "before": 0,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "cards": [
+    {
+      "card": "编排 D5a",
+      "id": "OD5A",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "settings 新增 orch.roleBindings 角色绑定设置项（内置四档 + 结构校验 + 读写助手 + 单测）",
+      "goal": "为编排角色路由（D5）落地数据层：settings 表新增键 `orch.roleBindings`，value 形态 `{\"version\":1,\"roles\":[{role,name_zh,model,prompt,source}]}`，内置 research/implement/review/refactor 四档默认值。默认值/校验/读写全部放进**新文件** `settings_roles.rs`；`settings.rs` 只做接线（净增 ≤ 28 行）。设置页 UI 一行不改——JSON 类设置**不进** `schema()` 投影。",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/settings.rs` 现 217 行。文件门禁 <300 行，所以本卡 settings.rs 净增必须 ≤28 行，其余全部进新文件。",
+        "已核实：`Kind` 枚举只有 `Int { min, max }` 与 `Bool` 两个变体；`schema()` 里有 3 处对 `Kind` 的 match（kind 字符串 / min / max），`update()` 里有 1 处，全部要求穷尽。",
+        "已核实：视图设置页把 `schema()` 的**每一项**都渲染成控件（非 bool 一律画成数值步进器）——所以 JSON 类设置必须在 `schema()` 里 filter 掉，否则设置页会出现一条坏掉的数值行。「恢复默认」只认 int/bool，其它 kind 自动跳过，不受影响。",
+        "已核实：Store 的 KV API 在 `crates/apiarist-core/src/state/settings_kv.rs`：`pub fn settings_get(&self, key: &str) -> Result<Option<serde_json::Value>>`、`pub fn settings_set(&self, key: &str, value: &serde_json::Value) -> Result<()>`。",
+        "已核实：审计写法照抄 `settings.rs::update()` 末尾：`let mut ev = AuditEvent::new(None, \"settings.update\"); ev.detail = Some(json!({...})); audit::record(store, ev);`，导入是 `use crate::audit::{self, AuditEvent};`。",
+        "已核实：`lib.rs` 第 63 行有 `pub mod settings;`（按字母序），新模块声明插在它后面一行。",
+        "已核实：单测建库模式照抄 settings.rs 既有 tests：`uuid::Uuid::new_v4()` 拼临时目录 + `Store::open(&dir.join(\"apiarist.db\")).unwrap()`（uuid 已是本 crate 依赖；测试内允许 unwrap）。",
+        "内置四档固定为：research/调研、implement/实现、review/审查、refactor/重构；`model` 一律空字符串（空 = 未绑定，派发时由 worker 回落到会话模型/默认端点）；`source` 一律 \"builtin\"。"
+      ],
+      "where": "三个文件：① `crates/apiarist-core/src/settings.rs`（Kind 加变体 + specs() 加条目 + schema() 过滤 + update() 加臂）；② `crates/apiarist-core/src/settings_roles.rs`（**新建**，默认值/校验/读写/单测全在这里）；③ `crates/apiarist-core/src/lib.rs`（加一行 `pub mod settings_roles;`）。",
+      "blocks_hint": [
+        "块①（settings.rs，Kind 枚举）：在 `Bool,` 之后加一个变体 `Json,`，附一行中文注释：JSON 对象类设置（当前仅 orch.roleBindings，校验委托 settings_roles::validate）。",
+        "块②（settings.rs，specs() 数组）：在 `assets.sessionManifest` 条目之后、数组收尾 `]` 之前追加条目：`key: crate::settings_roles::KEY`、`kind: Kind::Json`、`default: crate::settings_roles::builtin()`、`open: false`、`note: \"编排角色 → 模型绑定（经 orchestration/roles RPC 维护，设置页不渲染）\"`。",
+        "块③（settings.rs，**整函数替换** `pub fn schema()`）：`specs().into_iter()` 之后插入 `.filter(|s| !matches!(s.kind, Kind::Json))`，上方一行注释「设置页只渲染 int/bool 控件；JSON 类设置走专用 RPC 维护，不进 schema 投影」；map 闭包里三个 match 分别补臂：kind 处 `Kind::Json => \"json\",`、min 处与 max 处各 `Kind::Json => None,`。函数其余部分逐字保留。",
+        "块④（settings.rs，update() 的 match）：在 `Kind::Bool => { anyhow::ensure!(value.is_boolean(), \"{key} 必须是布尔值\"); }` 臂之后加一臂 `Kind::Json => { crate::settings_roles::validate(value)?; }`（validate 报错文案已是中文，直接 `?` 上抛）。",
+        "块⑤（settings_roles.rs，**新建文件**——SEARCH 写 `(new file)`，一个块写整个文件）。文件头与骨架：模块注释（说明 value 形态与「settings.rs 只接线」）→ 导入 `use crate::audit::{self, AuditEvent}; use crate::state::Store; use anyhow::Result; use serde_json::{json, Value};` → `pub const KEY: &str = \"orch.roleBindings\";` → 内置四档常量表 `const BUILTIN: [(\"research\",\"调研\",\"你扮演调研角色：只做事实收集、现状梳理与出处标注，输出结构化结论；不修改任何代码或配置。\") 等 4 条 (role, name_zh, prompt)]`（implement 提示词要点：按任务要求完成编码实现、改动最小化、生产代码零 unwrap/expect/panic、测试与 lint 全绿；review 要点：检查正确性/可读性/纪律符合度/测试覆盖、按 文件:行号 列问题与建议、不直接改代码；refactor 要点：只改善结构不改外部行为、改完门禁全绿）→ `pub fn builtin() -> Value` 返回 `json!({\"version\":1,\"roles\":[…]})`，每项五字段 role/name_zh/model(空串)/prompt/source(\"builtin\")，用 BUILTIN.iter().map(...).collect() 生成。",
+        "块⑤续（同在新建文件里，`pub fn validate(v: &Value) -> Result<()>`），规则按序：① `v.is_object()` 否则「角色绑定必须是对象」；② `v[\"version\"]` as_i64 == 1 否则「角色绑定 version 仅支持 1」；③ `v[\"roles\"]` 是数组否则「角色绑定 roles 必须是数组」（用 `.ok_or_else(|| anyhow::anyhow!(…))?` 取值）；④ 每项是对象否则「角色绑定第 {i} 项必须是对象」；⑤ `role` 是非空字符串（trim 后）否则「角色绑定第 {i} 项缺少 role」；⑥ role 用 `Vec<&str>` 收集查重，重复则「角色绑定 role 重复: {role}」；⑦ name_zh/model/prompt 三字段**缺失视为空、允许**，但出现时必须 `is_string()`，否则「角色绑定 {role} 的 {field} 必须是字符串」（for 循环遍历 [\"name_zh\",\"model\",\"prompt\"]）；⑧ `source` 必须 ∈ {\"builtin\",\"imported\"}（缺失同非法），否则「角色绑定 {role} 的 source 仅支持 builtin / imported」。多余字段一律放行（前向兼容）；空 roles 数组合法（= 显式不绑定）。**不要**用 is_none_or（工具链版本可能没有）。",
+        "块⑤续（同在新建文件里，读写两函数）：`pub fn get(store: &Store) -> Result<Value>` = `Ok(store.settings_get(KEY)?.unwrap_or_else(builtin))`（未写入时回落内置四档）；`pub fn set(store: &Store, v: &Value, author: &str) -> Result<()>` = 先 `validate(v)?` 再 `store.settings_set(KEY, v)?`，最后审计 `AuditEvent::new(None, \"orch.roles.set\")`、detail `json!({\"bindings\": v, \"author\": author})`、`audit::record(store, ev)`，返回 Ok(())。",
+        "块⑤续（同在新建文件里，`#[cfg(test)] mod tests`，测试内允许 unwrap）：建库助手照抄 settings.rs tests 的 temp_dir+Store::open 模式（目录名用 apiarist-roles-test- 前缀）。四个测试：① `builtin_has_four_roles`：version==1、roles 长度 4、role 顺序 [research,implement,review,refactor]、每项 source==\"builtin\" 且 model==\"\" 且 prompt 非空；② `validate_accepts_builtin_and_imported`：builtin() 通过；一条 source=\"imported\" 的合法绑定（如 vision 角色绑 qwen-vl）通过；③ `validate_rejects_bad_shapes`：非对象 / version=2 / roles 非数组 / 项缺 role / role 重复 / source=\"weird\" / model 是数字——各 is_err，且至少断言一条错误文案含「重复」；④ `get_falls_back_then_set_roundtrips`：新库 get()==builtin()；set 合法值后 get 相等；set 非法值 is_err 且库里旧值不变；收尾 remove_dir_all。",
+        "块⑥（lib.rs）：在 `pub mod settings;` 之后加一行 `pub mod settings_roles;`。",
+        "块⑦：不需要改 Cargo.toml、不需要改 settings_kv.rs、不动 settings.rs 既有测试。输出这类块会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动 specs() 既有五个条目、effective()、spec_for() 与既有测试 defaults_then_validated_update 的任何一行。",
+        "禁止让 orch.roleBindings 出现在 schema() 的**输出**里（必须被 filter 掉；视图设置页对非 int/bool 项会渲染成坏掉的数值行）。",
+        "生产代码禁止 unwrap()/expect()/panic!/todo!/unimplemented!()（#[cfg(test)] 内允许）。",
+        "禁止引入新依赖、禁止新增 #[allow(...)]、禁止重排既有 use、禁止顺手格式化无关代码。",
+        "禁止改动 settings_kv.rs、Cargo.toml 与本卡三个文件之外的任何文件。",
+        "禁止给 TaskSpec / orch_create / RPC tasks[] 加 role 字段（那是 D5b，等 v24 加列，不在本卡范围）。",
+        "禁止在 settings_roles.rs 之外再建新文件；禁止把单测写进 settings.rs（行数门禁）。"
+      ],
+      "must_contain": [
+        "pub mod settings_roles;",
+        "orch.roleBindings",
+        "Kind::Json",
+        "pub fn builtin",
+        "pub fn validate",
+        "orch.roles.set"
+      ],
+      "max_blocks": 7,
+      "files_allow": [
+        "crates/apiarist-core/src/settings.rs",
+        "crates/apiarist-core/src/settings_roles.rs",
+        "crates/apiarist-core/src/lib.rs"
+      ],
+      "anchors": [
+        "enum Kind {",
+        "fn specs() -> Vec<Spec> {",
+        "pub fn schema() -> Vec<SettingSpec> {",
+        "pub fn update(store: &Store, patch: &Value, author: &str) -> Result<Value> {",
+        "pub mod settings;",
+        "pub fn settings_get(&self, key: &str)"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/settings.rs",
+          "anchor": "//! 模型服务与设置",
+          "before": 0,
+          "after": 216
+        },
+        {
+          "path": "crates/apiarist-core/src/lib.rs",
+          "anchor": "pub mod settings;",
+          "before": 2,
+          "after": 2
+        },
+        {
+          "path": "crates/apiarist-core/src/state/settings_kv.rs",
+          "anchor": "pub fn settings_get(&self, key: &str)",
+          "before": 2,
+          "after": 20
+        }
+      ]
+    }
+  ]
+}

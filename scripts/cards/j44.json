@@ -1,0 +1,54 @@
+{
+  "batch": "W13",
+  "note": "会话 Tab W13：#129 检查器装配页显示会话固定的行业包修订号与「可升级」判定。本卡只写纯函数 pack_rev_badge() 与单测，装配页接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J44",
+      "crate": "apiarist-view",
+      "title": "#129 行业修订徽标纯函数 pack_rev_badge() + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/industry_rev.rs"
+      ],
+      "anchors": [
+        "行业包修订徽标"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/industry_rev.rs 里，模块文档注释之下新增**模块级纯函数** `pub(crate) fn pack_rev_badge(pinned: Option<i64>, project_rev: Option<i64>) -> Option<(String, bool)>`，并在其后追加 `#[cfg(test)] mod tests`（恰好 4 个单测）。模块文档注释那一行必须**原样保留**。",
+      "facts": [
+        "口径来自原型 `docs/design/apiarist-ui-prototype.html:2995` 的 `pinned = s.packRev || 1` 与 `behind = (pack.rev || 1) > pinned`，并按本仓的空值口径收紧。",
+        "返回值是 `(展示文案, 是否需要升级)`。`pinned` 为 `None`（会话未归属行业修订）时返回 `None`——**没有固定修订可显示就是不显示，绝对不许兜底成 rev 1**。本仓 `sessions.industry_rev` 是 `Option<i64>`（`ui/types/session.rs:20`），空值必须如实表现为「不显示」。",
+        "`behind` 仅当 `project_rev` 为 `Some(r)` 且 `r > pinned` 时为 `true`。`project_rev` 为 `None`（项目信息未到）时一律 `false`——**不能因为拿不到项目修订就宣称「可升级」**。",
+        "文案口径（逐字照此拼，不要润色）：主体固定 `固定 rev {pinned}`；`behind == true` 时追加 `· 项目已 rev {r}，可升级`；`project_rev` 为 `Some` 且不落后时追加 `· 已是最新`；`project_rev` 为 `None` 时**不追加任何尾巴**。",
+        "函数必须是纯的：不碰 `self` / `cx`、不读文件、不 `unwrap` / `expect` / `panic`。`Option` 只能用 `match` / `if let` / `map` 等 safe 方式处理。",
+        "给函数写**两行** `///` 文档注释：第一行「把会话固定的修订号与项目当前修订比成徽标文案，返回 `(文案, 是否可升级)`。」第二行「会话未固定修订时返回 `None`；项目修订未知时不宣称可升级。」**不要**写更多注释。",
+        "`#[cfg(test)] mod tests` 用 `use super::*;`，**恰好 4 个** `#[test]`，函数名与断言口径：\n1. `no_pinned_rev_shows_nothing`：`pack_rev_badge(None, Some(3))` 是 `None`；\n2. `behind_when_project_newer`：`pack_rev_badge(Some(1), Some(2))` 第二个值为 `true`，文案同时含 `rev 1` 与 `rev 2`；\n3. `up_to_date_when_equal`：`pack_rev_badge(Some(2), Some(2))` 第二个值为 `false`，文案**不含** `可升级`；\n4. `unknown_project_rev_never_claims_upgrade`：`pack_rev_badge(Some(2), None)` 第二个值为 `false`，文案含 `固定 rev 2` 且**不含** `已是最新`。"
+      ],
+      "where": "一个编辑块：锚定文件里唯一的模块文档注释行 `//! 行业包修订徽标（#129）：把会话固定的 `industry_rev` 与项目当前修订比成一句人话。`，REPLACE 里先原样重复该行，再依次写空行、`pack_rev_badge` 函数、空行、`#[cfg(test)] mod tests`。",
+      "blocks_hint": [
+        "block 1：SEARCH 就是那一行模块文档注释（逐字复制，含行首 `//!`）；REPLACE = 同原行 + 空行 + 函数 + 空行 + `#[cfg(test)] mod tests { ... }`。"
+      ],
+      "forbid": [
+        "禁止把 `pinned` 的 `None` 兜底成 `1`，也禁止让 `project_rev` 的 `None` 变成 `1`。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()`，禁止 `unsafe`。",
+        "禁止新增依赖、禁止新增 `use`（`#[cfg(test)] mod tests` 里允许 `use super::*;`）。",
+        "禁止给函数加 `#[allow(...)]`。",
+        "禁止改本文件以外的任何文件（模块声明与调用点由编排者改）。",
+        "禁止将 `pub(crate)` 改成 `pub`。"
+      ],
+      "must_contain": [
+        "pub(crate) fn pack_rev_badge",
+        "fn unknown_project_rev_never_claims_upgrade",
+        "fn behind_when_project_newer"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/industry_rev.rs",
+          "anchor": "行业包修订徽标",
+          "before": 0,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "cards": [
+    {
+      "card": "内核 J64",
+      "id": "J64",
+      "title": "修 approval 卡键集断言：先排序再比（#50① 的 J63 收尾）",
+      "goal": "`permission/tests_card.rs::card_payload_carries_expiry_and_exact_keys` 这条断言拿 `keys()` 的**迭代顺序**当期望值，导致 `cargo test -p apiarist-core` 绿、`cargo test --workspace` 红。把键集比较改成「先排序再比」，让断言只锁键**集合**、不锁顺序。",
+      "facts": [
+        "已核实：`cargo tree -i serde_json -f \"{p} {f}\" --workspace` 输出 `serde_json v1.0.154 alloc,default,indexmap,preserve_order,raw_value,std`——**`preserve_order` 是被依赖图统一打开的**（本仓自己的 Cargo.toml 里并没有写它）。于是 `serde_json::Map` 底层是 IndexMap，`keys()` 返回**插入序**：`requestId sessionId kind status summary detail scope expiresAt`（`card_payload` 里 `json!({...})` 的书写顺序）。",
+        "已核实的事故：只跑 `cargo test -p apiarist-core`（`preserve_order` 没被统一进来，Map 退化成 BTreeMap、`keys()` 是字典序）时这条断言是绿的；`cargo test --workspace` 里同一条断言红，实测 `left: [\"requestId\",\"sessionId\",\"kind\",\"status\",\"summary\",\"detail\",\"scope\",\"expiresAt\"]`、`right: [\"detail\",\"expiresAt\",\"kind\",\"requestId\",\"scope\",\"sessionId\",\"status\",\"summary\"]`。**结论：`serde_json` 的键序不是可依赖的契约，谁按顺序断言谁就会在构建集变化时翻脸。**",
+        "视图侧真正依赖的是**字段名集合**（渲染按名字取值），所以这条断言的价值在「八个键一个不多一个不少」，与顺序无关——排序后比较既不丢强度也不引噪声。",
+        "目标位置**逐字**是 `crates/apiarist-core/src/permission/tests_card.rs` 里 `card_payload_carries_expiry_and_exact_keys` 中间那一段（从 `let keys: Vec<&str> = p` 到那条 `assert_eq!` 的收尾 `);`）。它前面的两条 `assert_eq!`（`expiresAt`、`status`）与同文件其它内容**一个字都不许动**。",
+        "本仓门禁：`cargo fmt --all -- --check` 与 `cargo clippy --workspace --all-targets -- -D warnings` 都必须零输出，所以 REPLACE 里的缩进与换行要写成 rustfmt 之后会保持的样子（4 空格缩进，`vec![...]` 里八个字符串各占一行，`keys.sort_unstable();` 单独一行）。"
+      ],
+      "where": "只在 `crates/apiarist-core/src/permission/tests_card.rs` 的 `card_payload_carries_expiry_and_exact_keys` 内改这一段，一个编辑块搞定。",
+      "blocks_hint": [
+        "块①：SEARCH 取从 `    let keys: Vec<&str> = p` 起、到该断言收尾的 `    );` 止的整段（含 `assert_eq!` 里那八行字符串与中文说明）。REPLACE 按以下口径重写：",
+        "  · 收集改成可变：`let mut keys: Vec<&str> = p.as_object().expect(\"卡片 payload 必须是对象\").keys().map(String::as_str).collect();`（保持现在这种多行链式换行即可）。",
+        "  · 紧接一行 `keys.sort_unstable();`，上面配 3-4 行中文注释，讲清「`serde_json::Map` 的迭代顺序不是契约：`preserve_order` 由依赖图的 feature 统一打开，`keys()` 会在插入序与字典序之间翻转，于是同一条断言 `-p apiarist-core` 绿、`--workspace` 红；键集才是视图渲染的契约」。",
+        "  · `assert_eq!` 的期望值仍是那八个**已按字典序排好**的字符串：`detail` `expiresAt` `kind` `requestId` `scope` `sessionId` `status` `summary`（保持每个独占一行的写法），中文说明原文照抄 `\"卡片字段名是视图渲染的契约，多一个少一个都算违约\"`。"
+      ],
+      "forbid": [
+        "禁止改动生产代码：`approval_card.rs`、`ask.rs`、`notify.rs` 一律不碰——本卡只修测试断言的写法。",
+        "禁止改动同一函数里前两条 `assert_eq!`（`expiresAt` 与 `status`），禁止改动 `card_json` / `card_status` / `req` / `store_with_session` 等辅助函数与文件里其它用例。",
+        "禁止把期望值改成插入序（`requestId` 开头那一份）——那等于把不稳定的顺序重新写进契约，本卡要消除的正是它。",
+        "禁止新增依赖、禁止 `#[allow(...)]`、禁止把 `sort_unstable` 换成引入 `std::collections::BTreeSet` 之类的新 import。"
+      ],
+      "must_contain": [
+        "keys.sort_unstable();"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/permission/tests_card.rs",
+          "anchor": "let keys: Vec<&str> = p",
+          "lines": 24
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-core/src/permission/tests_card.rs"
+      ],
+      "crate": "apiarist-core",
+      "mode": "patch"
+    }
+  ]
+}

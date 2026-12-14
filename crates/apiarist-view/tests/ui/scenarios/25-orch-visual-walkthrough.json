@@ -1,0 +1,215 @@
+{
+  "name": "orch-visual-walkthrough",
+  "scene": "rail_only",
+  "note": "视觉走查（对比 docs/design/apiarist-ui-prototype.html 编排 tab）：一个 scope 覆盖 7 种 task 形态（verified-human / running-llm / failed-command / verified-llm / awaiting_input-human / skipped / derived-pending）+ 2 条定时（启用/暂停）+ 7 条事件（含 dag.derived 溯源）+ industry/stage 阶段条。先 dump 全量 selector 坐标（视口外元素也有盒子，供与设计稿对照布局结构），再在初始视口内做交互：答题面板（t4，y≈1025）→ 证据展开（t1，y≈809）→ 选中 scope（参数坞）→ 新建面板。交互顺序刻意让靠下的 t4 先点（证据展开会把 t4 推出视口）。已知裁定差异（不建 DAG 画布、抽屉改行内、静态琥珀、虚线改徽标）见台账 D8 落盘记录，不在断言内。",
+  "replies": {
+    "project/list": {
+      "projects": [
+        { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true, "session_count": 2, "open_scopes": 1 }
+      ],
+      "activeProjectId": "p1"
+    },
+    "industry/stage": {
+      "current": { "index": 1, "name": "开发" },
+      "stages": ["调研", "开发", "验收"],
+      "verifiedTasks": 2,
+      "failedTasks": 1
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 1,
+      "awaitingTasks": 1,
+      "verifiedTasks": 2,
+      "scopes": [
+        {
+          "id": "sc1",
+          "status": "running",
+          "name": "导出回归",
+          "task_total": 7,
+          "task_terminal": 4,
+          "concurrency": 2,
+          "max_tasks": 8,
+          "budget": { "budgetMs": 60000 },
+          "join_semantics": "all",
+          "mode": "custom",
+          "control_mode": "auto",
+          "source": "session"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t0", "status": "verified", "epoch": 1, "title": "前期选型", "kind": "human",
+          "watchdog": "normal", "scopeId": "sc1",
+          "claim": { "text": "用户选择：方案A", "source": "human", "status": "succeeded" },
+          "verdict": "verified"
+        },
+        {
+          "id": "t1", "status": "running", "epoch": 1, "title": "写分页导出", "kind": "llm",
+          "watchdog": "normal", "budget_remaining_ms": 12000, "scopeId": "sc1",
+          "claim": { "text": "已完成分页逻辑", "source": "model", "status": "succeeded" },
+          "evidence": [{ "kind": "file", "ref": "src/export.rs", "ok": true }],
+          "verdict": "pending",
+          "artifacts": ["src/export.rs"]
+        },
+        {
+          "id": "t2", "status": "failed", "epoch": 1, "title": "跑测试", "kind": "command",
+          "command": "cargo test --release", "watchdog": "suspect", "budget_remaining_ms": 800, "scopeId": "sc1"
+        },
+        {
+          "id": "t3", "status": "verified", "epoch": 2, "title": "归档产物", "kind": "llm",
+          "watchdog": "normal", "scopeId": "sc1",
+          "claim": { "text": "归档完成", "source": "model", "status": "succeeded" },
+          "verdict": "verified"
+        },
+        {
+          "id": "t4", "status": "awaiting_input", "epoch": 1, "title": "技术方案选型", "kind": "human",
+          "watchdog": "normal", "scopeId": "sc1",
+          "ask": {
+            "question": "选哪个方案？",
+            "options": ["方案A", "方案B", "其他"],
+            "multi": false,
+            "default_choice": "方案A",
+            "human_timeout_ms": 60000,
+            "branches": { "方案A": [{ "title": "实现 A" }], "方案B": [{ "title": "实现 B" }] }
+          }
+        },
+        {
+          "id": "t5", "status": "skipped", "epoch": 1, "title": "传递不可达", "kind": "llm",
+          "watchdog": "normal", "scopeId": "sc1"
+        },
+        {
+          "id": "t6", "status": "pending", "epoch": 1, "title": "收尾归档", "kind": "llm",
+          "watchdog": "normal", "scopeId": "sc1"
+        }
+      ],
+      "events": [
+        { "seq": 1, "type": "scope.opened", "category": "scope", "message": "编排打开" },
+        { "seq": 2, "type": "task.verified", "category": "terminal", "message": "t0 已验证（用户作答）" },
+        {
+          "seq": 3, "type": "dag.derived", "category": "control", "message": "按分支派生收尾归档",
+          "payload": { "decision_task_id": "t0", "choice": ["方案A"], "task_ids": ["t6"], "reason": "answer" }
+        },
+        { "seq": 4, "type": "task.started", "category": "control", "message": "t1 开始执行" },
+        { "seq": 5, "type": "task.failed", "category": "suspect", "message": "t2 失败" },
+        { "seq": 6, "type": "task.skipped", "category": "terminal", "message": "t5 上游失败跳过" },
+        { "seq": 7, "type": "scheduler.tick", "category": "scheduler", "message": "调度器睡眠" }
+      ],
+      "scheduler": { "state": "sleeping", "modelCalls": 3, "savedInference": 6 }
+    },
+    "orchestration/schedule/list": {
+      "schedules": [
+        { "id": "sch1", "name": "每夜构建", "cron": "0 2 * * *", "flow": "build", "pack_id": "pk1", "pack_rev": 1, "enabled": true, "next_run_at": 1700000000000 },
+        { "id": "sch2", "name": "已暂停任务", "cron": "0 3 * * *", "flow": "sync", "enabled": false }
+      ],
+      "cronHint": "cron 5 段"
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "view", "equals": "orchestration" },
+    { "op": "assert_rpc", "method": "orchestration/status" },
+    { "op": "assert_rpc", "method": "orchestration/schedule/list" },
+
+    {
+      "op": "dump", "label": "25-orch-list",
+      "selectors": [
+        "titlebar", "rail-orchestration", "project-chip-p1", "orch-refresh", "orch-scroll",
+        "orch-create-toggle", "scope-card-sc1",
+        "scope-progress-sc1", "scope-kinddist-sc1",
+        "scope-pause-sc1", "scope-resume-sc1", "scope-stop-sc1", "scope-delete-sc1",
+        "scope-takeover-pause-sc1", "scope-takeover-resume-sc1", "scope-takeover-takeover-sc1",
+        "chaos-inject", "chaos-replay", "orch-reset",
+        "task-evidence-toggle-t0", "task-evidence-toggle-t1", "task-evidence-toggle-t4",
+        "task-kind-t0", "task-kind-t1", "task-kind-t2", "task-kind-t3", "task-kind-t4", "task-kind-t5", "task-kind-t6",
+        "task-cancel-t1", "task-cancel-t4", "task-retry-t2", "task-terminal-t0", "task-terminal-t3", "task-terminal-t5", "task-cancel-t6",
+        "task-answer-t4", "task-command-t2", "task-derived-t6",
+        "orch-new-sched", "schedule-sch1", "schedule-run-sch1", "schedule-disable-sch1", "schedule-edit-sch1", "schedule-delete-sch1",
+        "schedule-sch2", "schedule-run-sch2", "schedule-enable-sch2", "schedule-edit-sch2", "schedule-delete-sch2",
+        "orch-event-filter-all", "orch-event-filter-terminal", "orch-event-filter-control",
+        "orch-event-filter-suspect", "orch-event-filter-fence", "orch-event-filter-scheduler",
+        "orch-event-1", "orch-event-2", "orch-event-3", "orch-event-4", "orch-event-5", "orch-event-6", "orch-event-7",
+        "orch-export-btn"
+      ]
+    },
+
+    { "op": "assert_selector", "selector": "scope-card-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-pause-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-resume-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-stop-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-delete-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-takeover-takeover-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-takeover-badge-sc1", "present": false },
+    { "op": "assert_selector", "selector": "scope-progress-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-kinddist-sc1", "present": true },
+
+    { "op": "assert_selector", "selector": "task-kind-t4", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-t4", "present": true },
+    { "op": "assert_selector", "selector": "task-cancel-t4", "present": false },
+    { "op": "assert_selector", "selector": "task-command-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-derived-t6", "present": true },
+    { "op": "assert_selector", "selector": "task-derived-t1", "present": false },
+
+    { "op": "assert_selector", "selector": "schedule-run-sch1", "present": true },
+    { "op": "assert_selector", "selector": "schedule-disable-sch1", "present": true },
+    { "op": "assert_selector", "selector": "schedule-enable-sch2", "present": true },
+    { "op": "assert_selector", "selector": "orch-new-sched", "present": true },
+    { "op": "assert_selector", "selector": "orch-new-sched-confirm", "present": false },
+
+    { "op": "assert_selector", "selector": "orch-event-filter-all", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-filter-scheduler", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-7", "present": true },
+    { "op": "assert_selector", "selector": "orch-export-btn", "present": true },
+
+    { "op": "click", "selector": "task-answer-t4" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-question", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-note", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-opt-0", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-confirm", "present": true },
+    { "op": "assert_state", "field": "orch_ask_open", "equals": "t4" },
+    { "op": "dump", "label": "25-orch-ask", "selectors": ["task-answer-t4", "task-answer-panel", "task-answer-question", "task-answer-confirm", "task-derived-t6"] },
+    { "op": "assert_inside", "container": "orch-scroll", "selector": "task-answer-confirm" },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "task-answer-cancel" },
+    { "op": "click", "selector": "task-answer-cancel" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": false },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "task-evidence-toggle-t1" },
+    { "op": "click", "selector": "task-evidence-toggle-t1" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_evidence_open", "equals": 1 },
+    { "op": "assert_selector", "selector": "task-evidence-t1", "present": true },
+    { "op": "dump", "label": "25-orch-evidence", "selectors": ["task-evidence-toggle-t1", "task-evidence-t1", "task-cancel-t1", "scope-card-sc1"] },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "scope-card-sc1" },
+    { "op": "click", "selector": "scope-card-sc1" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_selected_scope", "equals": "sc1" },
+    { "op": "assert_selector", "selector": "orch-params-apply", "present": true },
+    { "op": "dump", "label": "25-orch-scope-selected", "selectors": ["scope-card-sc1", "orch-params-apply", "task-evidence-toggle-t1"] },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "orch-create-toggle" },
+    { "op": "click", "selector": "orch-create-toggle" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-mode-fanout", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-mode-pipeline", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-mode-copilot", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-mode-custom", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-join-all", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-join-any", "present": true },
+    { "op": "assert_selector", "selector": "orch-create-join-quorum", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-add", "present": true },
+    { "op": "dump", "label": "25-orch-create", "selectors": ["orch-create-toggle", "orch-create-submit", "orch-create-mode-custom", "orch-task-add", "scope-card-sc1"] },
+    { "op": "click", "selector": "orch-create-toggle" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": false },
+
+    { "op": "dump", "label": "25-orch-final", "selectors": ["titlebar", "orch-scroll", "scope-card-sc1", "orch-params-apply"] }
+  ]
+}

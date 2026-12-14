@@ -1,0 +1,45 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 W10 / J37（清单 #38 输入提示文案）：会话输入框占位符现在是「输入消息…（Enter 发送）」，原型 `docs/design/apiarist-ui-prototype.html:2087` 是 `placeholder=\"给 agent 下达任务…（Enter 发送，Shift+Enter 换行，/ 唤起技能与命令）\"`。本卡只改这一处占位符文案，不动输入框行为、不动 do_send、不动 session_render.rs 里那串静态命令提示。\n\n**事后更正（编排者，2026-12-04）**：卡面照抄了原型的「Shift+Enter 换行」，但本仓会话输入框是 gpui 单行 `InputState`（`InputMode::MULTI_LINE = false`，gpui-base `input/base/kind.rs:358`；`insert_newline = is_multi_line() && …`，`input/base/state.rs:2364`），Shift+Enter 不产生换行——原型那边是 `<textarea rows=2>` 才成立。落盘后由编排者手工改成「给 agent 下达任务…（Enter 发送，/ 唤起技能与命令）」。本文件保留原始派发现场不改写，#42 因此维持「部分」并登记根因。",
+  "cards": [
+    {
+      "id": "J37",
+      "crate": "apiarist-view",
+      "title": "会话输入框占位符对齐原型（Enter / Shift+Enter / 斜杠三件事说清）",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/app/init_inputs.rs"],
+      "goal": "把 crates/apiarist-view/src/ui/app/init_inputs.rs 里 input_state 的占位符文案换成原型口径，并在其上补一行注释说明为什么是这三件事。只改这一处，文件里其它 20 多个输入框的占位符一律不动。",
+      "facts": [
+        "crates/apiarist-view/src/ui/app/init_inputs.rs 第 34-38 行现状（逐字）：\npub(crate) fn init_inputs(window: &mut Window, cx: &mut Context<ApiaristView>) -> Inputs {\n    let input_state =\n        cx.new(|cx| InputState::new(window, cx).placeholder(\"输入消息…（Enter 发送）\"));\n    let search_state =\n        cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话 / 目录… (Ctrl+K)\"));",
+        "原型口径（docs/design/apiarist-ui-prototype.html:2087）：`<textarea id=\"input\" rows=\"2\" placeholder=\"给 agent 下达任务…（Enter 发送，Shift+Enter 换行，/ 唤起技能与命令）\">`。",
+        "这三件事在本仓都真实成立，不是抄来的口号：Enter 发送 / Shift+Enter 换行见 `crates/apiarist-view/src/ui/app/init_events.rs` 的输入框 PressEnter 分支（secondary / shift 时换行不发送）；「/ 唤起技能与命令」见 `refresh_slash_menu`（`crates/apiarist-view/src/ui/app/palette.rs:95-103`，以 `/` 开头且不含空白才弹斜杠菜单）。",
+        "会话列搜索框的占位符「搜索会话 / 目录… (Ctrl+K)」已由 W3 对齐原型 2056，本卡**不要**再动它。",
+        "仓库门禁：单文件 < 300 行、生产代码零 unwrap/expect/panic、测试只增不减（本卡不涉及测试）。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/app/init_inputs.rs 一个文件、一个位置。",
+      "blocks_hint": [
+        "块 1（init_inputs.rs）：把\n    let input_state =\n        cx.new(|cx| InputState::new(window, cx).placeholder(\"输入消息…（Enter 发送）\"));\n替换为：\n    // #38：占位符对齐原型 2087——把「Enter 发送 / Shift+Enter 换行 / 「/」唤起命令」\n    // 一次说清，用户不必先去别处找快捷键。这三件事都是本仓真实行为，不是口号。\n    let input_state = cx.new(|cx| {\n        InputState::new(window, cx)\n            .placeholder(\"给 agent 下达任务…（Enter 发送，Shift+Enter 换行，/ 唤起技能与命令）\")\n    });\n"
+      ],
+      "forbid": [
+        "不要改 search_state 以及文件里其它任何输入框的占位符",
+        "不要改 Inputs 结构体、函数签名、use 语句",
+        "不要碰 session_render.rs（那串静态命令提示 /new /workspace … 本卡不动）",
+        "不要改输入框的按键行为、不要碰 do_send",
+        "不要新增依赖；不要引入 unwrap()/expect()/panic!()",
+        "不要顺手重排格式（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "给 agent 下达任务…（Enter 发送，Shift+Enter 换行，/ 唤起技能与命令）"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_inputs.rs",
+          "anchor": "placeholder(\"输入消息…（Enter 发送）\")",
+          "before": 6,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "name": "industry-pack-select",
+  "scene": "rail_only",
+  "replies": {
+    "industry/list": {
+      "packs": [
+        { "id": "pk1", "name": "半导体", "industry": "半导体", "version": "3", "rev": 3, "project_count": 2, "deleted": false },
+        { "id": "pk2", "name": "创新药", "industry": "创新药", "version": "1", "rev": 1, "project_count": 0, "deleted": false, "draft_rev": 7 }
+      ]
+    },
+    "industry/get": {
+      "pack": { "id": "pk1", "name": "半导体", "industry": "半导体", "rev": 3, "deleted": false },
+      "revision": {
+        "rev": 3,
+        "data": {
+          "lifecycle": ["立项", "流片", "量产"],
+          "flows": ["设计", "验证"],
+          "checkers": ["口径核对"],
+          "evidence": ["财报", "产能公告"],
+          "gates": ["G1 量产前复核"],
+          "artifact": { "format": "md", "sections": ["概览", "竞争格局"] }
+        }
+      },
+      "draft": null,
+      "history": [ { "rev": 3, "author": "user", "note": "补阶段门" } ]
+    },
+    "knowledge/summary": {
+      "summary": {
+        "max_seq": 7, "source_count": 1, "dirty_count": 0,
+        "locked_count": 1, "revoked_count": 0, "pending_count": 1,
+        "specs": [
+          { "id": "sp1", "name": "导出重构", "locked_seq": 7, "dirty_count": 0, "pending_count": 1 }
+        ]
+      }
+    },
+    "chain/projection": {
+      "projection": {
+        "spec": { "id": "sp1", "name": "导出重构" },
+        "revision": { "rev": 2 },
+        "pending": 1,
+        "knowledge_pending": 0,
+        "segments": [
+          { "id": "intent", "status": "done", "summary": "需求口径已锁定",
+            "items": [ { "requirement_key": "IF-001", "kind": "requirement", "label": "导出字段口径", "status": "done" } ] },
+          { "id": "evidence", "status": "warn", "summary": "待补证据", "items": [] }
+        ]
+      }
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-industry" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "industry/list" },
+
+    { "op": "assert_selector", "selector": "ind-tab-packs", "present": true },
+    { "op": "assert_selector", "selector": "ind-tab-base", "present": true },
+    { "op": "assert_selector", "selector": "ind-tab-instance", "present": true },
+    { "op": "assert_selector", "selector": "ind-tab-chain", "present": true },
+    { "op": "assert_selector", "selector": "ind-tab-toolgen", "present": true },
+
+    { "op": "assert_selector", "selector": "ind-pack-pk1", "present": true },
+    { "op": "assert_selector", "selector": "ind-pack-pk2", "present": true },
+    { "op": "assert_selector", "selector": "ind-publish-pk1", "present": false },
+    { "op": "assert_selector", "selector": "ind-publish-pk2", "present": true },
+
+    { "op": "dump", "label": "12-industry-packs-list", "selectors": [
+      "view-industry", "ind-packs", "ind-pack-pk1", "ind-pack-pk2",
+      "ind-tab-packs", "ind-tab-base", "ind-tab-instance", "ind-tab-chain", "ind-tab-toolgen",
+      "ind-publish-pk2", "ind-register"
+    ] },
+
+    { "op": "click", "selector": "ind-pack-pk1" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "industry/get" },
+    { "op": "assert_selector", "selector": "ind-detail", "present": true },
+    { "op": "assert_state", "field": "status", "equals": "正在浏览行业包 半导体" },
+    { "op": "dump", "label": "12-industry-pack-selected", "selectors": [
+      "view-industry", "ind-packs", "ind-pack-pk1", "ind-pack-pk2",
+      "ind-tab-packs", "ind-tab-base", "ind-tab-instance", "ind-tab-chain", "ind-tab-toolgen",
+      "ind-detail", "ind-export", "ind-register"
+    ] },
+
+    { "op": "click", "selector": "ind-tab-chain" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "ind-packs", "present": false },
+    { "op": "assert_selector", "selector": "ind-chain", "present": true },
+    { "op": "assert_rpc", "method": "chain/projection" },
+    { "op": "assert_selector", "selector": "ind-chain-sp1", "present": true },
+    { "op": "assert_selector", "selector": "ind-chain-seg-intent", "present": true },
+    { "op": "assert_selector", "selector": "ind-chain-seg-trace", "present": true },
+    { "op": "dump", "label": "12-industry-chain", "selectors": [
+      "view-industry", "ind-chain", "ind-tab-chain", "ind-tab-packs",
+      "ind-chain-sp1", "ind-chain-seg-intent", "ind-chain-seg-evidence", "ind-chain-seg-trace",
+      "ind-req-add-toggle"
+    ] },
+
+    { "op": "click", "selector": "ind-tab-toolgen" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "ind-toolgen", "present": true },
+    { "op": "dump", "label": "12-industry-toolgen", "selectors": [
+      "view-industry", "ind-toolgen", "ind-toolgen-preview", "ind-tab-toolgen"
+    ] },
+
+    { "op": "click", "selector": "ind-tab-packs" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "ind-packs", "present": true },
+    { "op": "assert_selector", "selector": "ind-pack-pk1", "present": true },
+    { "op": "dump", "label": "12-industry-back-to-packs", "selectors": [
+      "view-industry", "ind-packs", "ind-pack-pk1", "ind-pack-pk2", "ind-tab-packs"
+    ] }
+  ]
+}

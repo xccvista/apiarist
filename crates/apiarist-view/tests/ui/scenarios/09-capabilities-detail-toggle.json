@@ -1,0 +1,53 @@
+{
+  "name": "capabilities-detail-toggle",
+  "scene": "rail_only",
+  "replies": {
+    "capability/list": {
+      "capabilities": [
+        { "kind": "skill", "id": "pdf", "name": "PDF 处理", "enabled": true, "version": "1", "source": "builtin", "description": "读写 PDF", "triggers": ["pdf"], "activation_count": 3 },
+        { "kind": "mcp", "id": "fs", "name": "文件系统", "enabled": false, "version": "2", "source": "user", "description": "MCP 文件服务", "triggers": [], "activation_count": 0 }
+      ]
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-capabilities" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "capability/list" },
+
+    { "op": "assert_selector", "selector": "cap-skill-pdf", "present": true },
+    { "op": "assert_selector", "selector": "cap-mcp-fs", "present": true },
+    { "op": "assert_selector", "selector": "cap-toggle-skill-pdf", "present": true },
+    { "op": "assert_selector", "selector": "cap-detail-panel", "present": false },
+    { "op": "dump", "label": "09-cap-initial", "selectors": [
+      "view-capabilities", "cap-contributions", "cap-body", "cap-list",
+      "cap-skill-pdf", "cap-mcp-fs",
+      "cap-filter-all", "cap-toggle-skill-pdf", "cap-detail-skill-pdf", "cap-detail-panel"
+    ] },
+
+    { "op": "click", "selector": "cap-detail-skill-pdf" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "cap-detail-panel", "present": true },
+    { "op": "dump", "label": "09-cap-detail", "selectors": [
+      "view-capabilities", "cap-contributions", "cap-body", "cap-list",
+      "cap-skill-pdf", "cap-mcp-fs",
+      "cap-filter-all", "cap-toggle-skill-pdf", "cap-detail-skill-pdf", "cap-detail-panel",
+      "cap-activate", "cap-edit-manifest", "cap-save-manifest"
+    ] },
+
+    { "op": "click", "selector": "cap-toggle-mcp-fs" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "capability/enable", "params": { "kind": "mcp", "id": "fs", "enabled": true } },
+    { "op": "assert_state", "field": "cap_detail_open", "equals": false },
+    { "op": "assert_selector", "selector": "cap-detail-panel", "present": false },
+
+    { "op": "click", "selector": "cap-filter-all" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "cap_filter", "equals": "all" },
+    { "op": "dump", "label": "09-cap-filter-all", "selectors": [
+      "view-capabilities", "cap-contributions", "cap-body", "cap-list",
+      "cap-skill-pdf", "cap-mcp-fs", "cap-filter-all",
+      "cap-toggle-skill-pdf", "cap-detail-skill-pdf", "cap-detail-panel"
+    ] }
+  ]
+}

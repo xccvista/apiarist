@@ -1,0 +1,96 @@
+{
+  "cards": [
+    {
+      "card": "编排 C3",
+      "id": "OCS3",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "RPC orchestration/task/create 接受 kind/command（默认 llm，与既有调用兼容）",
+      "goal": "往已有 scope 追加任务时，RPC 现在**硬编码** `create_task(…, \"llm\", None)`，UI/CLI 永远只能建模型任务。改为接受可选 `kind` / `command`，与 `orch_create` 工具、C2 的 scope/create 同一套口径。**不带这两个字段的旧调用必须逐字节等价于现在（kind=llm、command=None）。**",
+      "facts": [
+        "已核实：`orchestration/task/create` 分支在 `crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs` 第 170-197 行。第 171-174 行读 scopeId / title / model / parentSessionId 四个键，第 175-178 行 `app.store.create_task(scope_id, title, model, parent, \"llm\", None)` —— 后两个实参是硬编码。第 179-193 行成功后落一条 `task.dispatch.accepted` 事件（dedupe_key `accepted-{id}`）并 `result_frame(id, json!({ \"task\": t }))`。",
+        "已核实：C1 已完成，`parse_task_specs` 住在 `crates/apiarist-core/src/orchestrator/task_spec.rs`，签名 `pub fn parse_task_specs(args: &Value) -> Result<Vec<TaskSpec>>`，从 `args[\"tasks\"]` 读数组。`TaskSpec` 四字段全 pub：`title: String` / `kind: &'static str` / `command: Option<String>` / `model: Option<String>`。校验文案是中文 anyhow 错误（如「参数不合契约：tasks 第 0 项 kind=command 必须提供 command。」）。",
+        "已核实：`Store::create_task` 签名（`state/orchestration_schedules.rs` 第 157-165 行）：`create_task(&self, scope_id, title, model: Option<&str>, parent_session_id: Option<&str>, kind: &str, command: Option<&str>) -> Result<TaskRow>` —— **parent 在 kind 之前**。它自己已经校验 kind 白名单、command 配对、`n < max_tasks`。",
+        "已核实：本分支的既有请求键是**单数** `title`，不是 `tasks` 数组。因此**不要**直接把 params 丢给 `parse_task_specs`（它只认 `tasks`）；正确做法是**在本分支内把单数 title/kind/command 组装成一个等价的 `tasks` 数组**再交给 `parse_task_specs`，从而复用同一套中文校验文案，而不新增第二份校验逻辑。",
+        "已核实：`kind` 缺省必须是 `\"llm\"`、`command` 缺省必须是 `None`，这样不带新字段的旧调用行为不变。",
+        "已核实：`orchestration_scope_lifecycle.rs` 现 222 行，行数门禁上限 300 —— 本卡净增必须控制在 45 行以内；若会超，把组装逻辑抽成同文件内的一个私有小函数（`fn …` 放文件末尾、`_ => UNHANDLED` 之后不行，要放在 `pub(super) async fn` 之前或之后均可，只要在同文件内）。",
+        "已核实：`use super::super::*;` 已在文件顶部，`resolve_project` / `result_frame` / `error_frame` 均可直接用；错误风格是 `error_frame(id, &e.to_string())`。",
+        "已核实：C2 已在 `orchestration_scope_edit.rs` 顶部加了 `use crate::orchestrator::task_spec::parse_task_specs;` —— **那是另一个文件**，本文件需要自己加同样的 use。"
+      ],
+      "where": "两个文件：① `crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs`（`orchestration/task/create` 分支接受 kind/command）；② 追加测试到 `crates/apiarist-core/tests/orch_scope_create_tasks.rs`（C2 新建的文件，本卡在同一文件里再加一个测试函数）。",
+      "blocks_hint": [
+        "块①（`orchestration_scope_lifecycle.rs`，引入）：在文件顶部 use 区加一行 `use crate::orchestrator::task_spec::parse_task_specs;`。不要改其它 use。",
+        "块②（`orchestration_scope_lifecycle.rs`，新增私有辅助）：在 `pub(super) async fn dispatch_orchestration_scope_lifecycle(` 这个函数**之前**加一个文件私有函数，签名与职责：`/// 把单数 title/kind/command 组装成 tasks 数组形态，交给 task_spec 做同一套校验；kind 缺省 llm、command 缺省 None。 fn single_spec(params: &Value) -> anyhow::Result<Vec<crate::orchestrator::task_spec::TaskSpec>>`。实现：① 取 `params[\"kind\"]` 的 as_str，缺省 `\"llm\"`；② 取 `params[\"command\"]` 的 as_str 并 trim、空串按 None（照 `opt_str` 的口径）；③ 取 `params[\"title\"]` 的 as_str，缺省空串；④ 组装 `json!({\"tasks\": [{\"title\": title, \"kind\": kind, \"command\": command}]})`，其中 command 为 None 时**必须整个键不出现**（用 `serde_json::Map` 逐键插入，或在 None 时构造不含 command 的对象），否则 `parse_task_specs` 的「command 只能与 kind=command 连用」会在 kind=llm 且 command 缺失时误判——实际上 `None` 序列化成 JSON null 会被 `opt_str` 当作 None 处理，**但为了稳妥仍要求 None 时不插入该键**；⑤ 调 `parse_task_specs(&wrapped)` 并把结果直接返回。",
+        "块③（`orchestration_scope_lifecycle.rs`，改用辅助）：把第 175-178 行的 `match app.store.create_task(scope_id, title, model, parent, \"llm\", None)` 改写为：先 `let specs = match single_spec(params) { Ok(s) => s, Err(e) => return error_frame(id, &e.to_string()), };` 然后取 `let spec = &specs[0];`（`single_spec` 保证恰好一条，因为只组装了一条），再 `match app.store.create_task(scope_id, &spec.title, model, parent, spec.kind, spec.command.as_deref())`。原来第 172 行的 `let title = …` 若因此变成未使用，**必须删掉**（clippy -D warnings 会拦 unused variable）。`model` 与 `parent` 两个变量的读取保留不动 —— spec.model 不参与（既有行为是显式 model 参数优先）。",
+        "块④（`tests/orch_scope_create_tasks.rs`，追加测试）：在文件末尾追加一个 `#[test] fn task_create_rpc_kind_and_command_are_accepted()`：① 用本文件已有的 `temp_store()` 与 `scope_input(name, max_tasks)` 与 `empty_budget()` 建一个 scope（max_tasks: 3）；② 复用本文件已有的 `parse_task_specs` import；③ 断言三件事：(a) kind=command 带 command 的组装能被接受并落成 `kind==\"command\"`；(b) 不带 kind/command 时缺省是 `kind==\"llm\"` 且 `command.is_none()`；(c) kind=llm 却带 command 时 `parse_task_specs` 报错（用 json 构造 `{\"tasks\":[{\"title\":\"t\",\"kind\":\"llm\",\"command\":\"ls\"}]}` 断言 is_err）。**由于 dispatch 是私有的、端到端要走 WS**，本测试只测「组装 + 落库」这一层，与既有 `parsed_specs_land_as_scope_tasks` 同层级即可。",
+        "块⑤：**不需要**改 `Cargo.toml`（tests/ 下文件 cargo 自动发现）。若你输出了这一块，会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动 `orchestration/task/list`、`orchestration/scope/*` 等其它分支。",
+        "禁止改动既有响应结构 `{ \"task\": t }` 与 `task.dispatch.accepted` 事件的字段与 dedupe_key 格式。",
+        "禁止改动 RPC 方法名 `orchestration/task/create`。",
+        "禁止改动既有请求键 `scopeId` / `title` / `model` / `parentSessionId` 的语义。",
+        "禁止改动 `Store::create_task` 签名与 `parse_task_specs` 本身。",
+        "禁止在本文件里再写第二份 kind 白名单校验或中文错误文案（必须复用 `parse_task_specs` 的）。",
+        "禁止把 `title` 单数键改成要求 `tasks` 数组（那会破坏既有调用）。",
+        "禁止引入事务 / 回滚。",
+        "禁止新增依赖、新增 `#[allow(...)]`、重排 `use`、格式化无关代码。",
+        "禁止用 `unwrap()` / `expect()` / `panic!()`（测试文件内允许，沿用本文件既有 `.expect(\"中文说明\")` 风格）。",
+        "禁止改动 `orchestration_scope_edit.rs`（C2 已完成，本卡不碰）。"
+      ],
+      "must_contain": [
+        "use crate::orchestrator::task_spec::parse_task_specs;",
+        "single_spec"
+      ],
+      "max_blocks": 5,
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs",
+        "crates/apiarist-core/tests/orch_scope_create_tasks.rs"
+      ],
+      "anchors": [
+        "\"orchestration/task/create\" => {",
+        ".create_task(scope_id, title, model, parent, \"llm\", None)",
+        "pub(super) async fn dispatch_orchestration_scope_lifecycle(",
+        "fn malformed_specs_are_rejected_before_any_write()"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs",
+          "anchor": "\"orchestration/task/create\" => {",
+          "before": 6,
+          "after": 32
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_lifecycle.rs",
+          "anchor": "pub(super) async fn dispatch_orchestration_scope_lifecycle(",
+          "before": 12,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/task_spec.rs",
+          "anchor": "pub fn parse_task_specs(args: &Value) -> Result<Vec<TaskSpec>> {",
+          "before": 6,
+          "after": 50
+        },
+        {
+          "path": "crates/apiarist-core/tests/orch_scope_create_tasks.rs",
+          "anchor": "fn malformed_specs_are_rejected_before_any_write()",
+          "before": 14,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-core/tests/orch_scope_create_tasks.rs",
+          "anchor": "fn scope_input<'a>(name: &'a str, max_tasks: i64) -> ScopeInput<'a> {",
+          "before": 12,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-core/src/state/orchestration_schedules.rs",
+          "anchor": "pub fn create_task(",
+          "before": 2,
+          "after": 12
+        }
+      ]
+    }
+  ]
+}

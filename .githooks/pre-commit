@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# pre-commit：把 rust-best-practices skill 的交付门禁变成机制，而不是文档约定。
+#
+# 为什么装这个钩子：规范只写在 README / skill 里时，agent 不主动读就会绕过，
+# 而「忘了跑 clippy」正是本项目 review 里反复出现的 M 类问题来源。
+# 门禁跑在提交时，任何作者（人或模型）写出的 Rust 代码都绕不过去。
+#
+# 安装（clone 后执行一次，新环境请写进 onboarding）：
+#     git config core.hooksPath .githooks
+#
+# 跳过（仅限用户明确要求，如纯文档快提交）：
+#     git commit --no-verify
+# agent 不得自行使用 --no-verify 绕过；门禁失败应当先修代码。
+#
+# 跳过 Rust 门禁的条件：本次暂存区没有任何 .rs / Cargo.toml 改动。
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# ---- 只有 Rust 相关文件进入暂存区时才跑 ---------------------------------------
+# 初始提交（无 HEAD）时 `git diff --cached` 没有比较基准、永远输出为空，
+# 会让下面的判定恒为「无 Rust 改动」而静默跳门禁（2026-12-14 开源初始提交踩到）。
+# 回退成与空树比较，初始提交也能正确检出暂存清单。
+head_rev="$(git rev-parse --verify -q HEAD || git hash-object -t tree /dev/null)"
+staged="$(git diff --cached "$head_rev" --name-only --diff-filter=ACMRD)"
+if ! printf '%s\n' "$staged" | grep -qE '\.rs$|Cargo\.toml$|Cargo\.lock$'; then
+  echo "pre-commit: 无 Rust 改动，跳过 Rust 门禁"
+  exit 0
+fi
+
+run_gate() {
+  local label="$1"
+  shift
+  echo "pre-commit: ${label} ..."
+  if ! "$@"; then
+    echo "" >&2
+    echo "pre-commit 阻断提交：${label} 失败。" >&2
+    echo "  规范出处：rust-best-practices skill（~/.workbuddy/skills/rust-best-practices/）" >&2
+    echo "  逐条自查：references/checklist.md；修完再提交，不要带病入库。" >&2
+    exit 1
+  fi
+}
+
+# 一次 cargo test 同时验证 fmt / clippy / 三套测试 / 两条自研门禁。
+run_gate "cargo test --workspace" cargo test --workspace
+run_gate "cargo fmt --all -- --check" cargo fmt --all -- --check
+run_gate "cargo clippy --workspace --all-targets -- -D warnings" \
+  cargo clippy --workspace --all-targets -- -D warnings
+run_gate "单文件行数 < 300（无豁免需登记理由）" bash scripts/check_rs_lines.sh
+run_gate "生产代码零 panic（unwrap/expect/panic）" python3 scripts/unwrap_scan.py --gate
+# 性能门禁（B7）：只在 Cargo.toml / 依赖 / 内核源码变化时跑——纯文档提交不值得
+# 烧一次全量构建；REGRESSION 即阻断（--gate 模式，噪声对也阻断防误判）。
+if printf '%s\n' "$staged" | grep -qE '^Cargo\.(toml|lock)$|^crates/apiarist-core/src/'; then
+  run_gate "性能回归预算（B7，5 对采样）" python3 scripts/perf_gate.py --gate
+fi
+
+echo "pre-commit: Rust 门禁全绿"
+exit 0

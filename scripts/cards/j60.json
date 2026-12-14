@@ -1,0 +1,69 @@
+{
+  "cards": [
+    {
+      "card": "视图 J60",
+      "id": "J60",
+      "title": "文档区侧栏：doc_side_cards 的信息卡口径（#91）",
+      "goal": "给纯函数 `doc_side_cards` 补单测，锁住四件事：详情到位时变动/引用/可删除条件都取自详情、缺字段一律记「—」而 0 不算缺失、列表类最多列 5 条、详情里空数组写「无记录/无引用」而不是「—」。",
+      "facts": [
+        "被测函数签名**逐字**是 `pub(crate) fn doc_side_cards(row: Option<&Value>, detail: Option<&Value>, now_utc: DateTime<Utc>) -> Vec<DocCard>`（`crates/apiarist-view/src/ui/app/doc_side.rs`）。第三个参数是**时间**，不是别的；测试里**必须**用模块内已有的 `now()`（固定时刻），不要写 `Utc::now()`，否则相对时间的断言会随机器时间漂。",
+        "`DocCard` 结构：`pub(crate) struct DocCard { pub(crate) title: &'static str, pub(crate) rows: Vec<(String, String)> }`。取卡片用模块内已有的 `fn card<'a>(cards: &'a [DocCard], title: &str) -> &'a DocCard`（找不到会 panic，正是要的效果）。",
+        "六张卡的**标题与顺序**固定为：`标签` / `修改信息` / `来源会话` / `变动分析` / `什么时候可以删除` / `引用信号`。传了资产行就一定返回 6 张，缺详情不会少卡。",
+        "模块里已有的常量（**只读，不得改值**）：`DASH` = `\"—\"`（缺数据占位）、`DETAIL_PENDING` = `\"详情未加载\"`、`DOC_SIDE_MAX_ITEMS` = 5、`DOC_SIDE_HASH_PREFIX` = 12。测试模块顶部的 import 现在是 `use super::{doc_side_cards, DocCard, DETAIL_PENDING};`——需要 `DASH` 时把这一行**改成** `use super::{doc_side_cards, DocCard, DASH, DETAIL_PENDING};`，不要另起一行重复 import。",
+        "`row` 是内核 `asset/list` 的资产行，字段名照抄内核（`crates/apiarist-core/src/state/types_core.rs` 的 `AssetRow`）：`id` `kind` `state` `origin` `path` `session_id`（可为 null）`purpose` `size`(i64 字节) `content_hash`(字符串) `ref_count`(i64) `restorable`(bool) `created_at` / `updated_at`（**epoch 秒整数**）。",
+        "`detail` 是内核 `asset/get` 应答里的 `detail` 对象，本函数只用三个键：`events`（数组，元素含 `at`: epoch 秒 与 `action`: 字符串）、`refs`（数组，元素含 `kind` 与 `ref_id` 两个字符串）、`delete_condition`（**字符串**，不是对象）。",
+        "口径（已被现有 2 个用例锁住一部分，别重复写它们）：`row` 为 `None` → 返回空 `Vec`；`detail` 为 `None` → 「变动分析」「什么时候可以删除」的可删除条件、「引用信号」的引用对象三处写 `DETAIL_PENDING`。**0 是合法值不是缺失**：`ref_count: 0` 要显示 `\"0\"`。`大小` 走 `fmt_size`（2048 → `\"2.0 KB\"`）、`内容指纹` 只留前 12 位。",
+        "目标文件已存在且已有 `#[cfg(test)] mod tests { ... }`（里面已有 `fn now()`、`fn card(...)` 和 2 个用例）——**只在模块末尾追加**，不要重建模块、不要动已有用例。"
+      ],
+      "where": "只在 `crates/apiarist-view/src/ui/app/doc_side.rs` 的 `mod tests { ... }` 内新增测试函数（追加到模块末尾、收尾 `}` 之前），必要时改测试模块顶部那一行 `use super::{...};`。",
+      "blocks_hint": [
+        "块：在 `mod tests` 末尾追加 4 个 `#[test]`，命名与断言口径如下（每个测试自己构造 `json!` 字面量，用 `now()` 作为时间参数，用 `card(&cards, \"标题\")` 取卡）：",
+        "  ① `detail_fills_changes_refs_and_condition`：detail 给 `\"events\": [{\"at\": 1700000000_i64, \"action\": \"create\"}, {\"at\": 1700000060_i64, \"action\": \"update\"}]`、`\"refs\": [{\"kind\": \"session\", \"ref_id\": \"s9\"}]`、`\"delete_condition\": \"零引用且已过保留期\"`。断言：变动分析卡 2 行且两行的**值**分别是 `\"create\"`、`\"update\"`；引用信号卡 2 行且第二行是 `(\"session\", \"s9\")`；删除条件卡第一行的值是那句中文。时间标签由 `now()` 推出，**不要断言它的具体文案**，只断言它既不是空串也不是 `DASH`。",
+        "  ② `missing_fields_render_dash_not_zero`：资产行只给 `\"id\": \"a1\"`（其余键一律不给）。断言：标签卡三行的值全是 `DASH`；修改信息卡的「大小」「内容指纹」「引用数」「创建于」「最近修改」全是 `DASH`；「可恢复」也是 `DASH`（布尔缺失不默认成「否」）。",
+        "  ③ `zero_ref_count_is_not_missing`：资产行给 `\"ref_count\": 0`、`\"size\": 0`。断言：引用信号卡第一行的值是 `\"0\"` 而不是 `DASH`；修改信息卡的「大小」是 `\"0 B\"`、「引用数」是 `\"0\"`。",
+        "  ④ `detail_lists_are_capped_and_empty_lists_say_none`：先构造 detail 带 8 条 `events` 与 8 条 `refs`，断言变动分析卡正好 5 行、引用信号卡 6 行（1 行引用数 + 5 行引用对象）；再用 `json!({})` 作为 detail 调一次，断言变动分析卡第一行的值是 `\"无记录\"`、引用信号卡第二行的值是 `\"无引用\"`、删除条件卡第一行是 `DASH`（**不是** `DETAIL_PENDING`——详情已经取到了，只是内核没给这个字段）。",
+        "断言一律带中文第三参：`assert_eq!(实际, 期望, \"中文说明\")`。",
+        "自由函数**不得**写进 `impl` 块；新增的 `#[test]` 全部写在 `mod tests` 里。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码：`doc_side_cards` 及其调用的私有函数、常量、`impl ApiaristView` 块、渲染层，一个字符都不许改。",
+        "禁止改动或删除 `mod tests` 里已有的 `fn now()`、`fn card()` 与 2 个用例。",
+        "禁止新增依赖、禁止 `#[allow(...)]`、禁止用 `Utc::now()`（时间必须走模块里的 `now()`）。",
+        "禁止改 `crates/apiarist-view/src/ui/app/mod.rs`、`ui/types/doc.rs`、`ui/apiarist_view.rs`。"
+      ],
+      "must_contain": [
+        "fn detail_fills_changes_refs_and_condition",
+        "fn missing_fields_render_dash_not_zero",
+        "fn zero_ref_count_is_not_missing",
+        "fn detail_lists_are_capped_and_empty_lists_say_none"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_side.rs",
+          "anchor": "pub(crate) fn doc_side_cards",
+          "lines": 26
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_side.rs",
+          "anchor": "const DOC_SIDE_MAX_ITEMS",
+          "lines": 10
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_side.rs",
+          "anchor": "fn refs_card",
+          "lines": 30
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_side.rs",
+          "anchor": "fn asset_row_without_detail_shows_six_cards_with_pending_placeholders",
+          "lines": 28
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/doc_side.rs"
+      ],
+      "crate": "apiarist-view",
+      "mode": "patch"
+    }
+  ]
+}

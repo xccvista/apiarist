@@ -1,0 +1,92 @@
+{
+  "name": "knowledge-gap-observe",
+  "scene": "rail_only",
+  "note": "知识投影视图差距分析观测：假内核喂原型同构数据（sp3/export-regression），dump 概览页全部结构。summary 给的是 locked_count=1 + dirty_count=2，即快照区动作的「态 B：有未派生改动」",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "demo-proj", "session_count": 3 } ],
+      "activeProjectId": "p1"
+    },
+    "knowledge/summary": {
+      "summary": {
+        "max_seq": 42, "source_count": 4, "dirty_count": 2,
+        "locked_count": 1, "revoked_count": 1, "pending_count": 2,
+        "specs": [
+          { "id": "sp3", "name": "export-regression", "locked_seq": 42, "dirty_count": 2, "pending_count": 2 }
+        ]
+      }
+    },
+    "knowledge/source/list": {
+      "sources": [
+        { "id": "k1", "name": "requirements.md", "body": "# requirements\n- FR-021 跨会话只读引用", "dirty": true, "path": ".apiarist/specs/export-regression/requirements.md", "updated_at": 1767000000000 },
+        { "id": "k2", "name": "design.md", "body": "# design\n- 三个 worker 并行", "dirty": false, "path": ".apiarist/specs/export-regression/design.md", "updated_at": 1766900000000 },
+        { "id": "k3", "name": "tasks.md", "body": "# tasks\n- [x] 分页钩子回归", "dirty": false, "path": ".apiarist/specs/export-regression/tasks.md", "updated_at": 1766800000000 },
+        { "id": "k4", "name": "verification.md", "body": "# verification\n- npm test 通过", "dirty": true, "path": ".apiarist/specs/export-regression/verification.md", "updated_at": 1766700000000 }
+      ]
+    },
+    "knowledge/snapshot/list": {
+      "snapshots": [
+        { "id": "sn42", "seq": 42, "status": "locked", "content_hash": "7f3a91c2d4e8aabbccdd00112233445566778899aabbccddeeff001122334455", "doc_count": 4, "note": "合并核对前定稿", "author": "me", "created_at": 1767000000000, "card_count": 3, "confirmed_count": 2 },
+        { "id": "sn41", "seq": 41, "status": "revoked", "content_hash": "5c91a0b7e2f100112233445566778899aabbccddeeff00112233445566778899aabb", "doc_count": 4, "note": "用户撤销", "author": "me", "created_at": 1766900000000, "card_count": 2, "confirmed_count": 1 },
+        { "id": "sn40", "seq": 40, "status": "superseded", "content_hash": "2e77c04a91bd00112233445566778899aabbccddeeff00112233445566778899aabb", "doc_count": 3, "note": "被 seq 41 替代", "author": "me", "created_at": 1766800000000, "card_count": 1, "confirmed_count": 0 }
+      ]
+    },
+    "knowledge/pending/list": {
+      "items": [
+        { "id": "q1", "snapshot_id": "sn42", "spec_id": "sp3", "spec_name": "export-regression", "project_id": "p1", "seq": 42, "snapshot_status": "locked", "title": "IF-003 导出字段口径", "status": "draft", "deepLink": "apiarist://knowledge/p1/sp3/snapshot/sn42#card-q1" },
+        { "id": "q2", "snapshot_id": "sn42", "spec_id": "sp3", "spec_name": "export-regression", "project_id": "p1", "seq": 42, "snapshot_status": "locked", "title": "IF-003 同名键多值", "status": "conflict", "deepLink": "apiarist://knowledge/p1/sp3/snapshot/sn42#card-q2" }
+      ]
+    },
+    "knowledge/spec/list": {
+      "specs": [
+        { "id": "sp3", "name": "export-regression", "revision": { "rev": 3 }, "status": "locked" }
+      ]
+    },
+    "knowledge/snapshot/get": {
+      "snapshot": { "id": "sn42", "seq": 42, "status": "locked", "content_hash": "7f3a91c2d4e8aabbccdd00112233445566778899aabbccddeeff001122334455", "doc_count": 4, "note": "合并核对前定稿", "author": "me", "created_at": 1767000000000, "card_count": 3, "confirmed_count": 2 },
+      "cards": [
+        { "id": "c1", "title": "分页钩子幂等结论", "body": "npm test -- export/page 通过", "status": "finalized", "provenance": { "source": "verification.md", "seq": 42 } },
+        { "id": "q1", "title": "IF-003 导出字段口径", "body": "rows 还是 data，待裁定", "status": "draft" }
+      ]
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-knowledge" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "kn-tab-overview", "present": true },
+    { "op": "assert_selector", "selector": "kn-tab-spec", "present": true },
+
+    { "op": "assert_selector", "selector": "kn-regenerate", "present": true },
+    { "op": "assert_selector", "selector": "kn-lock", "present": false },
+    { "op": "assert_selector", "selector": "kn-unlock", "present": false },
+
+    {
+      "op": "dump",
+      "label": "26-kn-overview",
+      "selectors": [
+        "view-knowledge", "kn-scroll",
+        "kn-sources", "kn-new-src", "kn-edit-k1", "kn-edit-k4",
+        "kn-snapshots", "kn-regenerate",
+        "kn-snapshot-sn42", "kn-snapshot-sn41", "kn-snapshot-sn40", "kn-revoke-sn42",
+        "kn-cards", "kn-new-card", "kn-copy-c1",
+        "kn-pending-q1", "kn-jump-q1", "kn-confirm-q1",
+        "kn-spec-sp3"
+      ]
+    },
+
+    { "op": "click", "selector": "kn-tab-spec" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "kn-new-spec", "present": true },
+    { "op": "assert_selector", "selector": "kn-spec-list-sp3", "present": true },
+    {
+      "op": "dump",
+      "label": "26-kn-spec-tab",
+      "selectors": [
+        "view-knowledge", "kn-tab-overview", "kn-tab-spec",
+        "kn-new-spec", "kn-spec-list-sp3"
+      ]
+    }
+  ]
+}

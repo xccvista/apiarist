@@ -1,0 +1,28 @@
+{
+  "name": "slash-menu-capability-contribution",
+  "scene": "session_two",
+  "replies": {
+    "capability/list": { "capabilities": [] },
+    "capability/contributions": {
+      "commands": [
+        { "slug": "review-risk", "title": "风险复核", "description": "按行业口径复核风险" }
+      ]
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-capabilities" },
+    { "op": "assert_rpc", "method": "capability/contributions" },
+
+    { "op": "click", "selector": "rail-chat" },
+    { "op": "click", "selector": "session-s1" },
+    { "op": "type_text", "selector": "composer-input", "text": "/review" },
+    { "op": "assert_selector", "selector": "slash-menu", "present": true },
+    { "op": "assert_selector", "selector": "slash-item-review-risk", "present": true },
+    { "op": "assert_selector", "selector": "slash-item-new", "present": false },
+    { "op": "dump", "label": "16-slash-contribution-filtered" },
+
+    { "op": "click", "selector": "slash-item-review-risk" },
+    { "op": "assert_state", "field": "composer_value", "equals": "/review-risk " }
+  ]
+}

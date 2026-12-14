@@ -1,0 +1,81 @@
+{
+  "name": "archive-manifest-reopen",
+  "scene": "session_two",
+  "replies": {
+    "session/list": {
+      "sessions": [
+        { "id": "s1", "name": "活跃会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s9", "name": "已归档会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s8", "name": "已结束会话", "status": "ended", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 }
+      ]
+    },
+    "asset/list": {
+      "assets": [
+        { "id": "a1", "name": "scratch.md", "kind": "scratch", "state": "scratch", "size": 10, "path": "/tmp/a1.md", "ref_count": 1, "session_id": "s9" }
+      ]
+    }
+  },
+  "reply_seqs": {
+    "session/list": [
+      { "sessions": [
+        { "id": "s1", "name": "活跃会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s9", "name": "已归档会话", "status": "archived", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s8", "name": "已结束会话", "status": "ended", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 }
+      ] },
+      { "sessions": [
+        { "id": "s1", "name": "活跃会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s9", "name": "已归档会话", "status": "archived", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s8", "name": "已结束会话", "status": "ended", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 }
+      ] },
+      { "sessions": [
+        { "id": "s1", "name": "活跃会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s9", "name": "已归档会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s8", "name": "已结束会话", "status": "ended", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 }
+      ] },
+      { "sessions": [
+        { "id": "s1", "name": "活跃会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s9", "name": "已归档会话", "status": "active", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 },
+        { "id": "s8", "name": "已结束会话", "status": "ended", "working_dir": "/tmp/apiarist-harness-w1", "unread_count": 0 }
+      ] }
+    ]
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-archive" },
+
+    { "op": "assert_selector", "selector": "archive-list", "present": true },
+    { "op": "assert_selector", "selector": "archive-manifest-s9", "present": true },
+    { "op": "assert_selector", "selector": "archive-reopen-s9", "present": true },
+    { "op": "assert_selector", "selector": "archive-manifest-s8", "present": true },
+    { "op": "dump", "label": "11-archive-list", "selectors": [
+      "view-archive", "archive-list",
+      "archive-manifest-s9", "archive-manifest-s8", "archive-reopen-s9"
+    ] },
+
+    { "op": "click", "selector": "archive-manifest-s9" },
+    { "op": "assert_rpc", "method": "asset/list" },
+    { "op": "assert_selector", "selector": "asset-manifest-close", "present": true },
+    { "op": "dump", "label": "11-archive-manifest-open", "selectors": [
+      "view-archive", "archive-list",
+      "archive-manifest-s9", "archive-reopen-s9",
+      "asset-manifest-close", "asset-manifest-reopen"
+    ] },
+    { "op": "click", "selector": "asset-manifest-close" },
+    { "op": "dump", "label": "11-archive-manifest-closed", "selectors": [
+      "view-archive", "archive-list",
+      "archive-manifest-s9", "archive-manifest-s8", "archive-reopen-s9",
+      "asset-manifest-reopen"
+    ] },
+
+    { "op": "click", "selector": "archive-reopen-s9" },
+    { "op": "assert_rpc", "method": "session/reopen" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "archive-reopen-s9", "present": false },
+    { "op": "assert_selector", "selector": "archive-manifest-s9", "present": false },
+    { "op": "assert_selector", "selector": "archive-reopen-s8", "present": true },
+    { "op": "dump", "label": "11-archive-after-reopen", "selectors": [
+      "view-archive", "archive-list",
+      "archive-manifest-s9", "archive-manifest-s8", "archive-reopen-s9"
+    ] }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "knowledge-snapshot-action-states",
+  "scene": "rail_only",
+  "note": "快照区顶部动作的三态互斥：态 A（无快照→立即锁定）由 survey 默认态用例覆盖，态 B（有未派生改动→重新派生）由场景 26 覆盖，这里覆盖态 C（源文档与快照一致→撤销锁定）。",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "demo-proj", "session_count": 1 } ],
+      "activeProjectId": "p1"
+    },
+    "knowledge/summary": {
+      "summary": {
+        "max_seq": 7, "source_count": 2, "dirty_count": 0,
+        "locked_count": 1, "revoked_count": 0, "pending_count": 0,
+        "specs": [
+          { "id": "sp1", "name": "alpha", "locked_seq": 7, "dirty_count": 0, "pending_count": 0, "revoked_count": 0 }
+        ]
+      }
+    },
+    "knowledge/source/list": {
+      "sources": [
+        { "id": "k1", "name": "requirements.md", "body": "# requirements", "dirty": false, "path": ".apiarist/specs/alpha/requirements.md", "updated_at": 1767000000000 }
+      ]
+    },
+    "knowledge/snapshot/list": {
+      "snapshots": [
+        { "id": "sn7", "seq": 7, "status": "locked", "content_hash": "aa11bb22cc33dd44", "doc_count": 1, "note": "", "author": "me", "created_at": 1767000000000, "card_count": 0, "confirmed_count": 0 }
+      ]
+    },
+    "knowledge/pending/list": { "items": [] },
+    "knowledge/snapshot/get": { "snapshot": null, "cards": [] }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-knowledge" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "kn-unlock", "present": true },
+    { "op": "assert_selector", "selector": "kn-lock", "present": false },
+    { "op": "assert_selector", "selector": "kn-regenerate", "present": false },
+
+    {
+      "op": "dump",
+      "label": "27-kn-snapshot-consistent",
+      "selectors": [
+        "view-knowledge", "kn-snapshots", "kn-unlock",
+        "kn-snapshot-sn7", "kn-sources", "kn-new-src"
+      ]
+    }
+  ]
+}

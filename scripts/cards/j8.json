@@ -1,0 +1,63 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J8（清单 #105）：原型里 Ctrl/Cmd+N 新建会话，当前只有命令面板与 rail 按钮两个入口。本卡在 init_events.rs 既有的 palette_interceptor 里加一个 Ctrl/Cmd+N 分支，复用已存在的 open_new_session_modal。",
+  "cards": [
+    {
+      "id": "J8",
+      "crate": "apiarist-view",
+      "title": "Ctrl/Cmd+N 快捷键新建会话",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/init_events.rs"
+      ],
+      "anchors": [
+        "        // 模态层优先于命令面板吃 Esc：先用一层遮罩挡住，Esc 只关最上面那个。"
+      ],
+      "goal": "给「新建会话」加 Ctrl/Cmd+N 快捷键：在 init_events.rs 的 palette_interceptor 里，紧跟 Ctrl/Cmd+K 分支之后加一个 Ctrl/Cmd+N 分支，命中时调用 `this.open_new_session_modal(cx)` 并 `cx.stop_propagation()` 后 return。Ctrl/Cmd+K、Esc、命令面板的其余按键逻辑一个字都不许动。",
+      "facts": [
+        "palette_interceptor 是 `cx.intercept_keystrokes(move |event, _window, cx| { … })`，开头已经有一句 `if should_ignore_key(event) { return; }`（组合输入期间 key 可能为空），新分支写在它之后。",
+        "Ctrl/Cmd+K 分支的写法逐字是：`let is_ctrl_k = ks.key.eq_ignore_ascii_case(\"k\") && !ks.modifiers.alt && !ks.modifiers.shift && if cfg!(target_os = \"macos\") { ks.modifiers.platform } else { ks.modifiers.control };`，命中后 `let _ = weak_view_palette.update(cx, |this, cx| { … });` 然后 `cx.stop_propagation(); return;`。新分支照抄这个形状，只把 `\"k\"` 换成 `\"n\"`、把闭包体换成 `this.open_new_session_modal(cx);`。",
+        "`weak_view_palette` 是 `cx.weak_entity()`（WeakEntity<ApiaristView>），已在本文件第 22 行绑定，新分支直接复用，不要再声明新的 weak。",
+        "新建会话弹窗的入口方法逐字是 `pub(crate) fn open_new_session_modal(&mut self, cx: &mut Context<Self>)`（crates/apiarist-view/src/ui/app/modal.rs 第 24 行），它只做 `self.modal = Some(ModalKind::NewSession); cx.notify();`，**只要 cx，没有 window**。",
+        "`cx.stop_propagation()` 之后必须紧跟 `return;`，否则会继续往下走命令面板的按键分支。",
+        "本文件 279 行，本卡净增 16 行 → 295 行，仍 < 300 行门禁。**不要**在本文件里加 tests 模块。",
+        "Ctrl/Cmd+N 分支必须放在 `// 模态层优先于命令面板吃 Esc` 那个注释**之前**（即紧跟 Ctrl/Cmd+K 的 `}` 之后），这样命令面板开着时 Ctrl+N 也能建会话、且不会被面板的按键分支抢走。",
+        "本卡**没有新增单测**：intercept_keystrokes 的闭包无法无头单测。验收靠人工核验 + 编译门禁。"
+      ],
+      "where": "只改一个文件 crates/apiarist-view/src/ui/app/init_events.rs：在 palette_interceptor 里 Ctrl/Cmd+K 分支的收尾 `}` 之后、`// 模态层优先于命令面板吃 Esc` 注释之前，插入一个 Ctrl/Cmd+N 分支。",
+      "blocks_hint": [
+        "块 1：SEARCH 逐字复制这 4 行（文件里唯一）：\n            cx.stop_propagation();\n            return;\n        }\n        // 模态层优先于命令面板吃 Esc：先用一层遮罩挡住，Esc 只关最上面那个。\nREPLACE 逐字改成（前面 3 行原样保留，中间插入新分支，注释行原样保留）：\n            cx.stop_propagation();\n            return;\n        }\n        let is_ctrl_n = ks.key.eq_ignore_ascii_case(\"n\")\n            && !ks.modifiers.alt\n            && !ks.modifiers.shift\n            && if cfg!(target_os = \"macos\") {\n                ks.modifiers.platform\n            } else {\n                ks.modifiers.control\n            };\n        if is_ctrl_n {\n            let _ = weak_view_palette.update(cx, |this, cx| {\n                this.open_new_session_modal(cx);\n            });\n            cx.stop_propagation();\n            return;\n        }\n        // 模态层优先于命令面板吃 Esc：先用一层遮罩挡住，Esc 只关最上面那个。"
+      ],
+      "forbid": [
+        "不要改 Ctrl/Cmd+K 分支（is_ctrl_k 及其闭包体一个字都不动）",
+        "不要改 Esc 关弹窗分支与命令面板的 backspace/enter/上下键/可打印字符分支",
+        "不要改 copy_interceptor / slash_interceptor / rename 订阅 / 窗口几何订阅",
+        "不要改 open_new_session_modal 本身（crates/apiarist-view/src/ui/app/modal.rs 不在白名单里）",
+        "不要新增 intercept_keystrokes（复用已有的 palette_interceptor）",
+        "不要新增依赖",
+        "生产代码不要 unwrap()/expect()/panic!()",
+        "不要给本卡加单测（见 facts）",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "let is_ctrl_n = ks.key.eq_ignore_ascii_case(\"n\")",
+        "this.open_new_session_modal(cx);"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_events.rs",
+          "anchor": "        // 模态层优先于命令面板吃 Esc：先用一层遮罩挡住，Esc 只关最上面那个。",
+          "before": 32,
+          "after": 22
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/modal.rs",
+          "anchor": "    pub(crate) fn open_new_session_modal(&mut self, cx: &mut Context<Self>) {",
+          "before": 8,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

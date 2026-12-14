@@ -1,0 +1,63 @@
+{
+  "cards": [
+    {
+      "card": "视图 J59",
+      "id": "J59",
+      "title": "会话未读：session/list 的 unread_count 解析口径（#130）",
+      "goal": "给视图解析层补单测，锁住 `unread_count` 的三条口径：正常数字照收、字段缺失记 0、非数字脏值记 0；并断言负数原样透传（由徽标负责不显示）。",
+      "facts": [
+        "解析函数签名**逐字**是 `pub(crate) fn parse_sessions(v: &Value) -> Vec<SessionItem>`（`crates/apiarist-view/src/ui/parse_session.rs:7`）——入参是**整个 session/list 应答对象**，函数内部先 `v.get(\"sessions\").and_then(|s| s.as_array())` 再逐条映射。**不是** `&[Value]`，写 `parse_sessions(&[item])` 会 `E0308`。",
+        "唯一正确调用形状：`let got = parse_sessions(&serde_json::json!({ \"sessions\": [ item ] }));` 然后 `got[0].unread_count`。已在 `ui/mod.rs` 以 `pub(crate) use parse_session::parse_sessions;` 导出，测试里 `use crate::ui::{parse_sessions, unread_badge};` 即可（`use serde_json::json;` 也可）。",
+        "`SessionItem` 用 `crate::ui::SessionItem` 引用（同 crate 内字段可读）。未读字段是 `pub(crate) unread_count: i64`（`ui/types/session.rs`，紧随 `asset_count`）。",
+        "解析实现（parse_session.rs 末尾）：`unread_count: s.get(\"unread_count\").and_then(|v| v.as_i64()).unwrap_or(0),`——**只认 JSON 整数**，缺失、`null`、字符串、浮点都记 0；负数原样收。",
+        "上游内核口径（`crates/apiarist-core/src/state/types_records.rs` 的 `SessionRow`）：`unread_count` = 游标 `last_read_at` 之后 role 不为 user 的消息条数，永远 ≥0。视图不做二次加工。",
+        "徽标函数 `pub(crate) fn unread_badge(unread: i64, active: bool) -> Option<String>`（`ui/session_unread.rs`，`ui/mod.rs` 已 re-export），`unread <= 0` 或 `active` 时返回 `None`，>99 收敛成 `\"99+ 未读\"`。",
+        "目标测试文件已存在，顶部是：`#![cfg(test)]` + `#[cfg(test)] mod session_unread_tests { use crate::ui::unread_badge; ... }`，里面已有 4 个徽标用例——**不要重复写徽标文案用例**，本卡只补解析层。"
+      ],
+      "where": "只在 `crates/apiarist-view/src/ui/tests_session_unread.rs` 的 `mod session_unread_tests { ... }` 内新增测试函数（追加到该模块末尾、收尾 `}` 之前），并按需补 `use`。",
+      "blocks_hint": [
+        "块：在 `mod session_unread_tests` 末尾追加 3 个 `#[test]`，每个都构造 `let item = serde_json::json!({...});` 再用 `parse_sessions(&serde_json::json!({ \"sessions\": [ item ] }))` 取 `&[0]`，命名与口径如下：",
+        "  ① `parse_reads_unread_count`：item 带 `\"unread_count\": 5`，解析结果 `unread_count == 5`。",
+        "  ② `parse_defaults_missing_unread_to_zero`：item **不带** `unread_count` 键，解析结果为 0（旧内核没这个字段时必须退化成「没有未读」，不能 panic、也不能显示未知值）。",
+        "  ③ `parse_maps_dirty_unread_to_zero`：`\"unread_count\": \"3\"`（字符串）与 `null` 两种脏值都记 0；`-2` 原样透传成 -2，并顺手断言 `unread_badge(-2, false)` 是 `None`（脏值渲染不出徽标）。",
+        "item 至少要带 `\"id\": \"s1\"` 与 `\"name\": \"会话一\"`，其余字段可省略（解析层全部有缺省）。",
+        "每个断言带中文说明第三参：`assert_eq!(实际, 期望, \"中文说明\")`。",
+        "自由函数**不得**写进 `impl` 块；`use` 补在 `mod session_unread_tests` 内部顶部。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码（`parse_session.rs`、`types/session.rs`、`session_unread.rs`、渲染层），本卡只加测试。",
+        "禁止改动或删除文件里已有的 4 个徽标用例，禁止重复实现 `unread_badge`。",
+        "禁止新增依赖、禁止 `#[allow(...)]`、禁止 `unwrap()` 之外的 panic 写法（测试里 `unwrap()` 允许）。",
+        "禁止改 `ui/mod.rs` 的导出（`parse_sessions`、`unread_badge` 已经导出好了）。"
+      ],
+      "must_contain": [
+        "fn parse_reads_unread_count",
+        "fn parse_defaults_missing_unread_to_zero",
+        "fn parse_maps_dirty_unread_to_zero",
+        "parse_sessions(&"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/tests_session_unread.rs",
+          "anchor": "use crate::ui::unread_badge;",
+          "lines": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/tests_session_unread.rs",
+          "anchor": "fn badge_caps_at_99",
+          "lines": 18
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/parse_session.rs",
+          "anchor": "pub(crate) fn parse_sessions",
+          "lines": 10
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_session_unread.rs"
+      ],
+      "crate": "apiarist-view",
+      "mode": "patch"
+    }
+  ]
+}

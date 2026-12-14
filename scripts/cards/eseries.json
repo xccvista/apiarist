@@ -1,0 +1,780 @@
+{
+  "_comment": "E 系列执行卡的机器可读版本，由 scripts/run_card.py 喂给本地模型。锚点都是逐字字面量，命中次数必须为 1。",
+  "cards": [
+    {
+      "id": "C3a",
+      "crate": "apiarist-view",
+      "title": "会话列表带上所属项目（SessionItem + 解析）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "struct SessionItem {",
+        "fn parse_sessions("
+      ],
+      "goal": "给视图层的 SessionItem 增加 project_id 字段，并在 parse_sessions 里从内核返回的 session 对象解析它。这样检查器才能显示「这个会话属于哪个项目」，也为下一步的「切换会话所属项目」提供当前值。",
+      "facts": [
+        "内核的 SessionRow 已经有 `project_id: Option<String>`（v6 迁移加的），`session/list` 会把它序列化出来，字段名就是 `project_id`。",
+        "SessionItem 是纯视图结构，字段顺序不影响功能；照现有字段（`industry_rev: Option<i64>`）的写法加 `project_id: Option<String>`。",
+        "parse_sessions 里每个字段都是 `s.get(\"字段名\").and_then(|v| v.as_str()).map(|v| v.to_string())` 这种写法。",
+        "测试模块 `session_view_tests` 里有个 `fn item(...)` 手工构造 `SessionItem`，加了字段后它也必须补一行 `project_id: None,`，否则测试构建失败（只补这一行，**不要改任何测试断言**）。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs",
+      "blocks_hint": [
+        "在 `struct SessionItem {` 里加一行 `project_id: Option<String>,`（放在 industry_rev 附近）",
+        "在 parse_sessions 的 `SessionItem { … }` 字面量里加一行 `project_id: s.get(\"project_id\").and_then(|v| v.as_str()).map(|v| v.to_string()),`",
+        "在测试 `fn item(...)` 的 `working_dir: dir.into(),` 之前加一行 `project_id: None,`"
+      ],
+      "forbid": [
+        "不要改 parse_sessions 的其它字段解析",
+        "不要给内核加字段（已经有了）"
+      ],
+      "must_contain": [
+        "project_id"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "struct SessionItem {",
+          "before": 3,
+          "after": 18
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn parse_sessions(",
+          "before": 2,
+          "after": 95
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "working_dir: dir.into(),",
+          "before": 14,
+          "after": 6
+        }
+      ]
+    },
+    {
+      "id": "C3b",
+      "crate": "apiarist-view",
+      "title": "会话换项目：提交方法",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "fn rebind_session_dir("
+      ],
+      "goal": "新增方法 switch_session_project(&mut self, project_id: String, cx)：把当前选中会话挂到 project_id 指向的项目，调内核 `_apiarist/session/project { sessionId, projectId }`。成功后关模态、重新拉会话详情与列表。**只改这一个会话，不要动全局 active_project。**",
+      "facts": [
+        "`self.selected: Option<String>` 是当前会话 id。",
+        "内核端点 `_apiarist/session/project` 的参数是 `sessionId` 与 `projectId`。",
+        "`self.active_project: String` 是**全局**当前项目；本方法**绝不能**改它（改了会把整个界面切走）。",
+        "刷新会话列表用 `this.refresh_sessions(false, cx);`，刷新详情用 `this.select_session(id, cx);`。",
+        "参考已存在的 `fn rebind_session_dir(...)` 的结构：取 client、拼 json、cx.spawn、成功/失败写 status。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs（在 rebind_session_dir 之后插入新方法）",
+      "blocks_hint": [
+        "在 `fn rebind_session_dir(` 之后（该方法结束的右花括号后面）插入完整方法 `fn switch_session_project(&mut self, project_id: String, cx: &mut Context<Self>) { … }`"
+      ],
+      "forbid": [
+        "不要修改或删除 rebind_session_dir",
+        "不要调用 select_project（那是切换全局项目）",
+        "不要改 self.active_project"
+      ],
+      "must_contain": [
+        "fn switch_session_project(",
+        "_apiarist/session/project"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn rebind_session_dir(",
+          "before": 6,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"_apiarist/session/project\"",
+          "before": 4,
+          "after": 30
+        }
+      ]
+    },
+    {
+      "id": "C3c",
+      "crate": "apiarist-view",
+      "title": "会话换项目：弹窗 + 检查器入口",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "ModalKind::SessionProject => Self::modal_pending",
+        "fn render_rebind_dir(",
+        "id(\"rebind-dir\")"
+      ],
+      "goal": "把「切换会话所属项目」接上界面：检查器「改绑」按钮旁边再加一个「换项目」按钮，点了打开 ModalKind::SessionProject 弹窗；弹窗里列出所有项目卡（当前所属项目打「当前」标记），点一张卡就调 switch_session_project 换过去。",
+      "facts": [
+        "上一张卡 C3b 已经写好方法 `fn switch_session_project(&mut self, project_id: String, cx: &mut Context<Self>)`，直接用。",
+        "`self.sessions` 每一项现在有 `project_id: Option<String>`；`self.selected` 是当前会话 id，用它在这份列表里查出当前会话的项目。",
+        "`self.projects: Vec<ProjectItem>` 每项有 `id`、`name`、`industry: Option<String>`、`root_dir: Option<String>`。",
+        "渲染项目卡可以照 `fn render_project_switch(` 的写法（同一个文件里有），但**不要修改那个函数**。",
+        "模态卡片容器由 render_modal 提供，本函数只返回卡片内容。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs",
+      "blocks_hint": [
+        "把 `ModalKind::SessionProject => Self::modal_pending(\"切换会话所属项目\"),` 改成 `ModalKind::SessionProject => self.render_session_project(view),`",
+        "在 `fn render_rebind_dir(` 之前插入 `fn render_session_project(&self, view: &Entity<Self>) -> AnyElement { … }`：标题「切换会话所属项目」+ 当前归属一行 + 可滚动的项目卡列表（每张卡显示项目名与行业，当前项目打「当前」标记），点卡调用 switch_session_project 并关模态；再加一行「取消」",
+        "在 `id(\"rebind-dir\")` 那个按钮块之后，再 push 一个同样式的「换项目」按钮（id 用 `switch-session-project`），on_click 里设 `this.modal = Some(ModalKind::SessionProject)` 并 `cx.notify()`"
+      ],
+      "forbid": [
+        "不要改 render_project_switch、render_rebind_dir、switch_session_project",
+        "不要在这个弹窗里新建项目",
+        "不要调 select_project"
+      ],
+      "must_contain": [
+        "fn render_session_project(",
+        "switch-session-project"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "ModalKind::SessionProject => Self::modal_pending",
+          "before": 10,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn render_project_switch(",
+          "before": 6,
+          "after": 95
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "id(\"rebind-dir\")",
+          "before": 12,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn switch_session_project(",
+          "before": 4,
+          "after": 45
+        }
+      ]
+    },
+    {
+      "id": "D1a",
+      "crate": "apiarist-core",
+      "title": "`.apiarist` 骨架模块 project_dir（新建文件 + 幂等单测）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/project_dir.rs"
+      ],
+      "anchors": [],
+      "goal": "新建 crates/apiarist-core/src/project_dir.rs：提供纯函数 `scaffold_at(root: &Path, meta: &ProjectMeta) -> Result<ScaffoldOutcome>`，在给定项目根目录下幂等创建 `.apiarist/` 骨架并写 `project.json`；再写一条单测验证「连续调用两次，第二次 created=false 且 project.json 内容不变」。本卡**只建文件，不接线**。",
+      "facts": [
+        "crate 用 anyhow（`use anyhow::{Context, Result};`）、serde（`use serde::{Deserialize, Serialize};`）、serde_json——都是现成依赖，不要改 Cargo.toml。",
+        "没有 tempfile 依赖。测试里用 `std::env::temp_dir().join(format!(\"apiarist-scaffold-{}\", uuid::Uuid::new_v4()))` 建临时目录，`uuid` 是现成依赖。",
+        "目录清单固定为：industry/packs、knowledge/sources、orch/scopes、assets/scratch、trash/assets、audit、logs。",
+        "project.json 的**存在即权威**：已存在且内容相同 → 什么都不做；已存在但内容不同 → 把旧内容备份到 project.json.bak，**不覆盖原文件**。",
+        "`ProjectMeta` 的类型必须**逐字**照下面写，不许改成 String：\n```rust\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct ProjectMeta {\n    pub version: u32,\n    pub id: String,\n    pub name: String,\n    pub industry: Option<String>,\n    pub industry_rev: Option<i64>,\n    pub created_at: i64,\n}\n```\n（`rename_all = \"camelCase\"` 是为了 project.json 里出现 industryRev / createdAt）",
+        "测试里造 meta 用：`version: 1, id: \"p1\".into(), name: \"测试项目\".into(), industry: Some(\"demo\".into()), industry_rev: Some(1), created_at: 1_700_000_000_000`。"
+      ],
+      "where": "只新建 crates/apiarist-core/src/project_dir.rs（本卡不改 lib.rs，下一张卡改）",
+      "blocks_hint": [
+        "一个新建文件块：`[block 1] crates/apiarist-core/src/project_dir.rs`，SEARCH 那一行只写 `(new file)`，REPLACE 是完整文件内容。文件需包含：模块文档注释、常量 `APIARIST_DIR = \".apiarist\"`、`ProjectMeta`（version/id/name/industry/industry_rev/created_at，derive Debug+Clone+Serialize+Deserialize）、`ScaffoldOutcome`（dir/created/wrote_project_json，derive Debug+Clone+PartialEq+Eq）、`scaffold_at` 实现、以及 `#[cfg(test)] mod tests` 里的一条 `scaffold_is_idempotent` 测试"
+      ],
+      "forbid": [
+        "不要把 ProjectMeta 的任何字段写成 String（version 是 u32，industry_rev 是 Option<i64>，created_at 是 i64）",
+        "不要改 lib.rs / endpoint.rs / Cargo.toml",
+        "不要引入新依赖",
+        "不要在库里写数据库相关代码（本模块只碰文件系统）"
+      ],
+      "must_contain": [
+        "pub fn scaffold_at(",
+        "\".apiarist\"",
+        "project.json",
+        "fn scaffold_is_idempotent"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/assets.rs",
+          "anchor": "pub fn register(",
+          "before": 12,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-core/src/lib.rs",
+          "anchor": "pub mod paths;",
+          "before": 6,
+          "after": 8
+        }
+      ]
+    },
+    {
+      "id": "D1b",
+      "crate": "apiarist-core",
+      "title": "`project/scaffold` 端点 + 模块注册",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint.rs",
+        "crates/apiarist-core/src/lib.rs"
+      ],
+      "anchors": [
+        "\"project/create\" => {",
+        "pub mod paths;"
+      ],
+      "goal": "把 project_dir 模块注册进 crate，并新增端点 `project/scaffold { projectId }`：取项目行 → 要求 root_dir 非空（否则报「项目未绑定工作目录」）→ 调 scaffold_at → 返回 { ok, dir, created }。",
+      "facts": [
+        "D1a 已经建好 `crates/apiarist-core/src/project_dir.rs`，里面是 `pub fn scaffold_at(root: &Path, meta: &ProjectMeta) -> Result<ScaffoldOutcome>` 与 `pub struct ProjectMeta { version: u32, id: String, name: String, industry: Option<String>, industry_rev: Option<i64>, created_at: i64 }`。",
+        "取项目行用 `app.store.get_project(id)?`，返回 `Result<Option<ProjectRow>>`；ProjectRow 有 `id` / `name` / `root_dir: Option<String>` / `industry: Option<String>` / `industry_rev: Option<i64>` / `created_at: i64`。",
+        "端点的两种回包写法就在同一个 match 里：成功 `result_frame(id, json!({…}))`，失败 `error_frame(id, &e.to_string())`。",
+        "分支是 `\"端点名\" => { … }` 形式，直接写在 dispatch 的 match 里。"
+      ],
+      "where": "改 crates/apiarist-core/src/lib.rs（加一行 pub mod）与 crates/apiarist-core/src/endpoint.rs（加一个 match 分支）",
+      "blocks_hint": [
+        "在 `pub mod paths;` 之后加一行 `pub mod project_dir;`（保持字母序：paths 之后、provider 之前）",
+        "在 `\"project/create\" => {` 这一行**上方**插入新分支 `\"project/scaffold\" => { … }`：读 projectId，get_project 找不到就 error_frame，root_dir 为空就 error_frame(\"项目未绑定工作目录\")，否则调 scaffold_at 并回 `{ \"ok\": true, \"dir\": …, \"created\": …, \"wroteProjectJson\": … }`"
+      ],
+      "forbid": [
+        "不要改 project/create 分支",
+        "不要改 SCHEMA_VERSION 或数据库",
+        "不要在端点里写文件系统逻辑（都在 project_dir 里）"
+      ],
+      "must_contain": [
+        "pub mod project_dir;",
+        "\"project/scaffold\""
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/lib.rs",
+          "anchor": "pub mod paths;",
+          "before": 8,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"project/create\" => {",
+          "before": 12,
+          "after": 40
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "crate": "apiarist-core",
+      "title": "建项目时自动 scaffold（失败不阻断）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint.rs"
+      ],
+      "anchors": [
+        "match app.store.create_project_bound(name, root_dir, &pack_id) {"
+      ],
+      "goal": "`project/create` 成功建出项目后，顺手调 project_dir::scaffold_at 在项目目录下建 `.apiarist/`。失败**不回滚、不报错**，只在回包里带一个 `warn` 字符串。",
+      "facts": [
+        "D1a/D1b 已经提供 `crate::project_dir::scaffold_at` 与 `ProjectMeta`。",
+        "项目行来自 `app.store.create_project_bound(...)`，成功值是 `ProjectRow`（有 id/name/root_dir/industry/industry_rev/created_at）。",
+        "当前成功分支是 `Ok(p) => result_frame(id, json!({ \"project\": p })),`——要保持 `project` 字段不变，只额外加 `warn`。",
+        "`created_at` 是 i64 毫秒时间戳，直接透传即可。"
+      ],
+      "where": "只改 crates/apiarist-core/src/endpoint.rs 的 project/create 成功分支",
+      "blocks_hint": [
+        "把成功分支改成：先取 root_dir（有值才 scaffold），调 scaffold_at 组出 ProjectMeta，失败时把错误字符串放进 `warn`，最后 `result_frame(id, json!({ \"project\": p, \"warn\": warn }))`（成功时 warn 为 null）"
+      ],
+      "forbid": [
+        "不要改 project/create 的参数名与 `project` 字段",
+        "scaffold 失败时不要回滚项目、不要返回 error_frame",
+        "不要动别的端点"
+      ],
+      "must_contain": [
+        "scaffold_at(",
+        "warn"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "match app.store.create_project_bound(name, root_dir, &pack_id) {",
+          "before": 16,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"project/scaffold\" => {",
+          "before": 2,
+          "after": 34
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "crate": "apiarist-view",
+      "title": "行业页项目卡显示 `.apiarist` 状态 + 初始化按钮",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "行业 {} · rev {} · 目录 {}"
+      ],
+      "goal": "行业页每个项目卡上多一行 `.apiarist` 状态；点「初始化目录」调 `project/scaffold { projectId }`，成功后在 status 里报出目录。视图不落盘、不判断目录是否存在以外的任何事。",
+      "facts": [
+        "端点 `project/scaffold { projectId }` 已存在（D1b 加的），返回 `{ ok, dir, created, wroteProjectJson }`。",
+        "项目卡渲染位置：`format!(\"行业 {} · rev {} · 目录 {}\", …)` 所在的那个 `.child(div()...)` 块。",
+        "状态放在新字段 `ind_scaffold_ok: std::collections::HashSet<String>` 里记录「本次会话里初始化成功的项目 id」，初始为空集合。",
+        "按钮写法照同页已有的「重命名」按钮（id 形如 `ind-proj-rename-<id>`）。",
+        "字段区与初始化区都已经在提示词里给出原文，照抄缩进即可（字段 4 空格缩进，初始化那行是 12 空格）。",
+        "if/else 两个分支返回的元素必须都 `.into_any()`（带 .id(…) 的是 Stateful<Div>，不带的是 Div，类型不同）。",
+        "按钮 on_click 是三个参数：`move |_, _, cx| { AppContext::update_entity(cx, &v, |this, cx| { … }); }`。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs",
+      "blocks_hint": [
+        "在 `ind_project_dir: Entity<InputState>,` 之后加一行 `ind_scaffold_ok: std::collections::HashSet<String>,`（字段区）",
+        "在结构体初始化的 `ind_project_dir,` 之后加一行 `ind_scaffold_ok: std::collections::HashSet::new(),`",
+        "在 `行业 {} · rev {} · 目录 {}` 那个卡片块之后插入一行：`self.ind_scaffold_ok.contains(&p.id)` 为真时显示「.apiarist 已就绪」，否则显示「初始化目录」按钮（id 用 `format!(\"ind-proj-scaffold-{}\", p.id)`），on_click 里调 `project/scaffold`，成功后把 p.id 插进 `ind_scaffold_ok` 并写 status"
+      ],
+      "forbid": [
+        "不要在视图层写 project.json",
+        "不要改行业页其它页签",
+        "不要给内核端点改名"
+      ],
+      "must_contain": [
+        "ind_scaffold_ok",
+        "project/scaffold"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "行业 {} · rev {} · 目录 {}",
+          "before": 30,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "id(format!(\"ind-proj-rename-{}\", p.id))",
+          "before": 16,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "ind_project_dir: Entity<InputState>,",
+          "before": 6,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            ind_project_dir,",
+          "before": 6,
+          "after": 8
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "crate": "apiarist-view",
+      "title": "命令面板补三条动作（切换项目 / 新建会话 / 改绑目录）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/palette.rs",
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "pub enum PaletteAction {",
+        "fn run_palette_action("
+      ],
+      "goal": "命令面板增加三条动作：切换项目、新建会话、改绑目录。点了之后打开对应的模态（modal = Some(ModalKind::…))，而不是直接执行。",
+      "facts": [
+        "`palette.rs` 里 `PaletteAction` 目前有 Open(View) / NewSession / EndCurrentSession / ExportAudit / Hint(String)。",
+        "`main.rs` 的 `run_palette_action(&mut self, action, cx) -> bool` 负责执行：返回 true 表示「执行完了，可以关面板」。",
+        "新增会话弹窗的打开方法是 `this.open_new_session_modal(cx);`（不需要 Window）。",
+        "切项目是 `this.modal = Some(ModalKind::ProjectSwitch);`；改绑目录是 `this.modal = Some(ModalKind::RebindDir);`。",
+        "palette.rs 里 `default_items()` 用 `PaletteItem::builtin(标题, 关键词, action)` 注册条目。"
+      ],
+      "where": "改 crates/apiarist-view/src/palette.rs（枚举 + 条目）与 crates/apiarist-view/src/main.rs（执行分支）",
+      "blocks_hint": [
+        "palette.rs：在 `pub enum PaletteAction {` 里加一个变体 `OpenModal(crate::ModalKind),`",
+        "palette.rs：在 `default_items()` 的「导出审计」那条之后加三条 builtin 条目（切换项目 / 新建会话 / 改绑工作目录），action 用 `PaletteAction::OpenModal(ModalKind::ProjectSwitch / NewSession / RebindDir)`",
+        "main.rs：在 `fn run_palette_action(` 的 match 里加 `PaletteAction::OpenModal(kind) => { self.modal = Some(kind); true }` 分支"
+      ],
+      "forbid": [
+        "不要改 filter_items 的匹配逻辑",
+        "不要删掉已有的 NewSession 变体（还在用）",
+        "三条动作都只是「开弹窗」，不要在面板里直接执行副作用"
+      ],
+      "must_contain": [
+        "OpenModal"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "pub enum PaletteAction {",
+          "before": 2,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "pub fn default_items()",
+          "before": 2,
+          "after": 22
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn run_palette_action(",
+          "before": 4,
+          "after": 30
+        }
+      ]
+    },
+    {
+      "id": "D3a",
+      "crate": "apiarist-core",
+      "title": "行业包快照导出函数（project_dir::export_pack_snapshot）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/project_dir.rs"
+      ],
+      "anchors": [
+        "pub fn scaffold_at("
+      ],
+      "goal": "在 project_dir.rs 里新增 `pub fn export_pack_snapshot(store: &Store, project_id: &str, pack_id: &str) -> Result<PathBuf>`：按项目 root_dir 把该包的当前修订写成 `<root>/.apiarist/industry/packs/<packId>-r<rev>.json`，返回写出的路径。导出是副本，权威仍在包注册表。",
+      "facts": [
+        "`store.get_project(id) -> Result<Option<ProjectRow>>`；ProjectRow 有 `root_dir: Option<String>`。",
+        "`store.list_industry_packs(false) -> Result<Vec<IndustryPackRow>>`；IndustryPackRow 有 `id: String` 与 `rev: i64`。",
+        "`store.get_pack_revision(pack_id: &str, rev: i64) -> Result<Option<PackRevisionRow>>`；PackRevisionRow 有 `data: Value`。",
+        "类型导入：`use crate::state::Store;`、`use anyhow::{anyhow, Context, Result};`、`use serde_json::Value` 不需要（data 直接写）。",
+        "文件路径：`Path::new(root).join(APIARIST_DIR).join(\"industry/packs\")`，文件名 `format!(\"{}-r{}.json\", pack.id, pack.rev)`。"
+      ],
+      "where": "只改 crates/apiarist-core/src/project_dir.rs（在 scaffold_at 之后追加新函数）",
+      "blocks_hint": [
+        "在 `pub fn scaffold_at(` 这个函数**结束之后**追加 `pub fn export_pack_snapshot(...)` 完整实现；顺便把文件顶部的 use 补上 `use crate::state::Store;` 与 `anyhow::anyhow`（如果同一块里改不了 use，就分成两块）"
+      ],
+      "forbid": [
+        "不要改 scaffold_at 的实现",
+        "不要改包注册表",
+        "失败要返回 Err，不要在这里 eprintln"
+      ],
+      "must_contain": [
+        "pub fn export_pack_snapshot(",
+        "industry/packs"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/project_dir.rs",
+          "anchor": "pub fn scaffold_at(",
+          "before": 12,
+          "after": 46
+        },
+        {
+          "path": "crates/apiarist-core/src/industry.rs",
+          "anchor": "pub fn export(store: &Store)",
+          "before": 2,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn get_pack_revision(",
+          "before": 2,
+          "after": 6
+        }
+      ]
+    },
+    {
+      "id": "D3b",
+      "crate": "apiarist-core",
+      "title": "industry/bind 成功后导出包快照",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint.rs"
+      ],
+      "anchors": [
+        "match crate::industry::bind(&app.store, &pid, pack_id, author) {"
+      ],
+      "goal": "行业包绑定成功后，调 project_dir::export_pack_snapshot 把该包当前修订写到项目目录里。导出失败只 eprintln，不影响端点返回值。",
+      "facts": [
+        "D3a 已提供 `crate::project_dir::export_pack_snapshot(&app.store, &pid, pack_id) -> anyhow::Result<PathBuf>`。",
+        "分支里已有变量 `pid: String`（项目 id）与 `pack_id: &str`（包 id）。",
+        "当前成功分支是 `Ok(_) => result_frame(id, json!({ \"ok\": true, \"projectId\": pid, \"packId\": pack_id })),`，要保持这两个字段不变。",
+        "**industry/publish 没有项目上下文（它是全局发布），本卡不要动它。**"
+      ],
+      "where": "只改 crates/apiarist-core/src/endpoint.rs 的 industry/bind 成功分支",
+      "blocks_hint": [
+        "把 `Ok(_) => result_frame(...)` 改成先导出（`if let Err(e) = …export_pack_snapshot(&app.store, &pid, pack_id) { eprintln!(…) }`）再返回同样的 json"
+      ],
+      "forbid": [
+        "不要改 industry/publish",
+        "不要改 industry/bind 的入参",
+        "导出失败不要 error_frame"
+      ],
+      "must_contain": [
+        "export_pack_snapshot("
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "match crate::industry::bind(&app.store, &pid, pack_id, author) {",
+          "before": 18,
+          "after": 8
+        }
+      ]
+    },
+    {
+      "id": "E1a",
+      "crate": "apiarist-view",
+      "title": "资产搜索：输入状态 + 列表参数（不做界面）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "asset_filter: String,",
+        "fn load_assets("
+      ],
+      "goal": "给资产页加两个筛选状态：`asset_query: Entity<InputState>`（搜索词）与 `asset_kind: String`（类型，缺省 \"all\"），并把它们作为 `query` / `kind` 参数传给内核 `asset/list`。内核**已经支持**这两个参数，纯接线。本卡不画界面。",
+      "facts": [
+        "`asset_edit_state` 是现成的 `TextareaState`，在它旁边就能看到 `cx.new(...)` 的写法。",
+        "字段区已有 `asset_filter: String,`（状态筛选）与 `asset_session: String,`（会话筛选），新字段照它们放。",
+        "初始化区已有 `asset_filter: \"all\".into(),` 与 `asset_session: String::new(),`。",
+        "load_assets 的形状：先 `let client = …; let project = …; let filter = …; let session = …;`，然后 `cx.spawn(async move |this, cx| { let mut params = json!({}); … client.call(\"asset/list\", params).await … })`。",
+        "输入框取值：`self.asset_query.read(cx).value().trim().to_string()`。",
+        "内核 `asset/list` 的筛选参数名是 `query`（名称/路径/用途模糊匹配）与 `kind`（code/data/doc/script/binary）。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs",
+      "blocks_hint": [
+        "在 `asset_edit_state` 的 `cx.new(...)` 之后加 `let asset_query = cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索资产：名称 / 路径 / 用途\"));`",
+        "字段区在 `asset_filter: String,` 之后加 `asset_query: Entity<InputState>,` 与 `asset_kind: String,`",
+        "初始化区在 `asset_filter: \"all\".into(),` 之后加 `asset_query,` 与 `asset_kind: \"all\".into(),`",
+        "load_assets 里在 `let session = self.asset_session.clone();` 之后加 `let query = self.asset_query.read(cx).value().trim().to_string();` 与 `let kind = self.asset_kind.clone();`",
+        "load_assets 的 params 组装处，在设置 sessionId 之后加：query 非空时 `params[\"query\"] = json!(query);`，kind 不是 \"all\" 时 `params[\"kind\"] = json!(kind);`"
+      ],
+      "forbid": [
+        "不要改 render_assets（界面是下一张卡）",
+        "不要改 asset/get 的调用",
+        "不要在前端做过滤"
+      ],
+      "must_contain": [
+        "asset_query",
+        "asset_kind",
+        "\"query\"",
+        "\"kind\""
+      ],
+      "max_blocks": 5,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "let asset_edit_state = cx.new(",
+          "before": 4,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "asset_filter: String,",
+          "before": 6,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "asset_filter: \"all\".into(),",
+          "before": 6,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn load_assets(",
+          "before": 2,
+          "after": 34
+        }
+      ]
+    },
+    {
+      "id": "E1b",
+      "crate": "apiarist-view",
+      "title": "资产搜索：搜索框 + 类型 chips",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "let mut session_nodes: Vec<AnyElement> = Vec::new();",
+        ".children(filter_nodes),"
+      ],
+      "goal": "在资产页工具栏加一行：左边一个搜索输入框（绑定 self.asset_query），右边 5 个类型 chip（全部/code/data/doc/script/binary），点 chip 改 self.asset_kind 并重新加载列表。",
+      "facts": [
+        "上一张卡 E1a 已经加了 `asset_query: Entity<InputState>` 与 `asset_kind: String`，直接用。",
+        "状态 chip 的写法就在同一个函数里（`asset-filter-{key}` 那一段），照抄样式。",
+        "重新加载列表的方法叫 `this.load_assets(cx);`。",
+        "输入框：`Input::new(&self.asset_query).w_full()`。",
+        "类型判定：`self.asset_kind == key`。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs 的 render_assets",
+      "blocks_hint": [
+        "在 `let mut session_nodes: Vec<AnyElement> = Vec::new();` 之前插入一段 `let mut kind_nodes: Vec<AnyElement> = Vec::new();` 加循环：对 [(\"all\",\"全部\"),(\"code\",\"代码\"),(\"data\",\"数据\"),(\"doc\",\"文档\"),(\"script\",\"脚本\"),(\"binary\",\"二进制\")] 生成 chip，点一下把 `this.asset_kind` 设成 key 再 `this.load_assets(cx)`",
+        "在 `.children(filter_nodes),` 那个 div 之后再加一个 `.child(...)`：横排，`.child(div().w(px(240.)).child(Input::new(&self.asset_query)))` 加 `.children(kind_nodes)`"
+      ],
+      "forbid": [
+        "不要改 filter_nodes / session_nodes 的生成逻辑",
+        "不要在输入框 on_change 里直接查库（保持手动回车/点 chip 才刷新也可以）",
+        "不要改 render_assets 其它区块"
+      ],
+      "must_contain": [
+        "kind_nodes"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "let mut session_nodes: Vec<AnyElement> = Vec::new();",
+          "before": 28,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": ".children(filter_nodes),",
+          "before": 12,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "asset_kind: String,",
+          "before": 6,
+          "after": 6
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "crate": "apiarist-view",
+      "title": "资产排序（最近/大小/名称）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "asset_kind: String,",
+        "fn load_assets("
+      ],
+      "goal": "资产列表支持三种排序：最近（缺省，保持内核顺序）、大小（size 降序）、名称（name 升序）。内核没有 sort 参数，所以在视图侧对 `assets` 排序。",
+      "facts": [
+        "`self.assets: Vec<Value>`，每项有 `name` / `size` / `updated_at` 等字段；`size` 可能是字符串或数字，用 `as_i64().unwrap_or(0)` 兜底。",
+        "E1a 已经加了 `asset_kind: String` 字段，本卡在它后面加 `asset_sort: String`。",
+        "加载完成后赋值 `this.assets = …`（在 load_assets 的回调里，看给你的源码）。",
+        "排序要放在赋值之后、`cx.notify()` 之前。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs",
+      "blocks_hint": [
+        "字段区 `asset_kind: String,` 之后加 `asset_sort: String,`，初始化区 `asset_kind: \"all\".into(),` 之后加 `asset_sort: \"recent\".into(),`",
+        "在 load_assets 里 `this.assets` 赋值之后，按 `this.asset_sort` 排序：\"size\" 用 `sort_by_key(|a| std::cmp::Reverse(a.get(\"size\").and_then(|v| v.as_i64()).unwrap_or(0)))`，\"name\" 用 `sort_by_key(|a| a.get(\"name\").and_then(|v| v.as_str()).unwrap_or(\"\").to_string())`，其它不动",
+        "在资产页搜索行（`let mut kind_nodes` 那一段之后渲染出的那一行）里追加三个排序 chip（最近 / 大小 / 名称），点一下把 `this.asset_sort` 设成 recent/size/name 并 `this.load_assets(cx)`；如果无法定位那一行，就在 `kind_nodes` 循环之后再造一个 `sort_nodes` 向量并在同一行 `.children(sort_nodes)`"
+      ],
+      "forbid": [
+        "不要给内核加 sort 参数",
+        "不要在 render 里排序（放 load_assets）",
+        "不要改分页逻辑"
+      ],
+      "must_contain": [
+        "asset_sort"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "asset_kind: String,",
+          "before": 6,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn load_assets(",
+          "before": 2,
+          "after": 44
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "let mut kind_nodes: Vec<AnyElement> = Vec::new();",
+          "before": 4,
+          "after": 34
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "crate": "apiarist-view",
+      "title": "Slash 菜单：方案（只分析，不改代码）",
+      "mode": "analysis",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "InputEvent::Change"
+      ],
+      "goal": "输入框里敲 `/` 时弹出候选菜单（Skill / 需求 Spec），供用户挑一个插入。本卡**只出方案不改代码**：说清楚插在哪一层、怎么定位到光标处、方向键/回车/Esc 怎么接管、数据从哪个端点取（要给端点名与参数）。",
+      "facts": [
+        "会话输入框用的是 gpui-kit 的 Input/Textarea 组件，事件是 `InputEvent::Change`。",
+        "候选来源：`capability/list`（Skill/插件）与 `knowledge/spec/list`（需求）。",
+        "命令面板 Ctrl+K 已经有一套「遮罩 + 键盘拦截」的实现，斜杠菜单可以参考它但不要复用遮罩（它应该是输入框上方的小浮层）。"
+      ],
+      "where": "不改代码",
+      "blocks_hint": [
+        "输出 ≤40 行方案：数据来源、状态字段、渲染位置、键盘事件归属、与现有 intercept_keystrokes 的关系、风险点"
+      ],
+      "forbid": [
+        "不要输出 SEARCH/REPLACE",
+        "不要改任何文件"
+      ],
+      "max_blocks": 0,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "InputEvent::Change",
+          "before": 20,
+          "after": 40
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "crate": "apiarist-view",
+      "title": "编排 Worker 抽屉：方案（只分析，不改代码）",
+      "mode": "analysis",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "fn render_orchestration("
+      ],
+      "goal": "编排页点某个 Task 能展开「Worker 抽屉」，显示该任务的私有上下文、claim/verdict、产物。本卡**只出方案不改代码**：四个问题各给答案——私有上下文从哪取、claim/verdict 字段叫什么、产物在哪、抽屉挂在哪一层。",
+      "facts": [
+        "数据面已有 `orchestration/task/list`。",
+        "`render_orchestration` 里已有 scope 卡与 task 行。"
+      ],
+      "where": "不改代码",
+      "blocks_hint": [
+        "输出 ≤40 行方案：四个问题逐条回答 + 需要的状态字段 + 渲染层级 + 风险点"
+      ],
+      "forbid": [
+        "不要输出 SEARCH/REPLACE",
+        "不要改任何文件"
+      ],
+      "max_blocks": 0,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn render_orchestration(",
+          "before": 4,
+          "after": 90
+        }
+      ]
+    }
+  ]
+}

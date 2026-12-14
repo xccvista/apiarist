@@ -1,0 +1,57 @@
+{
+  "batch": "W12",
+  "note": "会话 Tab W12：#36/#37 授权档位归位到 composer，本卡只做档位文案的纯数据层（constants.rs），巨行渲染由编排者手写。",
+  "cards": [
+    {
+      "id": "J41",
+      "crate": "apiarist-view",
+      "title": "#36/#37 授权档位表 + 说明文案纯函数（constants.rs）+ 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/constants.rs"
+      ],
+      "anchors": [
+        "pub(crate) const EVENT_MAX_PAGES"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/constants.rs 的**文件末尾**（`pub(crate) const EVENT_MAX_PAGES: usize = 20;` 之后）追加「会话授权档位」纯数据层：三档表 `AUTH_MODES`、边界说明常量 `AUTH_MODE_BOUNDARY`、未知档位回落文案常量 `AUTH_MODE_UNKNOWN_HINT`、查表函数 `auth_mode_hint()`，外加同文件内的 `#[cfg(test)] mod tests`（4 个单测）。不改动文件里任何既有常量。",
+      "facts": [
+        "内核 `sessions.auth_mode` 只有三个合法取值：`confirm` / `memory` / `auto`，默认 `memory`。依据：`crates/apiarist-core/src/state/schema_base_migrations.rs` 的 MIGRATION_V17 CHECK 约束、`crates/apiarist-core/src/state/sessions_records.rs` 的 `set_session_auth_mode`。",
+        "`auth_mode_hint(mode)` 的签名**必须**是 `pub(crate) fn auth_mode_hint(mode: &str) -> &'static str`，实现用 `match` 或遍历 `AUTH_MODES`，**未知档位返回 `AUTH_MODE_UNKNOWN_HINT`**，禁止 unwrap/expect/panic。",
+        "`AUTH_MODES` 的类型**必须**是 `pub(crate) const AUTH_MODES: [(&str, &str, &str); 3]`，三元组顺序为 `(内核档位值, 界面短名, 悬停说明)`，档位值与短名逐字用：`(\"confirm\", \"确认\", CONFIRM_HINT)`、`(\"memory\", \"记忆\", MEMORY_HINT)`、`(\"auto\", \"自动\", AUTO_HINT)`。",
+        "三档说明文案**逐字照抄**下面三条，一个字都不要改、不要补、不要润色（它们已对内核代码与 ADR 0006 核实过，写错就是给用户假承诺）：\n确认档：`逐次确认：连工作目录内的读写也每次都问。`\n记忆档：`记忆（默认）：目录内免确认；目录外访问、脚本执行与环境变量读取首次授权后，按路径前缀或类别在本会话内免问，内核重启即失效。`\n自动档：`自动：目录内直接放行并记审计；目录外仍逐次授权，且不使用授权记忆。`",
+        "边界说明常量 `AUTH_MODE_BOUNDARY` 的内容**逐字照抄**：`三档共用一条硬边界：写入其他会话的目录一律拒绝；授权记忆不跨会话、不持久化。这不是 OS 级沙箱。`\n未知档位回落 `AUTH_MODE_UNKNOWN_HINT` 的内容**逐字照抄**：`未知档位：内核只接受 confirm / memory / auto 三档。`",
+        "两条说明常量都用 `pub(crate) const XXX: &str = \"…\";`，短名/说明可以是文件内的私有 `const`（`const CONFIRM_HINT: &str = \"…\";` 这样，不加 pub），也可以是 `AUTH_MODES` 里的字面量——但 `auth_mode_hint()` 必须能从档位值查到对应说明。",
+        "`#[cfg(test)] mod tests` 用 `use super::*;`，**恰好 4 个** `#[test]`，函数名与断言口径：\n1. `auth_mode_modes_match_kernel_enum`：`AUTH_MODES` 三个档位值依次等于 `\"confirm\"`、`\"memory\"`、`\"auto\"`；\n2. `auth_mode_labels_are_distinct`：三个界面短名两两不等（用 `labels.dedup()` + 长度比较，或两两 assert_ne）；\n3. `auth_mode_hint_known_and_unknown`：三个已知档位的 `auth_mode_hint()` 都**不等于** `AUTH_MODE_UNKNOWN_HINT` 且都非空；`auth_mode_hint(\"bogus\")` 等于 `AUTH_MODE_UNKNOWN_HINT`；\n4. `auth_mode_copy_says_no_ai_judgement`：把三档说明与 `AUTH_MODE_BOUNDARY` 拼成一个字符串，断言其中**不含**子串 `\"AI\"`、也不含 `\"判断\"`（本仓档位语义是「按目录边界 + 分级记忆」，不是「由 AI 判断」）。"
+      ],
+      "where": "只在 `crates/apiarist-view/src/ui/constants.rs` 的末尾追加。SEARCH 锚点取文件最后一行 `pub(crate) const EVENT_MAX_PAGES: usize = 20;`（该行在文件里唯一），REPLACE = 该行原样 + 空行 + 新增内容。",
+      "blocks_hint": [
+        "block 1（唯一一块）：锚定 `pub(crate) const EVENT_MAX_PAGES: usize = 20;`，在其后追加新的 `// --- 授权档位 ---` 注释段、两个说明常量、`AUTH_MODES`、`auth_mode_hint()`、`#[cfg(test)] mod tests`。"
+      ],
+      "forbid": [
+        "禁止修改文件里既有的任何一行（配色常量、EVENT_PAGE_LIMIT、EVENT_MAX_PAGES、文件头的 `//!` 注释）。",
+        "禁止 `pub`（本仓这个模块只对内可见），一律 `pub(crate)` 或私有 `const`。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()`。",
+        "禁止新增依赖、禁止新增 `use`（`#[cfg(test)] mod tests` 里允许 `use super::*;`）。",
+        "禁止改写或「润色」上面给定的任何一句中文文案；禁止往文案里加「AI 判断」「智能判断」之类字样。",
+        "禁止新建文件，禁止改其它文件。",
+        "禁止给未使用的常量加 `#[allow(dead_code)]`。"
+      ],
+      "must_contain": [
+        "pub(crate) const AUTH_MODES",
+        "pub(crate) fn auth_mode_hint",
+        "AUTH_MODE_BOUNDARY",
+        "AUTH_MODE_UNKNOWN_HINT",
+        "auth_mode_copy_says_no_ai_judgement"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/constants.rs",
+          "anchor": "pub(crate) const EVENT_MAX_PAGES",
+          "before": 25,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

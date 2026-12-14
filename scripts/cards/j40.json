@@ -1,0 +1,64 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 W11 / J40（清单 #44 assistant 卡头像）：原型 `docs/design/apiarist-ui-prototype.html:2893` 的 `msgHtml()` 对 assistant 消息渲染 `'<div class=\"avatar\">'…'</div>'` 一个圆形头像，user 不带；本仓 `message_card_simple.rs` 的 assistant 分支只有气泡，没有任何「谁在说话」的视觉标记。内核没有头像/头像色数据，所以本卡只加一个**固定配色的占位圆形标记**，不冒充用户画像。",
+  "cards": [
+    {
+      "id": "J40",
+      "crate": "apiarist-view",
+      "title": "assistant 消息卡补占位头像（#44）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/message_card_widgets.rs",
+        "crates/apiarist-view/src/ui/app/message_card_simple.rs"
+      ],
+      "goal": "在 message_card_widgets.rs 新增 `assistant_avatar()` 小部件，并在 message_card_simple.rs 的 `CardKind::User | Assistant | Text` 分支里，**只对 Assistant** 用一行 flex 把头像与气泡并排。其它卡片类型（Plan/Spec/Verify/Dispatch/Reasoning/Tool）一律不改。",
+      "facts": [
+        "crates/apiarist-view/src/ui/app/message_card_simple.rs 第 26-38 行现状（逐字）：\n            CardKind::User | CardKind::Assistant | CardKind::Text => {\n                let body = self.rich_bubble(&m.key, &m.content, order, cx);\n                vec![div()\n                    .max_w(px(760.))\n                    .px_3()\n                    .py_2()\n                    .rounded_md()\n                    .text_color(rgb(TEXT))\n                    .bg(rgb(if kind == CardKind::User {\n                        USER_BUBBLE\n                    } else {\n                        BOT_BUBBLE\n                    }))\n                    .child(body)\n                    .into_any()]\n            }",
+        "小部件文件 crates/apiarist-view/src/ui/app/message_card_widgets.rs 第 44-50 行有一个同风格的 `pub(crate) fn colored_line(label: &str, color: u32) -> AnyElement {`，本卡的新函数紧跟其后。该文件顶部 `use gpui::*;`、`use crate::ui::*;`，常量 `BOT_BUBBLE / BORDER / MUTED / ACCENT` 可直接用。",
+        "message_card_simple.rs 第 6 行对 widgets 是**逐项 use**（不是 glob），新增函数必须加进这一行，否则 `assistant_avatar` 无法解析：\nuse super::message_card_widgets::{colored_line, inline_code, plain_text, pre_block, tag};",
+        "同类 flex 写法已在仓内使用，例如 `div().flex().flex_col().items_start().gap_1()`（session_render.rs），`rounded_full()` 与 `flex_shrink_0()` 也在 shell/rail.rs 用过——照这个 API 写，不要发明新 API。",
+        "仓库红线：生产代码零 unwrap()/expect()/panic!()；单文件 < 300 行（simple 现 241 行、widgets 现 71 行，改动后都必须仍 < 300）；不新增依赖。"
+      ],
+      "where": "两个文件各改一处：widgets 追加一个函数；simple 改一个 match 分支。不要动 do_send、消息流渲染（session_render.rs）、rich_bubble 的解析逻辑。",
+      "blocks_hint": [
+        "块 1（message_card_simple.rs 的 use 行）：把\nuse super::message_card_widgets::{colored_line, inline_code, plain_text, pre_block, tag};\n替换为：\nuse super::message_card_widgets::{\n    assistant_avatar, colored_line, inline_code, plain_text, pre_block, tag,\n};",
+        "块 2（message_card_widgets.rs，在 `pub(crate) fn colored_line` 之前插入）：\n/// assistant 头像（#44，原型 2893 的 `.avatar`）：内核不提供头像或头像色，\n/// 这里只是一个**固定配色的占位圆**，作用是在消息流里标出「这是 agent 在说话」，\n/// 不冒充用户画像，也不随会话变化。\npub(crate) fn assistant_avatar() -> AnyElement {\n    div()\n        .size(px(20.))\n        .flex_shrink_0()\n        .mt_1()\n        .rounded_full()\n        .bg(rgb(BOT_BUBBLE))\n        .border_1()\n        .border_color(rgb(BORDER))\n        .flex()\n        .items_center()\n        .justify_center()\n        .text_size(px(9.))\n        .text_color(rgb(ACCENT))\n        .child(\"AI\")\n        .into_any()\n}\n",
+        "块 3（message_card_simple.rs，整段替换那个 match 分支）：\n            CardKind::User | CardKind::Assistant | CardKind::Text => {\n                let body = self.rich_bubble(&m.key, &m.content, order, cx);\n                let bubble: AnyElement = div()\n                    .max_w(px(760.))\n                    .px_3()\n                    .py_2()\n                    .rounded_md()\n                    .text_color(rgb(TEXT))\n                    .bg(rgb(if kind == CardKind::User {\n                        USER_BUBBLE\n                    } else {\n                        BOT_BUBBLE\n                    }))\n                    .child(body)\n                    .into_any();\n                // #44：只有 assistant 带头像（原型 2893 也只给 assistant 画 .avatar），\n                // user 气泡保持右对齐、不加标记。\n                let card: AnyElement = if kind == CardKind::Assistant {\n                    div()\n                        .flex()\n                        .flex_row()\n                        .items_start()\n                        .gap_2()\n                        .child(assistant_avatar())\n                        .child(bubble)\n                        .into_any()\n                } else {\n                    bubble\n                };\n                vec![card]\n            }"
+      ],
+      "forbid": [
+        "不要给 User / Text / Plan / Spec / Verify / Dispatch / Reasoning / Tool 卡加头像",
+        "不要改 rich_bubble、fmtRich 相关的解析逻辑",
+        "不要改 session_render.rs、do_send、消息排序或 key 生成",
+        "不要在 message_card_widgets.rs 里改已有的 selectable / pre_block / kv_line / colored_line",
+        "不要新增依赖；不要引入 unwrap()/expect()/panic!()/unsafe",
+        "不要顺手重排格式（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn assistant_avatar() -> AnyElement {",
+        ".child(assistant_avatar())",
+        "let card: AnyElement = if kind == CardKind::Assistant {"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_card_simple.rs",
+          "anchor": "use super::message_card_widgets::{colored_line, inline_code, plain_text, pre_block, tag};",
+          "before": 2,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_card_simple.rs",
+          "anchor": "CardKind::User | CardKind::Assistant | CardKind::Text => {",
+          "before": 6,
+          "after": 18
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_card_widgets.rs",
+          "anchor": "pub(crate) fn colored_line(label: &str, color: u32) -> AnyElement {",
+          "before": 3,
+          "after": 6
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "batch": "W14",
+  "note": "会话 Tab W14：#84 改动预览弹窗。本卡只写两个模块级纯函数与单测（按目录聚合、目录级裁定状态），弹窗渲染与入口接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J45",
+      "crate": "apiarist-view",
+      "title": "#84 改动按目录聚合 + 目录裁定状态纯函数 + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/changes_preview.rs"
+      ],
+      "anchors": [
+        "改动预览弹窗（#84）"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/app/changes_preview.rs 里，模块文档注释之下新增**两个模块级自由函数**（必须放在 `impl` 块之外、文件顶层）：`pub(crate) fn group_changes_by_dir(changes: &[Value]) -> Vec<(String, Vec<&Value>)>` 与 `pub(crate) fn dir_review_state(dirs: &[Value], dir: &str) -> &'static str`，并在其后追加 `#[cfg(test)] mod tests`（恰好 4 个单测）。模块文档注释那一行必须**原样保留**。文件顶部需要一行 `use serde_json::Value;`（放在模块文档注释之后、函数之前）。",
+      "facts": [
+        "本文件的唯一现有内容是模块文档注释 `//! 改动预览弹窗（#84）：按目录聚合改动、目录级裁定状态与弹窗渲染。`，没有任何 `use` 或代码。",
+        "`group_changes_by_dir` 的输入是 `changeset/list` 回执里的 `changes` 数组，每项是 `serde_json::Value`，目录字段键名是 `\"dir\"`（字符串）。目录按**首次出现顺序**返回，目录内文件保持输入顺序；空输入返回空 `Vec`。",
+        "`group_changes_by_dir` 遍历时用 `c.get(\"dir\").and_then(Value::as_str).unwrap_or(\"\")` 取目录；缺 `dir` 的元素归到空字符串目录，不要丢弃。返回 `Vec<(String, Vec<&Value>)>`，元素借用输入切片，不 clone `Value`。",
+        "`dir_review_state` 的输入是 `changeset/summary` 回执里的 `dirs` 数组（每项含 `dir` 与 `state`）。返回**只可能是** `\"pending\"` / `\"approved\"` / `\"rejected\"` 三个字符串之一：找到同 `dir` 且 `state` 为 `\"approved\"` / `\"rejected\"` 时原样返回；其余情况（目录不存在、缺 `state` 字段、未知取值）一律返回 `\"pending\"`。",
+        "两个函数都必须是纯的：不碰 `self` / `cx`、不读文件、不打印、不 `unwrap` / `expect` / `panic`。所有 `Option` 用 `and_then` / `unwrap_or` 等 safe 方式处理。",
+        "`#[cfg(test)] mod tests` 用 `use super::*;`（**必须**这样写：测试里要用到模块顶层的 `Value` 类型）与 `use serde_json::json;`，**恰好 4 个** `#[test]`，函数名与断言口径：\n1. `groups_keep_first_seen_dir_order`：输入 `[{\"dir\":\"/b\",\"path\":\"a\"}, {\"dir\":\"/a\",\"path\":\"x\"}, {\"dir\":\"/b\",\"path\":\"c\"}]`，返回 2 组，目录依次为 `/b`、`/a`，`/b` 组内 2 个元素且路径依次为 `a`、`c`；\n2. `empty_changes_yield_no_groups`：`group_changes_by_dir(&[])` 为空；\n3. `dir_state_reads_approved_rejected_and_pending`：`dirs = [{\"dir\":\"/a\",\"state\":\"approved\"},{\"dir\":\"/b\",\"state\":\"rejected\"},{\"dir\":\"/c\",\"state\":\"pending\"}]`，三次查询分别等于 `\"approved\"` / `\"rejected\"` / `\"pending\"`；\n4. `unknown_or_missing_state_falls_back_to_pending`：查询不存在的 `/zzz` 等于 `\"pending\"`；`dirs` 里只有 `{\"dir\":\"/d\"}`（缺 `state`）时查询 `/d` 也等于 `\"pending\"`。"
+      ],
+      "where": "一个编辑块：锚定文件里唯一的模块文档注释行 `//! 改动预览弹窗（#84）：按目录聚合改动、目录级裁定状态与弹窗渲染。`，REPLACE 里先原样重复该行，再依次写空行、`use serde_json::Value;`、空行、两个函数（各带两行 `///` 文档注释）、空行、`#[cfg(test)] mod tests { ... }`。",
+      "blocks_hint": [
+        "block 1：SEARCH 就是那一行模块文档注释（逐字复制，含行首 `//!`）；REPLACE = 同原行 + 空行 + `use serde_json::Value;` + 空行 + `group_changes_by_dir` + 空行 + `dir_review_state` + 空行 + `#[cfg(test)] mod tests { ... }`。",
+        "函数形状提示（不要照抄 `impl`）：`pub(crate) fn group_changes_by_dir(changes: &[Value]) -> Vec<(String, Vec<&Value>)> { let mut out: Vec<(String, Vec<&Value>)> = Vec::new(); for c in changes { let dir = c.get(\"dir\").and_then(Value::as_str).unwrap_or(\"\"); match out.iter_mut().find(|(d, _)| d.as_str() == dir) { Some((_, items)) => items.push(c), None => out.push((dir.to_string(), vec![c])), } } out }`。",
+        "`dir_review_state` 形状提示：先 `let state = dirs.iter().find(|d| d.get(\"dir\").and_then(Value::as_str) == Some(dir)).and_then(|d| d.get(\"state\")).and_then(Value::as_str).unwrap_or(\"pending\");`，再 `match state { \"approved\" => \"approved\", \"rejected\" => \"rejected\", _ => \"pending\" }`。"
+      ],
+      "forbid": [
+        "禁止把函数写进任何 `impl` 块——本文件没有 `impl`，两个函数必须是文件顶层自由函数。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`，禁止 `unsafe`。",
+        "禁止新增依赖；除 `use serde_json::Value;` 与测试块里的 `use` 之外不新增其它 `use`。",
+        "禁止给函数加 `#[allow(...)]`。",
+        "禁止改本文件以外的任何文件（`mod` 声明与调用点由编排者处理）。",
+        "禁止改变返回类型、函数名或把 `pub(crate)` 改成 `pub`。",
+        "禁止 clone 整个 `Value` 来规避借用。"
+      ],
+      "must_contain": [
+        "pub(crate) fn group_changes_by_dir",
+        "pub(crate) fn dir_review_state",
+        "fn groups_keep_first_seen_dir_order",
+        "fn unknown_or_missing_state_falls_back_to_pending"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/changes_preview.rs",
+          "anchor": "改动预览弹窗（#84）",
+          "before": 0,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

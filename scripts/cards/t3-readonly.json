@@ -1,0 +1,49 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 T3",
+      "id": "T3",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "T3：只读工具元数据登记 defs.rs（A5/Q4 只登记不消费，零读取照抄组装卡）",
+      "goal": "在 tools/defs.rs 登记只读性元数据（READ_ONLY_TOOLS 常量 + is_read_only 查询函数），mod.rs 补一行 pub use 重导出保持外部可达。波次 1 不消费（agent/tools.rs 与 execute 分发一律不动，行为零变化是验收要点），为后续并行化与 PTC 式批处理留接口。本卡不需要读任何实现逻辑——全部代码、插入位置、测试都在卡里逐字给定，照抄组装即可。",
+      "facts": [
+        "裁定依据（勿偏离）：设计文档 §5.8 / 规格 A5——read/grep/glob/list_dir/get_env = 只读；edit/write/run_script = 写；未登记工具一律按写侧（fail-closed，宁可串行不可误并行）。list_env 不在裁定清单内，按 fail-closed 归写侧，勿擅自加入。",
+        "元数据**不进**发给模型的 JSON schema（wire format 不加字段）：只落 Rust 侧常量与函数。definitions() 的 JSON 内容一个字都不要动。",
+        "dead_code 豁免：is_read_only 波次 1 无生产调用方，按 MC3/MC5a 先例用 pub 可达性豁免（mod.rs 已有 `pub use defs::definitions;` 同款重导出，照此补一行），勿加 #[allow]。",
+        "仓规：生产代码零 unwrap/expect/panic；单文件 < 300 行（defs.rs 现 199 行，本卡新增约 45 行，安全）。"
+      ],
+      "where": "两个文件：① 修改 crates/apiarist-core/src/tools/defs.rs——在 `pub(crate) fn def(...)` 函数结束之后、`#[cfg(test)] mod tests` 之前插入 spec.defs_insertion 给定的常量与函数；再在文件底部 tests 模块内（现有 edit_and_search_tools_are_registered_in_definitions 用例之后）追加 spec.tests_insertion 给定的 4 个用例。② 修改 crates/apiarist-core/src/tools/mod.rs——在 `pub use defs::definitions;` 一行之后插入 spec.mod_insertion 给定的一行重导出。除上述插入点外其余行逐字不动。",
+      "spec": {
+        "defs_insertion": "插入位置：def() 函数收尾的 `}` 之后、`#[cfg(test)]` 之前。内容逐字（已是 rustfmt 规范形，勿改排版）：\n\n/// §5.8 / A5（Q4 裁定）：只读工具元数据登记——波次 1 只登记不消费，\n/// 为后续并行化与 PTC 式批处理留接口。并行化前置：核对 `qwen3_strata` 档\n/// 对多 tool 消息的归属处理（ADR 0008 §1 隐患 3）。\n/// 未登记工具一律按写侧处理（fail-closed：宁可串行，不可误并行）。\nconst READ_ONLY_TOOLS: &[&str] = &[\"read_file\", \"grep\", \"glob\", \"list_dir\", \"get_env\"];\n\n/// 工具是否只读。波次 1 无生产调用方——这是并行立项的接口预留\n/// （A5 验收要点即「元数据登记」），按 MC3/MC5a 先例以 pub 可达性豁免\n/// dead_code，由 mod.rs `pub use` 重导出保持外部可达。\npub fn is_read_only(name: &str) -> bool {\n    READ_ONLY_TOOLS.contains(&name)\n}",
+        "mod_insertion": "在 mod.rs 的 `pub use defs::definitions;` 之后插入一行（含注释）：\n\n/// 只读工具元数据（A5 登记，波次 1 无消费方；裁定清单见 defs::READ_ONLY_TOOLS）。\npub use defs::is_read_only;",
+        "tests_insertion": "在 defs.rs 底部 tests 模块内追加 4 个用例（现有 use super::definitions; 与 use serde_json::Value; 已够用，勿改 use 区）。命名按仓测试规范（裸描述句、AAA、断言带消息）；以下已是 rustfmt 规范形，勿改排版：\n\n    /// 用例 1：裁定的 5 个只读工具判只读。\n    #[test]\n    fn the_five_adjudicated_read_only_tools_are_marked_read_only() {\n        for name in [\"read_file\", \"grep\", \"glob\", \"list_dir\", \"get_env\"] {\n            assert!(super::is_read_only(name), \"{name} 应登记为只读\");\n        }\n    }\n\n    /// 用例 2：写侧工具判非只读。\n    #[test]\n    fn write_side_tools_are_not_read_only() {\n        for name in [\"write_file\", \"edit_file\", \"run_script\"] {\n            assert!(!super::is_read_only(name), \"{name} 属写侧，不得登记为只读\");\n        }\n    }\n\n    /// 用例 3：未登记工具 fail-closed 按写侧（含空串与 MCP 兜底名）。\n    #[test]\n    fn unregistered_tools_fail_closed_as_write_side() {\n        for name in [\n            \"list_env\",\n            \"update_plan\",\n            \"orch_create\",\n            \"web_search\",\n            \"mcp_any_tool\",\n            \"\",\n        ] {\n            assert!(\n                !super::is_read_only(name),\n                \"{name} 未登记，应按写侧 fail-closed\"\n            );\n        }\n    }\n\n    /// 用例 4：登记表与定义表不漂移——只读登记名必须都能在 definitions() 找到。\n    #[test]\n    fn read_only_registry_only_covers_registered_definitions() {\n        let names: Vec<String> = definitions()\n            .iter()\n            .filter_map(|d| {\n                d.pointer(\"/function/name\")\n                    .and_then(Value::as_str)\n                    .map(str::to_string)\n            })\n            .collect();\n        for name in super::READ_ONLY_TOOLS {\n            assert!(\n                names.contains(&name.to_string()),\n                \"只读登记 {name} 不在工具定义表里（登记漂移）\"\n            );\n        }\n    }"
+      },
+      "selfcheck": [
+        "CARGO_TARGET_DIR=<repo-root>/target cargo test -p apiarist-core --lib tools::defs —— 既有 1 例 + 本卡新增 4 例全过（共 5 passed）。",
+        "cargo fmt -p apiarist-core && CARGO_TARGET_DIR=<repo-root>/target cargo clippy -p apiarist-core --all-targets -- -D warnings —— exit 0。",
+        "CARGO_TARGET_DIR=<repo-root>/target bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate —— 全绿。"
+      ],
+      "forbid": [
+        "禁止改 defs.rs / mod.rs 给定插入点以外的任何文件；definitions() 的 JSON schema、execute 分发、agent/tools.rs 一律不动（行为零变化是验收要点）。",
+        "禁止把只读标记写进发给模型的 JSON；禁止给 list_env/update_plan/orch/web/worktree 工具擅自加只读登记（裁定清单只有 5 个）。",
+        "禁止新增 #[allow]；禁止改 Cargo.toml / Cargo.lock；禁止 git 操作；生产代码禁止 unwrap/expect/panic!；单文件 < 300 行。"
+      ],
+      "must_contain": [
+        "READ_ONLY_TOOLS",
+        "pub fn is_read_only(",
+        "pub use defs::is_read_only;",
+        "the_five_adjudicated_read_only_tools_are_marked_read_only"
+      ],
+      "max_blocks": 2,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/defs.rs",
+        "crates/apiarist-core/src/tools/mod.rs"
+      ],
+      "read": [
+        { "path": "crates/apiarist-core/src/tools/defs.rs", "note": "只看两处插入点：def() 函数收尾与 #[cfg(test)] 的相对位置、tests 模块现有用例尾部；其余内容卡面已给定" },
+        { "path": "crates/apiarist-core/src/tools/mod.rs", "note": "只看 `pub use defs::definitions;` 所在行（重导出插入点），其余内容卡面已给定" }
+      ]
+    }
+  ]
+}

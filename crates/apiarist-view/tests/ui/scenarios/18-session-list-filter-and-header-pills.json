@@ -1,0 +1,74 @@
+{
+  "name": "session-list-filter-and-header-pills",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+
+    { "op": "assert_selector", "selector": "session-s1", "present": true },
+    { "op": "assert_selector", "selector": "session-s2", "present": true },
+    { "op": "assert_selector", "selector": "session-search", "present": true },
+
+    { "op": "type_text", "selector": "session-search", "text": "会话二" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "session-s1", "present": false },
+    { "op": "assert_selector", "selector": "session-s2", "present": true },
+    { "op": "dump", "label": "18-session-search" },
+
+    { "op": "press", "keys": "backspace backspace backspace" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "session-s1", "present": true },
+    { "op": "assert_selector", "selector": "session-s2", "present": true },
+
+    { "op": "click", "selector": "session-filter-idle" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "session-s1", "present": true },
+    { "op": "assert_selector", "selector": "session-s2", "present": true },
+    { "op": "dump", "label": "18-session-filter-idle" },
+
+    { "op": "click", "selector": "session-filter-working" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "session-s1", "present": false },
+    { "op": "assert_selector", "selector": "session-s2", "present": false },
+    { "op": "dump", "label": "18-session-filter-working" },
+
+    { "op": "click", "selector": "session-filter-all" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "session-s1", "present": true },
+    { "op": "assert_selector", "selector": "session-s2", "present": true },
+
+    { "op": "click", "selector": "session-s1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "chat-rename", "present": true },
+    { "op": "assert_selector", "selector": "chat-model-pill", "present": true },
+    { "op": "assert_selector", "selector": "chat-dir-pill", "present": true },
+    { "op": "assert_selector", "selector": "chat-spec-pill", "present": true },
+    { "op": "assert_selector", "selector": "chat-changes-pill", "present": true },
+    { "op": "assert_selector", "selector": "chat-scratch-pill", "present": true },
+    { "op": "assert_selector", "selector": "apiarist-end-session", "present": true },
+
+    { "op": "click", "selector": "chat-changes-pill" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "changes" },
+
+    { "op": "click", "selector": "chat-scratch-pill" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "assets" },
+
+    { "op": "click", "selector": "chat-rename" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "modal_open", "equals": true },
+    { "op": "press", "keys": "escape" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "modal_open", "equals": false },
+
+    { "op": "click", "selector": "session-tab-logs" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "session_tab", "equals": "logs" },
+    { "op": "dump", "label": "18-session-tab-logs" },
+
+    { "op": "click", "selector": "session-tab-messages" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "session_tab", "equals": "messages" },
+    { "op": "dump", "label": "18-session-tab-messages" }
+  ]
+}

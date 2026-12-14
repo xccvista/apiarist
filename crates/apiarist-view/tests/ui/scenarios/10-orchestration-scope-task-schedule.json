@@ -1,0 +1,81 @@
+{
+  "name": "orchestration-scope-task-schedule",
+  "scene": "rail_only",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 1,
+      "scopes": [
+        { "id": "sc1", "status": "open", "name": "Scope 一", "task_total": 2, "task_terminal": 1, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t1", "status": "running", "epoch": 1, "name": "写报告", "flow": "build", "evidence": "e1", "verdict": "pass" },
+        { "id": "t2", "status": "failed", "epoch": 1, "name": "跑测试", "flow": "build", "evidence": "e2" },
+        { "id": "t3", "status": "verified", "epoch": 2, "name": "归档", "flow": "build", "evidence": "e3" }
+      ],
+      "events": [ { "seq": 1, "type": "scope.opened", "category": "scope", "message": "Scope 一 打开" } ]
+    },
+    "orchestration/schedule/list": {
+      "schedules": [
+        { "id": "sch1", "name": "每夜构建", "cron": "0 2 * * *", "flow": "build", "pack_id": "pk1", "pack_rev": 1, "enabled": true, "next_run_at": 1700000000000 },
+        { "id": "sch2", "name": "已暂停任务", "cron": "0 3 * * *", "flow": "sync", "enabled": false }
+      ]
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/status" },
+    { "op": "assert_rpc", "method": "orchestration/schedule/list" },
+
+    { "op": "assert_selector", "selector": "scope-card-sc1", "present": true },
+
+    { "op": "assert_selector", "selector": "task-cancel-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-terminal-t1", "present": false },
+    { "op": "assert_selector", "selector": "task-retry-t1", "present": false },
+
+    { "op": "assert_selector", "selector": "task-retry-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-cancel-t2", "present": false },
+
+    { "op": "assert_selector", "selector": "task-terminal-t3", "present": true },
+    { "op": "assert_selector", "selector": "task-retry-t3", "present": false },
+
+    { "op": "assert_selector", "selector": "schedule-sch1", "present": true },
+    { "op": "assert_selector", "selector": "schedule-run-sch1", "present": true },
+    { "op": "assert_selector", "selector": "schedule-disable-sch1", "present": true },
+    { "op": "assert_selector", "selector": "schedule-enable-sch1", "present": false },
+    { "op": "assert_selector", "selector": "schedule-enable-sch2", "present": true },
+
+    { "op": "click", "selector": "scope-card-sc1" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_selected_scope", "equals": "sc1" },
+
+    { "op": "click", "selector": "task-terminal-t3" },
+    { "op": "park" },
+    { "op": "dump", "label": "10-task-evidence-open" },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "schedule-run-sch1" },
+    { "op": "click", "selector": "schedule-run-sch1" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/schedule/run", "params": { "scheduleId": "sch1" } },
+
+    { "op": "click", "selector": "schedule-edit-sch1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "schedule-edit-save-sch1", "present": true },
+    { "op": "click", "selector": "schedule-edit-cancel-sch1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "schedule-edit-save-sch1", "present": false },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "schedule-disable-sch1" },
+    { "op": "click", "selector": "schedule-disable-sch1" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/schedule/toggle", "params": { "scheduleId": "sch1", "enabled": false } },
+    { "op": "dump", "label": "10-after-schedule-disable" }
+  ]
+}

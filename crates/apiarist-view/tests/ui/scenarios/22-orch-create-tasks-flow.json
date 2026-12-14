@@ -1,0 +1,106 @@
+{
+  "name": "orch-create-tasks-flow",
+  "scene": "rail_only",
+  "note": "C5b 主验收：新建面板 → 加 2 行子任务（第 2 行切到 command 后才出现 command 输入）→ 加第 3 行再删掉 → 提交 → scope/create 带 tasks[]（空 model 省略、空标题行跳过由步骤删除覆盖）→ 刷新后 scope 卡与 2 条 task 行（pending → 终止钮）+ kind 徽标出现。orchestration/status 按次序应答：前两次（emit_ready / 进编排页）回空 scope，创建后的第三次耗尽次序表回落 replies 的创建后快照。",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 0,
+      "awaitingTasks": 0,
+      "verifiedTasks": 0,
+      "scopes": [
+        { "id": "sc1", "status": "running", "name": "调研编排", "task_total": 2, "task_terminal": 0, "concurrency": 3, "join_semantics": "all", "mode": "fanout", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t1", "status": "pending", "epoch": 1, "title": "调研行业背景", "kind": "llm", "watchdog": "normal" },
+        { "id": "t2", "status": "pending", "epoch": 1, "title": "跑基线脚本", "kind": "command", "command": "echo baseline", "watchdog": "normal" }
+      ],
+      "events": [],
+      "scheduler": { "state": "idle", "modelCalls": 0 }
+    },
+    "orchestration/schedule/list": { "schedules": [] },
+    "orchestration/scope/create": { "scope": { "id": "sc1", "name": "调研编排" }, "projectId": "p1" }
+  },
+  "reply_seqs": {
+    "orchestration/status": [
+      {
+        "project": { "name": "P1" },
+        "openScopes": 0,
+        "runningTasks": 0,
+        "awaitingTasks": 0,
+        "verifiedTasks": 0,
+        "scopes": [],
+        "tasks": [],
+        "events": [],
+        "scheduler": { "state": "idle", "modelCalls": 0 }
+      },
+      {
+        "project": { "name": "P1" },
+        "openScopes": 0,
+        "runningTasks": 0,
+        "awaitingTasks": 0,
+        "verifiedTasks": 0,
+        "scopes": [],
+        "tasks": [],
+        "events": [],
+        "scheduler": { "state": "idle", "modelCalls": 0 }
+      }
+    ]
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+
+    { "op": "click", "selector": "orch-create-toggle" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-add", "present": true },
+
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-0", "present": true },
+    { "op": "assert_state", "field": "orch_create_tasks", "equals": 1 },
+
+    { "op": "type_text", "selector": "orch-task-row-title-0", "text": "调研行业背景" },
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "type_text", "selector": "orch-task-row-title-1", "text": "跑基线脚本" },
+
+    { "op": "assert_selector", "selector": "orch-task-row-command-1", "present": false },
+    { "op": "click", "selector": "orch-task-row-kind-1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-command-1", "present": true },
+    { "op": "type_text", "selector": "orch-task-row-command-1", "text": "echo baseline" },
+
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_create_tasks", "equals": 3 },
+    { "op": "click", "selector": "orch-task-row-del-2" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-2", "present": false },
+    { "op": "assert_state", "field": "orch_create_tasks", "equals": 2 },
+
+    { "op": "click", "selector": "orch-create-submit" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/scope/create",
+      "params": { "tasks": [
+        { "title": "调研行业背景", "kind": "llm" },
+        { "title": "跑基线脚本", "kind": "command", "command": "echo baseline" }
+      ] } },
+
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": false },
+    { "op": "assert_selector", "selector": "scope-card-sc1", "present": true },
+    { "op": "assert_selector", "selector": "task-cancel-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-cancel-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t2", "present": true },
+
+    { "op": "dump", "label": "22-after-create" }
+  ]
+}

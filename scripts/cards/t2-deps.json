@@ -1,0 +1,33 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 T2 前置依赖卡",
+      "id": "T2-DEPS",
+      "crate": "workspace",
+      "mode": "patch",
+      "title": "T2-DEPS：regex/globset/ignore 升为 workspace 直接依赖（零代码、零 lock 变化、交付说明登记）",
+      "goal": "regex/globset/ignore 升为 workspace 直接依赖（版本对齐 Cargo.lock 既有条目，零 lock 变化）；只改两个 Cargo.toml，不写实现代码",
+      "files_allow": [
+        "Cargo.toml",
+        "crates/apiarist-core/Cargo.toml"
+      ],
+      "must_contain": [
+        "globset.workspace = true",
+        "ignore.workspace = true",
+        "regex.workspace = true",
+        "globset = \"0.4\"",
+        "ignore = \"0.4\"",
+        "regex = \"1\""
+      ],
+      "forbid": [
+        "实现代码",
+        "新文件",
+        "Cargo.lock 变化",
+        "既有依赖版本改动",
+        "git 操作"
+      ],
+      "dispatch_channel": "orchestration (scope fanout + isolation=worktree, model qwen3.8-27b)",
+      "description": "# 任务卡 T2-DEPS：regex/globset/ignore 升为 workspace 直接依赖（mcode 吸收波 · T2/A7 前置）\n\n## 你的执行环境（先读这个）\n- 你跑在 apiarist 仓库的一个独立 git worktree 检出里，当前工作目录就是 worktree 根；相对路径一律相对它解析。\n- write_file 只能写 worktree 内——本卡只改两个文件，都在 worktree 里。\n- 文件落盘后，内核收尾流程会自动把你的改动提交到任务分支：**不要自己执行 git add / git commit**。\n- run_script 可用：务必带 timeout_secs 参数（建议 600），用于 cargo 自验。若输出里出现 \"Blocking waiting for file lock\"，是别的构建占着 target 目录锁，耐心等它排完，不是错误。\n- 交付 = 两个 Cargo.toml 改完、自验三条全过。完成声明保持简短（200 字内）：改动清单 + 自验结果 + 下方「交付说明登记」三行。\n\n## 目标\n把 regex、globset、ignore 升为 workspace 直接依赖，为 grep/glob 检索工具（T2/A7 路线 A）铺路。**本卡只引依赖、不写任何实现代码**（TDD 实现卡在其后）；**Cargo.lock 必须零变化**——三者已是 lock 内既有传递依赖，这里只是升级为直接依赖，版本要求与 lock 既有版本兼容，不新增任何包。\n\n## 改动一：根 Cargo.toml 的 [workspace.dependencies]（按字母序插入）\n1. 在 `futures-util = \"0.3\"` 一行**之后**插入（逐字，含注释行）：\n```toml\n# grep/glob 检索工具（T2/A7 路线 A）：globset = glob 模式匹配，ignore = .gitignore 式\n# 忽略规则与目录遍历过滤。均纯 Rust、无 FFI、无平台面；版本对齐 Cargo.lock 既有\n# 传递依赖条目，升为直接依赖零 lock 变化。\nglobset = \"0.4\"\nignore = \"0.4\"\n```\n2. 在 `log = { version = \"0.4\", features = [\"std\"] }` 一行**之后**插入（逐字，含注释行）：\n```toml\n# grep/glob 检索工具（T2/A7 路线 A）：regex = 正则引擎（精确梯与模糊梯共用）。\n# 纯 Rust（默认 perf 特性为 aho-corasick，无 C 代码），无 FFI、无平台面。\nregex = \"1\"\n```\n\n## 改动二：crates/apiarist-core/Cargo.toml 的 [dependencies]（按字母序，全部 workspace 继承）\n1. 在 `futures-util.workspace = true` 一行**之后**插入两行：\n```toml\nglobset.workspace = true\nignore.workspace = true\n```\n2. 在 `log.workspace = true` 一行**之后**插入一行：\n```toml\nregex.workspace = true\n```\n字母序依据：apiarist-core 的 [dependencies] 里 globset/ignore 落在 futures-util 与 image 之间，regex 落在 log 与 reqwest 之间。\n操作方式：先 read_file 两个文件看现状（带行号），再 write_file 写回**完整文件**——除上述插入外，其余每一行逐字保留，不重排、不删注释、不改格式。\n\n## 自验（必须全过才许写完成声明；run_script，timeout_secs=600）\n1. `CARGO_TARGET_DIR=<repo-root>/target cargo check -p apiarist-core` —— 必须通过。\n2. `git diff --stat Cargo.lock` —— 输出必须为空（零 lock 变化是本卡硬断言；若有 diff，说明版本要求与 lock 不兼容，回查上面给的版本号，不要改 lock）。\n3. `grep -n \"globset\\|ignore\\|regex\" Cargo.toml crates/apiarist-core/Cargo.toml` —— 根 toml 应见 2 条依赖行+注释，apiarist-core toml 应见 3 条 `.workspace = true` 行。\n任何一步失败：只许改这两个 toml，禁碰其它文件。\n\n## 交付说明登记（完成声明里必须逐字包含这三行）\n- regex 1.13.1（要求 \"1\"）：正则引擎，grep/glob 工具匹配基础；纯 Rust 无 FFI 无平台面（默认 perf 特性为 aho-corasick 纯 Rust 实现）。\n- globset 0.4.21（要求 \"0.4\"）：glob 模式匹配（glob 工具语义）；纯 Rust 无 FFI 无平台面。\n- ignore 0.4.34（要求 \"0.4\"）：.gitignore 式忽略规则与目录遍历过滤（敏感文件内核强制排除的落点，规格 §3 Q3）；纯 Rust 无 FFI 无平台面。\n- 构建面：三者均已在 Cargo.lock（传递依赖），本次升级直接依赖零 lock 变化、零新增包下载、无 FFI/平台相关构建面。\n\n## 禁止\n- 禁止写任何实现代码、测试代码；禁止创建任何新文件。\n- 禁止改动任何既有依赖的版本；禁止改 Cargo.lock（零变化是断言）。\n- 禁止改两个 Cargo.toml 之外的任何文件；禁止重排既有行或删既有注释。\n- 禁止执行 git add / git commit / git merge（内核收尾代提交）。\n- 禁止在自验未全过之前写完成声明。"
+    }
+  ]
+}

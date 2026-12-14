@@ -1,0 +1,49 @@
+{
+  "batch": "W7",
+  "note": "J27 纯函数层：资产清单文案。骨架文件已由编排者建好并登记 mod。",
+  "cards": [
+    {
+      "id": "J27",
+      "title": "asset_format：fmt_size / asset_state_label 纯函数 + 单测",
+      "goal": "在已存在的骨架文件 crates/apiarist-view/src/ui/asset_format.rs 末尾追加两个 pub(crate) 纯函数，并在同一文件追加 #[cfg(test)] mod tests 覆盖它们。只改这一个文件。",
+      "facts": [
+        "crates/apiarist-view/src/ui/asset_format.rs 目前只有模块文档注释（6 行），crates/apiarist-view/src/ui/mod.rs:8 已登记 `pub(crate) mod asset_format;`，所以**不要新建文件、不要改 ui/mod.rs**。",
+        "资产行数据来自内核 asset/list 的 AssetRow（crates/apiarist-core/src/state/types_core.rs:233-252，JSON 字段是 snake_case）：size 是字节数，state 是状态字符串。",
+        "内核写入的 state 取值固定为 scratch / artifact / archived / deleted（crates/apiarist-core/src/state/assets_lifecycle.rs:124、135、147、176）；视图侧筛选另有一个伪值 all（crates/apiarist-view/src/ui/apiarist_view.rs:107 注释「all / scratch / artifact / archived / deleted」）。",
+        "展示口径（对齐原型 docs/design/apiarist-ui-prototype.html:5154 的 fmtSize）：小于 1024 字节用整数 + B；KB / MB / GB 保留 1 位小数，单位前有空格，例如 1536 → 「1.5 KB」。",
+        "状态中文标签口径：all→全部、scratch→临时、artifact→成果、archived→已归档、deleted→已删除；**其它值原样返回**（内核将来加状态时要能暴露出来，不要折叠成「其它」）。"
+      ],
+      "where": "crates/apiarist-view/src/ui/asset_format.rs：在现有文档注释之后追加两个函数与一个 #[cfg(test)] mod tests。函数体首行不需要解构，两个函数都不接收 self。",
+      "blocks_hint": "形状（阈值与文案照抄，不要改名）：\n\n/// 字节数 → 人类可读：B / KB / MB / GB；KB 及以上保留 1 位小数。\npub(crate) fn fmt_size(bytes: u64) -> String {\n    const UNITS: [&str; 4] = [\"B\", \"KB\", \"MB\", \"GB\"];\n    let mut v = bytes as f64;\n    let mut i = 0usize;\n    while v >= 1024.0 && i + 1 < UNITS.len() {\n        v /= 1024.0;\n        i += 1;\n    }\n    if i == 0 {\n        return format!(\"{} {}\", bytes, UNITS[0]);\n    }\n    format!(\"{:.1} {}\", v, UNITS[i])\n}\n\n/// 资产状态 → 中文标签；未知状态原样返回，便于暴露内核将来新增的状态。\npub(crate) fn asset_state_label(state: &str) -> String {\n    match state {\n        \"all\" => \"全部\",\n        \"scratch\" => \"临时\",\n        \"artifact\" => \"成果\",\n        \"archived\" => \"已归档\",\n        \"deleted\" => \"已删除\",\n        other => return other.to_string(),\n    }\n    .to_string()\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn fmt_size_units() { /* 断言 0→\"0 B\"、999→\"999 B\"、1024→\"1.0 KB\"、1536→\"1.5 KB\"、1048576→\"1.0 MB\"、5*1024*1024*1024→\"5.0 GB\" */ }\n\n    #[test]\n    fn asset_state_label_maps_known_states() { /* 5 个已知状态各断言一次 */ }\n\n    #[test]\n    fn asset_state_label_passes_through_unknown() { /* \"pinned\" → \"pinned\"；空串 → 空串 */ }\n}"
+      ,
+      "forbid": [
+        "不改 crates/apiarist-view/src/ui/mod.rs（mod 已登记）",
+        "不改其它任何文件，files_allow 之外的文件一律不碰",
+        "不新增依赖、不 use 任何 crate 外的东西（std 也不需要额外 use）",
+        "生产代码不写 unwrap / expect / panic / let _ =",
+        "两个函数都保持 pub(crate)，不要改成 pub；不要加 dead_code 抑制属性",
+        "不做单位换算之外的额外逻辑（不做百分比、不做对齐宽度）"
+      ],
+      "max_blocks": 2,
+      "must_contain": [
+        "pub(crate) fn fmt_size(bytes: u64) -> String",
+        "pub(crate) fn asset_state_label(state: &str) -> String",
+        "mod tests"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/asset_format.rs",
+          "anchor": "assets_lifecycle.rs:124-176",
+          "before": 3,
+          "after": 4
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/ui/asset_format.rs"
+      ],
+      "crate": "apiarist-view",
+      "mode": "patch"
+    }
+  ],
+  "usage": "输入上限 120k tokens、**输出硬上限 6k tokens**。改动 ≤4 块；超预算返回 {\"status\":\"BLOCKED\",\"reason\":\"...\"}。"
+}

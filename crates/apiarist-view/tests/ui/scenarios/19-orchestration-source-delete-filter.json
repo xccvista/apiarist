@@ -1,0 +1,96 @@
+{
+  "name": "orchestration-source-delete-filter",
+  "scene": "rail_only",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 1,
+      "scopes": [
+        { "id": "sc1", "status": "running", "name": "会话派发的编排", "source": "session",
+          "task_total": 2, "task_terminal": 0, "concurrency": 2,
+          "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t1", "status": "running", "epoch": 1, "title": "写报告", "kind": "llm",
+          "claim": { "text": "已生成初稿", "source": "model", "status": "succeeded" } },
+        { "id": "t2", "status": "pending", "epoch": 1, "title": "拉取数据集", "kind": "command",
+          "command": "curl -L https://example.com/big.tar.gz -o /tmp/big.tar.gz" }
+      ],
+      "events": [
+        { "seq": 1, "type": "task.started", "category": "terminal", "message": "任务开始" },
+        { "seq": 2, "type": "scope.paused", "category": "control", "message": "编排已暂停" },
+        { "seq": 3, "type": "task.suspect", "category": "suspect", "message": "看门狗怀疑卡死" }
+      ]
+    },
+    "orchestration/schedule/list": { "schedules": [] }
+  },
+  "replies_when": [
+    {
+      "method": "orchestration/event/list",
+      "when": { "category": "terminal" },
+      "value": {
+        "projectId": "p1",
+        "events": [
+          { "seq": 1, "type": "task.started", "category": "terminal", "message": "任务开始" }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "scope-source-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-delete-sc1", "present": true },
+    { "op": "assert_selector", "selector": "scope-delete-confirm-sc1", "present": false },
+    { "op": "assert_no_rpc", "method": "orchestration/scope/delete" },
+
+    { "op": "click", "selector": "scope-delete-sc1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "scope-delete-confirm-sc1", "present": true },
+    { "op": "assert_state", "field": "orch_scope_delete", "equals": "sc1" },
+    { "op": "assert_no_rpc", "method": "orchestration/scope/delete" },
+    { "op": "dump", "label": "19-scope-delete-confirm",
+      "selectors": [ "scope-card-sc1", "scope-source-sc1", "scope-delete-confirm-sc1", "scope-delete-cancel-sc1" ] },
+
+    { "op": "click", "selector": "scope-delete-cancel-sc1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "scope-delete-confirm-sc1", "present": false },
+    { "op": "assert_state", "field": "orch_scope_delete", "equals": null },
+    { "op": "assert_no_rpc", "method": "orchestration/scope/delete" },
+
+    { "op": "click", "selector": "scope-delete-sc1" },
+    { "op": "park" },
+    { "op": "click", "selector": "scope-delete-confirm-sc1" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/scope/delete", "params": { "scopeId": "sc1" } },
+
+    { "op": "assert_selector", "selector": "task-kind-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-command-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-command-t1", "present": false },
+
+    { "op": "assert_state", "field": "orch_event_category", "equals": "" },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": true },
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "orch-event-filter-terminal" },
+    { "op": "click", "selector": "orch-event-filter-terminal" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_event_category", "equals": "terminal" },
+    { "op": "assert_selector", "selector": "orch-event-1", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": false },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "orch-event-filter-all" },
+    { "op": "click", "selector": "orch-event-filter-all" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_event_category", "equals": "" },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": true },
+    { "op": "dump", "label": "19-after-event-filter",
+      "selectors": [ "scope-card-sc1", "scope-source-sc1", "task-kind-t1", "task-kind-t2", "task-command-t2", "orch-event-1", "orch-event-filter-all", "rail-badge-orchestration" ] }
+  ]
+}

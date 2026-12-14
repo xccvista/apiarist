@@ -1,0 +1,70 @@
+{
+  "batch": "G",
+  "note": "删项目级联（B12）。涉及 SQL，必须逐字照卡片给的语句写——SQL 写错不会编译报错，只会留孤儿行。",
+  "cards": [
+    {
+      "id": "G1",
+      "crate": "apiarist-core",
+      "title": "delete_project 改事务 + 级联清理子表",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-core/src/state.rs"],
+      "anchors": ["pub fn delete_project(&self, id: &str) -> Result<()> {", "fn audit_from_row(r: &rusqlite::Row<'_>)"],
+      "goal": "删项目时不再只删 projects 一行。把一个模块级函数 `purge_project_rows(tx, project_id)` 加进 state.rs，把所有挂在项目下的行清干净；delete_project 改成开事务、调它、最后删 projects 行、提交。checks（项目存在、非 default、无未删 scope）全部保留在最前面。",
+      "facts": [
+        "`audit_events` **绝对不能删**（表上有 append-only 的 BEFORE DELETE 触发器，删会直接 RAISE(ABORT)）。它是审计账本，项目删了也要留着。",
+        "`purge_project_rows` 的签名必须是 `fn purge_project_rows(tx: &rusqlite::Transaction<'_>, project_id: &str) -> Result<()>`，模块级私有函数，放在 `fn audit_from_row(r: &rusqlite::Row<'_>)` **之前**。",
+        "内部每条语句都是 `tx.execute(\"…\", params![project_id])?;`，顺序必须照下面给的原样（先子表后父表，sessions 最后删，因为前面的子查询要用它）：",
+        "① `DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "② `DELETE FROM permission_grants WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "③ `DELETE FROM write_intents WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "④ `DELETE FROM permission_requests WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑤ `DELETE FROM session_overrides WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑥ `DELETE FROM session_drafts WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑦ `DELETE FROM change_reviews WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑧ `DELETE FROM change_sets WHERE project_id = ?1 OR session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑨ `DELETE FROM client_events WHERE project_id = ?1 OR session_id IN (SELECT id FROM sessions WHERE project_id = ?1)`",
+        "⑩ `DELETE FROM asset_refs WHERE asset_id IN (SELECT id FROM assets WHERE project_id = ?1)`",
+        "⑪ `DELETE FROM asset_events WHERE asset_id IN (SELECT id FROM assets WHERE project_id = ?1)`",
+        "⑫ `DELETE FROM trash_items WHERE project_id = ?1`",
+        "⑬ `DELETE FROM assets WHERE project_id = ?1`",
+        "⑭ `DELETE FROM kn_snapshot_docs WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1)`",
+        "⑮ `DELETE FROM kn_cards WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1)`",
+        "⑯ `DELETE FROM kn_snapshots WHERE project_id = ?1`",
+        "⑰ `DELETE FROM kn_sources WHERE project_id = ?1`",
+        "⑱ `DELETE FROM spec_requirements WHERE spec_rev_id IN (SELECT id FROM spec_revisions WHERE spec_id IN (SELECT id FROM specs WHERE project_id = ?1))`",
+        "⑲ `DELETE FROM spec_revisions WHERE spec_id IN (SELECT id FROM specs WHERE project_id = ?1)`",
+        "⑳ `DELETE FROM requirement_links WHERE req_id IN (SELECT id FROM specs WHERE project_id = ?1)`",
+        "㉑ `DELETE FROM specs WHERE project_id = ?1`",
+        "㉒ `DELETE FROM task_events WHERE project_id = ?1`",
+        "㉓ `DELETE FROM tasks WHERE project_id = ?1`",
+        "㉔ `DELETE FROM scopes WHERE project_id = ?1`",
+        "㉕ `DELETE FROM inbox_items WHERE project_id = ?1`",
+        "㉖ `DELETE FROM capabilities WHERE project_id = ?1`",
+        "㉗ `DELETE FROM schedules WHERE project_id = ?1`",
+        "㉘ `DELETE FROM outbox WHERE project_id = ?1`",
+        "㉙ `DELETE FROM sessions WHERE project_id = ?1`",
+        "delete_project 原来的两句 `DELETE FROM schedules …` / `DELETE FROM outbox …` 与 `DELETE FROM projects …` 由上面的清理由取代：尾部改成 `let tx = conn.transaction()?; purge_project_rows(&tx, id)?; tx.execute(\"DELETE FROM projects WHERE id = ?1\", params![id])?; tx.commit()?; Ok(())`。",
+        "`conn` 要能开事务，所以 delete_project 第一行必须是 `let mut conn = self.conn.lock().unwrap();`（原来没有 mut）。前面那些 `conn.query_row(...)` 不用改。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs：delete_project 的锁绑定与尾部，外加在 audit_from_row 之前新增 purge_project_rows。",
+      "blocks_hint": [
+        "`pub fn delete_project(&self, id: &str) -> Result<()> {` 后面那一行 `let conn = self.conn.lock().unwrap();` 改为 `let mut conn = self.conn.lock().unwrap();`（SEARCH 要带上函数签名这一行，否则这一句在文件里不唯一）",
+        "把尾部三句 DELETE（schedules / outbox / projects）整体替换为事务版本：开 tx → 调 purge_project_rows → 删 projects 行 → commit",
+        "在 `fn audit_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AuditRow> {` 之前插入 `purge_project_rows` 的完整实现，逐条 execute 上面 29 条语句（每条一行 SQL，加注释分段：会话派生 / 资产 / 知识 / 需求 / 编排 / 其它）"
+      ],
+      "forbid": [
+        "不要删 audit_events 的任何行",
+        "不要改动 delete_project 前面的三个检查（exists / default / scopes）",
+        "不要改 return 类型，也不要吞错（每条都要 `?`）",
+        "不要新增依赖，不要用 format! 拼 SQL（全部字面量 + params![project_id]）",
+        "不要动 archive_project"
+      ],
+      "must_contain": ["fn purge_project_rows(", "DELETE FROM messages", "DELETE FROM spec_requirements", "DELETE FROM sessions WHERE project_id", "purge_project_rows(&tx, id)?"],
+      "max_blocks": 3,
+      "read": [
+        {"path": "crates/apiarist-core/src/state.rs", "anchor": "pub fn delete_project(&self, id: &str) -> Result<()> {", "before": 6, "after": 26},
+        {"path": "crates/apiarist-core/src/state.rs", "anchor": "fn audit_from_row(r: &rusqlite::Row<'_>)", "before": 10, "after": 4}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "cards": [
+    {
+      "card": "编排 C2",
+      "id": "OCS2",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "RPC orchestration/scope/create 支持一次建 scope + N 个子任务（复用 task_spec 校验）",
+      "goal": "RPC 面现在只能建空 scope（`tasks` 字段被完全忽略、`source` 硬编码 \"manual\"），模型建编排有 tasks、UI/CLI 建编排没有 —— 补齐这条，让三端「建的能力」一致。**只新增可选字段，旧调用行为逐字节不变。**",
+      "facts": [
+        "已核实：`orchestration/scope/create` 分支在 `crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs` 第 70-124 行；它只读 mode / joinSemantics / maxTasks / concurrency / budget / name / projectId 七个键，第 97-106 行调 `app.store.create_scope(ScopeInput { … source: \"manual\" })`，第 120 行 `result_frame(id, json!({ \"scope\": sc, \"projectId\": pid }))`。**完全不解析 tasks、不建任何 task。**",
+        "已核实：C1 卡已完成，`parse_task_specs` 现在住在 `crates/apiarist-core/src/orchestrator/task_spec.rs`，签名 `pub fn parse_task_specs(args: &Value) -> Result<Vec<TaskSpec>>`；`TaskSpec` 有四个 pub 字段 `title: String` / `kind: &'static str` / `command: Option<String>` / `model: Option<String>`。`tools/orch/mod.rs` 第 20 行有 `pub use crate::orchestrator::task_spec::parse_task_specs;`。",
+        "已核实：`parse_task_specs` 从 `args[\"tasks\"]` 读数组，元素可以是裸字符串或 `{title,kind,command,model}` 对象；校验失败返回**中文 anyhow 错误**（如「参数不合契约：tasks 第 0 项 kind 仅支持 llm / command。」）。因此本卡可以直接把**整个 params** 传给它，不需要自己再解析一遍。",
+        "已核实：`Store::create_task` 在 `crates/apiarist-core/src/state/orchestration_schedules.rs` 第 157-165 行，签名是 `create_task(&self, scope_id, title, model: Option<&str>, parent_session_id: Option<&str>, kind: &str, command: Option<&str>)` —— **`parent_session_id` 在 `kind` 之前**，顺序写错会编译失败。",
+        "已核实：`create_task` 内部已经做了三件事：校验 title 非空、校验 kind 白名单、校验 `n < max_tasks`（超限报「任务数已达上限 {max_tasks}」）并**要求 scope.status ∈ (running, paused)**。所以本卡**不要**自己再实现一遍上限校验 —— 直接循环调用，让 store 层报错即可。",
+        "已核实：`create_task` 落库时 `status` 固定 `'pending'`，`kind != \"command\"` 时 command 强制置 NULL。",
+        "已核实：`result_frame` / `error_frame` 是 `endpoint/dispatch/mod.rs` 里的辅助函数，本文件已通过 `use super::super::*;` 引入；`resolve_project` 同理。错误一律走 `error_frame(id, &e.to_string())`，这是本文件既有风格。",
+        "已核实：`orchestration_scope_edit.rs` 现 128 行，行数门禁上限 300 —— 本卡净增行数必须控制在 60 行以内。",
+        "已核实：`orchestrator/task_spec.rs` 的 `parse_task_specs` **不看** `maxTasks`，上限由调用方或 store 把关；工具层 `tools/orch/create.rs` 是自己另外 ensure 的（`MAX_TASKS=5`）。本卡走 store 的 `max_tasks` 把关，**不要**在 RPC 层再写一个上限常量。",
+        "已核实：`Store::create_scope` 在 `crates/apiarist-core/src/state/permissions_scopes.rs` 第 13-17 行，有 `anyhow::ensure!((1..=5).contains(&max_tasks), \"max_tasks 取值 1–5\")` —— 所以 RPC 传 maxTasks > 5 会在建 scope 时就被拒，这是既有行为，**本卡不得改动它**（放开到 64 属 D3 卡的活）。"
+      ],
+      "where": "两个文件：① `crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs`（`orchestration/scope/create` 分支补 tasks 解析与建任务）；② 新建 `crates/apiarist-core/tests/orch_scope_create_tasks.rs`（端到端集成测试）。",
+      "blocks_hint": [
+        "块①（`orchestration_scope_edit.rs`，引入）：在文件顶部 `use crate::state::{ScopeInput, TaskEventInput};` 之后加一行 `use crate::orchestrator::task_spec::parse_task_specs;`。**不要**改其它 use、不要重排。",
+        "块②（`orchestration_scope_edit.rs`，建 scope 成功后建任务）：在第 107 行 `Ok(sc) => {` 分支里，`app.store.append_task_event(TaskEventInput { … })` **之前**插入一段建任务的代码。逻辑要求：① `let specs = match parse_task_specs(params) { Ok(s) => s, Err(e) => { /* 建 scope 已成功，此处不能 return error_frame —— 见下面第 ③ 点 */ } };`。**注意这里有个顺序陷阱**，按下面第 ③ 点改写。② 对每个 spec：`app.store.create_task(&sc.id, &spec.title, spec.model.as_deref(), None, spec.kind, spec.command.as_deref())?`（parent 传 None —— RPC 建的是 manual 编排，没有父会话）。③ **正确顺序**：因为 `create_task` 可能因超上限失败，而 scope 已经建出来了，为避免「建了 scope 却返回 error」的半截状态，**必须把 parse_task_specs 提到 create_scope 之前**先跑（见块③），这样格式类错误在建 scope 前就返回；剩下的「超上限」错误才发生在建任务阶段，此时按既有风格用 `error_frame(id, &e.to_string())` 返回，并在返回前不做任何补偿（既有代码也没有事务回滚，本卡不引入）。",
+        "块③（`orchestration_scope_edit.rs`，把 tasks 解析前置）：在 `orchestration/scope/create` 分支里，`let budget = params.get(\"budget\").cloned()…` 之后、`let name = str_of(\"name\", \"新编排\");` 之前，插入 `let specs = match parse_task_specs(params) { Ok(s) => s, Err(e) => return error_frame(id, &e.to_string()), };` —— 这样 tasks 的格式错误会在建 scope 之前就返回，不产生孤儿 scope。",
+        "块④（新建 `crates/apiarist-core/tests/orch_scope_create_tasks.rs`）：写一个 `#[tokio::test]` 端到端测试。**不要**自己拼 axum/WS 骨架 —— 直接走 `dispatch` 层更简单：但 dispatch 是私有的，所以本测试**改为直接测 store 层组合**：① 用 `apiarist_core::state::Store` 开临时库 + `ensure_default_project()`；② 调 `store.create_scope(ScopeInput { project_id: \"default\", name: \"RPC 建编排\", mode: \"fanout\", join_semantics: \"all\", max_tasks: 3, concurrency: 2, budget: &serde_json::json!({}), source: \"manual\" })`；③ 用 `apiarist_core::orchestrator::task_spec::parse_task_specs` 解析一个 `serde_json::json!({\"tasks\": [\"标题一\", {\"title\": \"下载\", \"kind\": \"command\", \"command\": \"curl -fsSL -o a https://x\"}]})`；④ 循环 `store.create_task(&scope.id, &s.title, s.model.as_deref(), None, s.kind, s.command.as_deref())`；⑤ 断言 `store.list_tasks(\"default\", Some(&scope.id))` 有 2 条，第 1 条 kind==\"llm\" 且 command==None，第 2 条 kind==\"command\" 且 command 以 \"curl\" 开头；⑥ 再断言「超上限」路径：`max_tasks: 1` 的 scope 建第 2 个任务时 `is_err()`，且错误信息含「任务数已达上限」。**注意**：`parse_task_specs` 与 `task_spec` 模块的可见性 —— 若 `crate::orchestrator::task_spec` 不对外可见（`orchestrator/mod.rs` 里是 `pub mod task_spec;`，所以对外可见），直接 `use apiarist_core::orchestrator::task_spec::parse_task_specs;`。若编译报不可见，**只输出一行 `[BLOCKED] task_spec 未导出`**，不要自己改可见性。",
+        "块⑤（新建文件的 mod 声明）：**不需要** —— `crates/apiarist-core/tests/` 下的 `*.rs` 是 cargo 自动发现的集成测试，无需登记。不要改 `Cargo.toml`。"
+      ],
+      "forbid": [
+        "禁止改动 `orchestration/scope/update` 分支（同文件第 19-68 行）—— 一个字都不许动。",
+        "禁止改动 `create_scope` 的 `source: \"manual\"`（保持 manual）。",
+        "禁止改动既有响应结构 `{ \"scope\": sc, \"projectId\": pid }` —— 不得新增/删除/改名字段。",
+        "禁止改动 RPC 方法名 `orchestration/scope/create`。",
+        "禁止改动 `Store::create_scope` / `create_task` 的签名与校验（含 `max_tasks 取值 1–5` 那条，放开到 64 是 D3 卡的活）。",
+        "禁止改动 `parse_task_specs` 本身（C1 刚搬完，本卡只调用）。",
+        "禁止给 `TaskSpec` 加 role / deps 字段。",
+        "禁止在 RPC 层重新实现一份 tasks 解析或上限常量（必须复用 `parse_task_specs` 与 store 的 max_tasks 把关）。",
+        "禁止引入事务 / 回滚机制（既有代码没有，本卡不新增）。",
+        "禁止新增依赖、新增 `#[allow(...)]`、重排 `use`、格式化无关代码。",
+        "禁止用 `unwrap()` / `expect()` / `panic!()` —— **集成测试文件里允许** `.unwrap()` / `.expect()`（与既有 `tests/endpoint_ws.rs` 同风格）。生产代码路径里禁止。",
+        "禁止改动 `orchestration_scope_lifecycle.rs`（那是 C3 卡的活）。"
+      ],
+      "must_contain": [
+        "use crate::orchestrator::task_spec::parse_task_specs;",
+        "任务数已达上限"
+      ],
+      "max_blocks": 6,
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs",
+        "crates/apiarist-core/tests/orch_scope_create_tasks.rs"
+      ],
+      "anchors": [
+        "use crate::state::{ScopeInput, TaskEventInput};",
+        "let budget = params.get(\"budget\").cloned()",
+        "\"orchestration/scope/create\" => {",
+        "source: \"manual\","
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs",
+          "anchor": "\"orchestration/scope/create\" => {",
+          "before": 12,
+          "after": 56
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/orchestration_scope_edit.rs",
+          "anchor": "use crate::state::{ScopeInput, TaskEventInput};",
+          "before": 3,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-core/src/state/orchestration_schedules.rs",
+          "anchor": "pub fn create_task(",
+          "before": 3,
+          "after": 62
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/task_spec.rs",
+          "anchor": "pub struct TaskSpec {",
+          "before": 2,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-core/src/state/permissions_scopes.rs",
+          "anchor": "max_tasks 取值 1–5",
+          "before": 8,
+          "after": 4
+        }
+      ]
+    }
+  ]
+}

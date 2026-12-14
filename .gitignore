@@ -1,0 +1,76 @@
+# ---- Rust ----
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+# Cargo.lock is committed for binary crates; ignore only for library-only crates
+
+# ---- External upstream source snapshot (read-only, not project source) ----
+# reference/goose is a local copy of aaif-goose/goose with .git history removed.
+# It is NOT apiarist source and NOT a fork. Never commit it. See docs/research/upstream.md.
+/reference/
+**/reference/
+
+# ---- Local agent / editor / OS state ----
+.workbuddy-ai/
+.workbuddy/
+.vscode/
+.idea/
+.trae-html-share-packages/
+.screenshots/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+/logs/
+**/logs/
+tmp/
+**/tmp/
+*.tmp
+*.bak
+
+# ---- Runtime databases and generated outputs (no binaries in git) ----
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+**/gov-data/
+**/gov-out/
+
+# ---- Secrets and local environment ----
+.env
+.env.*
+!.env.example
+
+# ---- Build artifacts ----
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+
+# ---- agent worktree isolation (docs/design/git-worktree-isolation-spec.md) ----
+.worktrees/
+.cargo-target/
+
+# ---- 开源发布排除（本地保留，不入库；2026-12-14 开源准备裁定） ----
+# 本地项目运行时数据（project.json / assets / audit 等）
+.apiarist/
+# 原型历史备份（1.3M，发布无价值）
+docs/design/_backup/
+# 探针原始证据（截图 / 日志 / 数据库 / 原始数据，2.5M）不入库；
+# 各探针的叙述文档（INDEX / RESULT / VERIFY 等 *.md）用 git add -f 单独保留
+docs/research/probes/
+# hamburger 吸收素材：只保留模板 / 设计文档 / 脚本，
+# 排除个人 AI 状态、截图、原始调研（research/）、AB 测试原始数据、退役运行时与其测试
+industry/hamburger/*
+!industry/hamburger/README.md
+!industry/hamburger/templates/
+!industry/hamburger/doc/
+!industry/hamburger/scripts/
+industry/hamburger/doc/intent-model-ab/

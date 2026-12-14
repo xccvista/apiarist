@@ -1,0 +1,58 @@
+{
+  "cards": [
+    {
+      "card": "编排 D3b",
+      "id": "OD3B",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "task_spec.rs：TaskSpec 加 deps 字段 + `tasks[].deps` 下标解析（越界/自引用拒绝、去重）+ 单测",
+      "goal": "为编排 DAG 化（台账 D3）落地声明层：`orchestrator/task_spec.rs` 的 `TaskSpec` 新增 `pub deps: Vec<usize>`，`parse_task_specs` 解析对象形态的 `tasks[].deps: [i, …]`（tasks 数组下标引用）。校验：元素必须是非负整数、越界拒绝、自引用拒绝、同项去重（保序）。字符串形态 deps 恒为空。三处创建面（orch_create / RPC scope/create / RPC task/create）只调 `parse_task_specs`，签名不变、无需改动。",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/orchestrator/task_spec.rs` 现约 81 行；`TaskSpec` 现有四字段 title / kind / command / model；`TaskSpec { … }` 字面量只在 `parse_task_specs` 内部构造一处（第 56 行附近），外部无构造点——加字段不会破坏调用方。",
+        "已核实：`parse_task_specs` 的调用方三处全部只传 `&Value`：`tools/orch/create.rs:38`、`endpoint/dispatch/orchestration_scope_edit.rs:98`、`endpoint/dispatch/orchestration_scope_lifecycle.rs:33`。",
+        "既有校验风格（照抄口径）：全部 `anyhow::ensure!` / `anyhow::bail!`，文案统一「参数不合契约：tasks 第 {i} 项 …。」中文。",
+        "本仓纪律：生产代码零 unwrap/expect/panic/todo!/unimplemented!（#[cfg(test)] 内允许）；测试内建 Value 用 `serde_json::json!`。",
+        "台账口径（D3 卡）：deps 用 tasks 数组下标引用（模型最易生成、无歧义）；custom 模式消费，其它 mode 由 dag.rs 忽略——本卡只负责解析与合法性，不做 mode 联动。"
+      ],
+      "where": "一个文件：`crates/apiarist-core/src/orchestrator/task_spec.rs`（加字段 + 解析 + 文件尾新增 `#[cfg(test)] mod tests`）。",
+      "blocks_hint": [
+        "块①（TaskSpec 结构体）：在 `pub model: Option<String>,` 之后追加字段，附中文注释：`/// custom 模式显式依赖：上游任务下标（来自 tasks[].deps）；其余 mode 忽略。` + `pub deps: Vec<usize>,`。",
+        "块②（parse_task_specs 的 match）：把 match 的返回从四元组改为五元组 `(title, kind, command, model, deps)`。字符串臂改为 `Value::String(s) => (s.clone(), \"llm\", None, None, Vec::new()),`。对象臂在取完 model 之后加 deps 解析：`let deps = match obj.get(\"deps\") { None => Vec::new(), Some(Value::Array(arr)) => { let mut v = Vec::with_capacity(arr.len()); for d in arr { let idx = d.as_u64().and_then(|x| usize::try_from(x).ok()).ok_or_else(|| anyhow::anyhow!(\"参数不合契约：tasks 第 {i} 项 deps 元素必须是非负整数下标。\"))?; if !v.contains(&idx) { v.push(idx); } } v } Some(_) => anyhow::bail!(\"参数不合契约：tasks 第 {i} 项 deps 必须是下标数组。\"), };`（去重保序；as_u64 失败即拒小数/负数/非数字）。",
+        "块③（两处 out.push）：对象形态的 `out.push(TaskSpec { … })` 补 `deps,`；若字符串臂与对象臂共用同一个 push 则只改这一处、deps 取自五元组解构。函数签名、既有 ensure 校验（title 非空 / kind 枚举 / command 连用）逐字保留。",
+        "块④（parse_task_specs 收尾，for 循环之后、`Ok(out)` 之前）：整批下标合法性校验：`let total = out.len(); for (i, spec) in out.iter().enumerate() { for &d in &spec.deps { anyhow::ensure!(d != i, \"参数不合契约：tasks 第 {i} 项 deps 不能引用自身。\"); anyhow::ensure!(d < total, \"参数不合契约：tasks 第 {i} 项 deps 下标 {d} 越界（共 {total} 项）。\"); } }`。注意越界校验必须放在**全部解析完之后**（deps 允许前向引用，如第 0 项 deps:[2] 指向后面的任务）。",
+        "块⑤（文件尾新增 `#[cfg(test)] mod tests`，测试内允许 unwrap）：导入 `use super::*; use serde_json::json;`；助手 `fn parse(tasks: Value) -> Result<Vec<TaskSpec>> { parse_task_specs(&json!({ \"tasks\": tasks })) }`。五个测试——① `deps_parsed_and_string_form_empty`：对象带 deps:[0] / [1,0] 解析正确；字符串形态 deps 为空 vec；② `deps_out_of_range_rejected`：两项任务、第 0 项 deps:[5] → is_err 且文案含「越界」；前向引用 deps:[1]（两项）合法；③ `deps_self_rejected`：第 0 项 deps:[0] → is_err 且文案含「自身」；④ `deps_deduped_preserving_order`：deps:[1,1,0] → 解析结果 deps == vec![1,0]；⑤ `deps_bad_shape_rejected`：deps 是字符串 \"0\" → 文案含「数组」；deps:[-1] 与 deps:[1.5] → 文案含「非负整数」。收尾不需要清理（无 DB / 无临时目录）。",
+        "块⑥：不需要改 Cargo.toml、不需要改三处调用方、不改 opt_str、不建新文件。输出这类块会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动 task_spec.rs 之外的任何文件（三处调用方签名不变，天然兼容）。",
+        "禁止动既有四字段语义、既有 ensure/bail 校验文案与 `parse_task_specs` 函数签名。",
+        "生产代码禁止 unwrap()/expect()/panic!/todo!/unimplemented!()（#[cfg(test)] 内允许）。",
+        "禁止引入新依赖、禁止 #[allow(...)]、禁止在本卡实现 mode→边生成或检环（那是 OD3A 的 dag.rs）。",
+        "禁止给 TaskSpec 加 role 字段（D5b 范畴）、禁止改 kind 白名单（human 扩值是 D4/D7 与 v24 迁移的事）。",
+        "禁止把单测写进本文件之外的位置；禁止新建测试文件。"
+      ],
+      "must_contain": [
+        "pub deps: Vec<usize>,",
+        "不能引用自身",
+        "deps 必须是下标数组",
+        "#[cfg(test)]"
+      ],
+      "max_blocks": 6,
+      "files_allow": [
+        "crates/apiarist-core/src/orchestrator/task_spec.rs"
+      ],
+      "anchors": [
+        "pub struct TaskSpec {",
+        "fn opt_str"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/orchestrator/task_spec.rs",
+          "anchor": "//! 编排子任务声明",
+          "before": 0,
+          "after": 120
+        }
+      ]
+    }
+  ]
+}

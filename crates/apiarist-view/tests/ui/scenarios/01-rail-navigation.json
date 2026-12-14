@@ -1,0 +1,17 @@
+{
+  "name": "rail-navigation",
+  "scene": "rail_only",
+  "steps": [
+    {
+      "op": "dump",
+      "label": "01-initial",
+      "selectors": ["titlebar", "rail-chat", "new-session", "composer-input", "composer-send"]
+    },
+    { "op": "click", "selector": "rail-industry" },
+    { "op": "assert_state", "field": "view", "equals": "industry" },
+    { "op": "dump", "label": "01-industry" },
+    { "op": "click", "selector": "rail-chat" },
+    { "op": "assert_state", "field": "view", "equals": "chat" },
+    { "op": "dump", "label": "01-back-to-chat" }
+  ]
+}

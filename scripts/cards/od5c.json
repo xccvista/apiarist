@@ -1,0 +1,87 @@
+{
+  "cards": [
+    {
+      "card": "编排 D5c",
+      "id": "OD5C",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "新增 RPC orchestration/roles/get|set（角色绑定读写，机械透传到 settings_roles）+ WS 往返测试",
+      "goal": "把 D5a 落地的角色绑定表（`settings_roles`）接通 RPC 面：新增 `orchestration/roles/get`（读当前绑定，未写入时回落内置四档）与 `orchestration/roles/set`（校验后整表覆盖写入，含导入角色包）。dispatch 层是**纯机械透传**——校验/落库/审计全在 `crate::settings_roles`，本卡不重复实现。视图侧不接（后续角色包 UI 用）。",
+      "facts": [
+        "已核实（OD5A 已落盘）：`crates/apiarist-core/src/settings_roles.rs` 提供 `pub const KEY: &str = \"orch.roleBindings\"`、`pub fn builtin() -> Value`、`pub fn validate(v: &Value) -> Result<()>`、`pub fn get(store: &Store) -> Result<Value>`、`pub fn set(store: &Store, v: &Value, author: &str) -> Result<()>`（set 内部已做 validate + settings_set + 审计 `orch.roles.set`，RPC 层**不要**再写审计）。",
+        "已核实：dispatch 域文件的固定形态照抄 `crates/apiarist-core/src/endpoint/dispatch/settings.rs`（38 行，见源码窗口）：模块注释 → `use serde_json::Value; use std::sync::Arc; use super::super::*; use super::UNHANDLED;` → `pub(super) async fn dispatch_xxx(app: &Arc<App>, method: &str, params: &Value, id: Value) -> String` → match 方法名 → 兜底 `_ => UNHANDLED.to_string()`。`result_frame(id, v)` / `error_frame(id, &e.to_string())` 由 `super::super::*` 带入。",
+        "已核实：`crates/apiarist-core/src/endpoint/dispatch/mod.rs`（175 行）两处登记：① 顶部 `mod xxx;` 声明区按字母序；② `dispatch()` 里逐个 `let f = xxx::dispatch_xxx(app, method, params, id.clone()).await; if f != UNHANDLED { return f; }`。`orchestration/roles/*` 与既有 33 个 orchestration/* 分支无前缀冲突，插在 orchestration_status 之后、orchestration_schedule 之前即可。",
+        "已核实：`crates/apiarist-core/tests/endpoint_ws.rs` 现 248 行（门禁 <300，本卡净增 ≤50 行）。文件内已有 `spawn_test_kernel()`（起最小内核：临时库 + 随机端口）、`connect` / `send_text` / `recv_json` 助手；**WS 调用前必须先 `initialize` 握手**（params 带 token），照抄 `session_new_over_ws_roundtrips` 的形状。",
+        "已核实：错误帧断言形状照抄 `unknown_method_returns_error_frame`：`reply[\"error\"][\"message\"].as_str()` 后 `contains(...)`；`settings_roles::validate` 的报错文案是中文（如「角色绑定 version 仅支持 1」）。",
+        "RPC 参数键名（自定，视图未接，以内核为准）：`orchestration/roles/set` 读 `params[\"bindings\"]`（对象）与 `params[\"author\"]`（可选，缺省 \"user\"）；`get` 无参数。响应 = 绑定表本体 `{\"version\":1,\"roles\":[…]}`。"
+      ],
+      "where": "三个文件：① `crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs`（**新建**，~45 行）；② `crates/apiarist-core/src/endpoint/dispatch/mod.rs`（mod 声明 + dispatch 链两处各加几行）；③ `crates/apiarist-core/tests/endpoint_ws.rs`（文件末尾追加 1 个测试，净增 ≤50 行）。",
+      "blocks_hint": [
+        "块①（orchestration_roles.rs，**新建文件**，SEARCH 写 `(new file)`）：模块注释（「dispatch 分支：orchestration/roles——角色绑定读写，校验/落库/审计全在 crate::settings_roles，这里只透传」）→ 导入 `use serde_json::Value; use std::sync::Arc; use super::super::*; use super::UNHANDLED;`（**不要**导入 json! 宏，用不到会有 unused 警告）→ `pub(super) async fn dispatch_orchestration_roles(app: &Arc<App>, method: &str, params: &Value, id: Value) -> String`，match 两臂：`\"orchestration/roles/get\"` => `match crate::settings_roles::get(&app.store) { Ok(v) => result_frame(id, v), Err(e) => error_frame(id, &e.to_string()) }`；`\"orchestration/roles/set\"` => 先 `let bindings = params.get(\"bindings\").cloned().unwrap_or(Value::Null);` 与 `let author = params.get(\"author\").and_then(|v| v.as_str()).unwrap_or(\"user\");`，再 `match crate::settings_roles::set(&app.store, &bindings, author) { Ok(()) => match crate::settings_roles::get(&app.store) { Ok(v) => result_frame(id, v), Err(e) => error_frame(id, &e.to_string()) }, Err(e) => error_frame(id, &e.to_string()) }`；兜底 `_ => UNHANDLED.to_string()`。bindings 为 Null 时由 validate 拒掉（「角色绑定必须是对象」），**不要**在 dispatch 层重复校验。",
+        "块②（mod.rs，mod 声明）：在 `mod orchestration_schedule;` 之前加一行 `mod orchestration_roles;`（字母序 roles < schedule）。",
+        "块③（mod.rs，dispatch 链）：在 orchestration_status 那段（`let f = orchestration_status::dispatch_orchestration_status(...)` 与它的 `if f != UNHANDLED { return f; }`）之后、orchestration_schedule 那段之前，插入同形状四行：`let f = orchestration_roles::dispatch_orchestration_roles(app, method, params, id.clone()).await;` + `if f != UNHANDLED { return f; }`（照抄相邻条目的换行风格）。",
+        "块④（endpoint_ws.rs，文件末尾 `}` 前追加 1 个测试，形状照抄 `session_new_over_ws_roundtrips`）：`#[tokio::test] async fn orch_roles_set_get_roundtrips_over_ws()`——① spawn_test_kernel + connect + initialize 握手（token）+ recv_json；② 调 `orchestration/roles/get`：断言 `reply[\"result\"][\"version\"] == 1` 且 `roles` 数组长度 4（内置四档回落）；③ 调 `orchestration/roles/set`，params `{\"bindings\": {\"version\":1,\"roles\":[{\"role\":\"vision\",\"name_zh\":\"视觉\",\"model\":\"qwen-vl\",\"prompt\":\"看图\",\"source\":\"imported\"}]}}`：断言无 error；④ 再调 get：断言 `roles` 长度 1 且 `roles[0][\"role\"] == \"vision\"`、`roles[0][\"source\"] == \"imported\"`；⑤ 调 set 传 `{\"bindings\": {\"version\":2,\"roles\":[]}}`：断言 `reply[\"error\"][\"message\"]` 含「version」。每个请求 id 递增；断言文案用中文。"
+      ],
+      "forbid": [
+        "禁止改动既有 33 个 orchestration/* 分支与 settings/* 分支的任何一行；禁止改动 RPC 方法名（必须是 `orchestration/roles/get` / `orchestration/roles/set`）。",
+        "禁止在 dispatch 层重复实现校验/审计/落库（一律走 crate::settings_roles）。",
+        "禁止改动 settings_roles.rs、settings.rs 与 endpoint/dispatch 目录之外除 mod.rs 以外的任何文件。",
+        "生产代码禁止 unwrap()/expect()/panic!/todo!()（测试内沿用 endpoint_ws.rs 既有 .expect/panic! 风格允许）。",
+        "禁止引入新依赖、禁止新增 #[allow(...)]、禁止重排 use、禁止顺手格式化无关代码。",
+        "endpoint_ws.rs 净增必须 ≤50 行（文件门禁 <300，现 248 行）；禁止改动该文件既有的 5 个测试与 4 个助手函数。"
+      ],
+      "must_contain": [
+        "mod orchestration_roles;",
+        "dispatch_orchestration_roles",
+        "orchestration/roles/get",
+        "orchestration/roles/set",
+        "orch_roles_set_get_roundtrips_over_ws"
+      ],
+      "max_blocks": 4,
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs",
+        "crates/apiarist-core/src/endpoint/dispatch/mod.rs",
+        "crates/apiarist-core/tests/endpoint_ws.rs"
+      ],
+      "anchors": [
+        "mod orchestration_schedule;",
+        "orchestration_schedule::dispatch_orchestration_schedule(app, method, params, id.clone())",
+        "async fn session_new_over_ws_roundtrips",
+        "pub fn get(store: &Store)",
+        "//! dispatch 分支：settings"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/settings.rs",
+          "anchor": "//! dispatch 分支：settings",
+          "before": 0,
+          "after": 37
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/mod.rs",
+          "anchor": "mod orchestration_schedule;",
+          "before": 3,
+          "after": 3
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/mod.rs",
+          "anchor": "orchestration_schedule::dispatch_orchestration_schedule(app, method, params, id.clone())",
+          "before": 7,
+          "after": 7
+        },
+        {
+          "path": "crates/apiarist-core/tests/endpoint_ws.rs",
+          "anchor": "async fn session_new_over_ws_roundtrips",
+          "before": 2,
+          "after": 24
+        },
+        {
+          "path": "crates/apiarist-core/src/settings_roles.rs",
+          "anchor": "pub fn get(store: &Store)",
+          "before": 2,
+          "after": 18
+        }
+      ]
+    }
+  ]
+}

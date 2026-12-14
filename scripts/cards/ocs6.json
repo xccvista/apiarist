@@ -1,0 +1,96 @@
+{
+  "cards": [
+    {
+      "card": "编排 C6",
+      "id": "OCS6",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "父会话进度通知带最多 3 条终态明细 + 终态白名单两处加互指注释",
+      "goal": "两件事：① `notify_scope_progress` 现在只给计数（`验证通过 N / 失败 M / 共 T`），模型在父会话里看不到**到底是哪些子任务**结束了——补最多 3 条终态明细（子任务标题 + 中文状态），其余仍以计数概括；② 内核终态白名单与视图终态白名单是**两份**，本卡在两份处各加一条互指注释（不改白名单内容）。",
+      "facts": [
+        "已核实：`notify_scope_progress` 在 `crates/apiarist-core/src/orchestrator/notify.rs` 第 61-114 行；计数三连在第 79-84 行（`verified` / `failed` / `terminal`），`summary` 的 `if converged` 二分支在第 90-100 行，消息落库在第 101-112 行（`dedup_key` 为 `orch-notify-{scope_id}-{max_event_seq}`）。",
+        "已核实：`tasks` 变量在第 70 行由 `self.store.list_tasks(project_id, Some(scope_id))?` 得到，元素类型有 `.title` 与 `.status` 两个字段，本卡需要的信息已经在手，**不需要新增任何 store 调用**。",
+        "已核实：内核终态白名单在 `crates/apiarist-core/src/orchestrator/policy.rs` 第 11-13 行 `pub(super) fn is_terminal(status: &str) -> bool { matches!(status, \"verified\" | \"failed\" | \"cancelled\") }`。",
+        "已核实：视图终态白名单在 `crates/apiarist-view/src/ui/app/orch_labels.rs` 第 91-108 行 `pub(crate) fn task_is_terminal(status: &str) -> bool`，它比内核那份**多收了** completed / canceled / done / success / error / timeout / timed_out / stopped / aborted / archived 等历史与外部写入口径，两份**故意不等**，本卡不得改内容。",
+        "已核实：notify.rs 现 231 行、orch_labels.rs 现 255 行，行数门禁上限 300 —— 本卡的增行必须**净增不超过 30 行/文件**。",
+        "已核实：中文状态文案在视图 `orch_labels.rs::task_status_label` 里已有（verified=已验证 / failed=已失败 / cancelled=已取消）。内核侧**没有**这份映射，本卡要在 notify.rs 内部写一个私有的小映射函数，不要跨 crate 引用（apiarist-view 不在 apiarist-core 的依赖里，也绝不能反向依赖）。",
+        "已核实：既有测试 `notify.rs::terminal_event_notifies_parent_session` 已经建了「父会话 + scope + 带 parent 的子任务 + 一条 task.verified 事件」，本卡只需在这个测试里追加断言，不需要新建测试基座。",
+        "已核实：`notify.rs` 底部 `#[cfg(test)] mod tests` 已有 3 个用例（first_run_baselines_without_notifying / terminal_event_notifies_parent_session / scope_without_parent_session_is_skipped），一律不得删改。",
+        "已核实（**上一轮就是在这里踩坑**）：`create_task` 建出来的任务初始 status 是 `pending`，而明细只列**终态**任务 —— 所以既有的 `terminal_event_notifies_parent_session` 只追加了 `append_task_event(task.verified)` 事件、**没有改任务行的 status**，若直接断言消息含「已验证」必然失败。正确做法是在该测试里先调 `store.finish_task(&task.id, \"verified\", None)` 把任务行真正置为终态，再 drain。",
+        "已核实：`Store::finish_task(id, status, verdict)` 在 `crates/apiarist-core/src/state/orchestration_task_lifecycle.rs` 第 52-65 行，SQL 条件是 `WHERE id = ?1 AND status NOT IN ('verified','failed','cancelled')`，因此对 `pending` 任务直接调它就能进终态，不需要先置 running。",
+        "已核实：`status_zh` 的 `_ => status` 分支**不能**写成 `status.to_owned().leak()` —— 那是无界内存泄漏，且返回类型对不上 `&'static str` 的语义。正确写法是让 match 的最后一个臂返回一个 `'static` 兜底串，例如把入参改为返回 `String`，或保留 `&'static str` 返回类型但用 `_ => \"其它\"`。**本卡要求签名保持 `fn status_zh(status: &str) -> &'static str`，最后一条臂写 `_ => \"其它\"`**。"
+      ],
+      "where": "三个文件：① `crates/apiarist-core/src/orchestrator/notify.rs`（加私有中文状态映射 + summary 追加明细 + 扩展既有测试断言）；② `crates/apiarist-core/src/orchestrator/policy.rs`（只加一行互指注释）；③ `crates/apiarist-view/src/ui/app/orch_labels.rs`（只加一行互指注释）。",
+      "blocks_hint": [
+        "块①（`notify.rs`，新增私有映射函数）：在 `impl Orchestrator` 块**之后**、`#[cfg(test)]` 之前，加一个文件私有函数 `fn status_zh(status: &str) -> &'static str`，match 四个臂：`\"verified\" => \"已验证\"`、`\"failed\" => \"已失败\"`、`\"cancelled\" => \"已取消\"`、`_ => status`（表外值原样回显，不伪装）。上面写一行 `///` 中文文档注释说明「通知明细用的中文状态；表外值原样回显，与视图 orch_labels.rs::task_status_label 同口径」。",
+        "块②（`notify.rs`，summary 追加明细）：在现有 `let summary = if converged { … } else { … };` 之后、`self.store.add_message_typed(…)` 之前，插入一段生成明细的代码并把它拼到 summary 后面。要求：① 取终态任务 = `tasks.iter().filter(|t| matches!(t.status.as_str(), \"verified\" | \"failed\" | \"cancelled\"))`（**与第 81-84 行 `terminal` 那个 filter 逐字同口径**）；② `.take(3)`；③ 每条格式化为 `· {标题}：{status_zh(状态)}`；④ 标题里的换行与竖线用空格替掉（用 `str::replace` 把 `'\\n'` 换成 `' '`，不要用正则、不要引新依赖）；⑤ 若终态任务数 > 3，末尾追加一条 `· 另有 N 项终态未列出`（N = 终态数 - 3）；⑥ 终态任务数为 0 时**不追加任何内容**，summary 与现在逐字节一致；⑦ 最终把明细接在原 summary 之后，形如 `原summary\\n明细行1\\n明细行2`。用 `String` 拼，`push_str`。",
+        "块③（`notify.rs`，扩展既有测试）：在 `terminal_event_notifies_parent_session` 测试里，**在 `orch.drain_parent_notifications();`（第二次那一次）之前**插入一行 `store.finish_task(&task.id, \"verified\", None).unwrap();` —— 必须先把任务行真正置为终态，否则明细里没有它。然后在该测试末尾那条 `assert!(msgs.iter().any(... contains(\"编排进度\")))` **之后追加**一条断言：找到那条 `kind == \"system\"` 且含「编排进度」的消息，断言它的内容同时含子任务标题「子任务」与中文状态「已验证」。不得删改这个测试的任何既有行，也不得改子任务标题。",
+        "块③b（`notify.rs`，`status_zh` 兜底臂）：`status_zh` 的最后一个 match 臂必须写 `_ => \"其它\"`。**严禁**写 `status.to_owned().leak()` 或任何 `leak()` 调用 —— 那是无界内存泄漏，评审会直接打回。",
+        "块④（`policy.rs`，互指注释）：在 `pub(super) fn is_terminal` 上方那三行 `//!` 模块文档之后、`use` 之前**不能插**（会打乱 use 顺序）。正确做法：直接加在 `pub(super) fn is_terminal(status: &str) -> bool {` 这一行的**上面一行**，写一条 `///` 注释：`/// 内核终态白名单。另一份在 crates/apiarist-view/src/ui/app/orch_labels.rs::task_is_terminal（视图那份多收历史与外部写入口径，故意不等）——改这里必须同步复核那边。`",
+        "块⑤（`orch_labels.rs`，互指注释）：在 `pub(crate) fn task_is_terminal(status: &str) -> bool {` 上面**现有的那条 `///` 注释**（「任务是否已终态：决定 task 行显示…内核 `tasks.status` 只有 8 个取值…」）**末尾追加一句**：`另一份在 crates/apiarist-core/src/orchestrator/policy.rs::is_terminal（内核那份只收 verified/failed/cancelled）——改这里必须同步复核那边。` 保持原有两行不动，只在其后加新行。"
+      ],
+      "forbid": [
+        "禁止改动 notify 的**触发机制**：`drain_parent_notifications` 的游标逻辑、`by_scope` 聚合、`dedup_key` 格式、首跑建基线不回补 —— 一个字都不许动。",
+        "禁止改动 `dedup_key` 的拼接格式（`orch-notify-{scope_id}-{max_event_seq}`）。",
+        "禁止改动 `notify.rs` 底部 `#[cfg(test)] mod tests` 里任何既有用例（只允许在 `terminal_event_notifies_parent_session` 末尾追加断言）。",
+        "禁止改动 `policy.rs::is_terminal` 与 `orch_labels.rs::task_is_terminal` 的**白名单内容** —— 本卡只加注释。",
+        "禁止改 `orch_labels.rs` 里任何其它函数、任何 UI 文案、任何 selector。",
+        "禁止新增依赖、新增 `#[allow(...)]`、重排 `use`、格式化无关代码。",
+        "禁止让 `apiarist-core` 引用 `apiarist-view`（依赖方向是反的，会直接编译失败）。",
+        "禁止用 `unwrap()` / `expect()` / `panic!()`（测试代码内的 `.unwrap()` 沿用既有写法即可）。",
+        "禁止改动 summary 里既有的计数文案与格式（`[编排进度]「{}」已收敛（{}）：验证通过 {verified} / 失败 {failed} / 共 {total}。` 与另一半）。"
+      ],
+      "must_contain": [
+        "fn status_zh(status: &str) -> &'static str",
+        "orchestrator/policy.rs::is_terminal",
+        "orchestrator/policy.rs",
+        "finish_task(&task.id"
+      ],
+      "max_blocks": 6,
+      "files_allow": [
+        "crates/apiarist-core/src/orchestrator/notify.rs",
+        "crates/apiarist-core/src/orchestrator/policy.rs",
+        "crates/apiarist-view/src/ui/app/orch_labels.rs"
+      ],
+      "anchors": [
+        "let summary = if converged {",
+        "pub(super) fn is_terminal(status: &str) -> bool {",
+        "pub(crate) fn task_is_terminal(status: &str) -> bool {",
+        "fn terminal_event_notifies_parent_session()",
+        "use serde_json::Value;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/orchestrator/notify.rs",
+          "anchor": "let summary = if converged {",
+          "before": 34,
+          "after": 22
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/notify.rs",
+          "anchor": "fn terminal_event_notifies_parent_session()",
+          "before": 2,
+          "after": 55
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/notify.rs",
+          "anchor": "impl Orchestrator {",
+          "before": 12,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/policy.rs",
+          "anchor": "pub(super) fn is_terminal(status: &str) -> bool {",
+          "before": 8,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/orch_labels.rs",
+          "anchor": "pub(crate) fn task_is_terminal(status: &str) -> bool {",
+          "before": 10,
+          "after": 20
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "name": "settings-read-write",
+  "scene": "rail_only",
+  "replies": {
+    "settings/get": {
+      "schema": [
+        { "key": "assets.trashWindowDays", "kind": "int", "default": "7", "min": 1, "max": 30, "open": false, "note": "回收站保留期（天）" },
+        { "key": "assets.coldArchiveDays", "kind": "int", "default": "30", "min": 7, "max": 90, "open": false, "note": "冷归档保留期（天）" },
+        { "key": "auth.persistGrants", "kind": "bool", "default": "false", "open": false, "note": "跨内核重启续用授权记忆" }
+      ],
+      "values": {
+        "assets.trashWindowDays": 7,
+        "assets.coldArchiveDays": 30,
+        "auth.persistGrants": true
+      }
+    },
+    "settings/update": {
+      "schema": [],
+      "values": {
+        "assets.trashWindowDays": 7,
+        "assets.coldArchiveDays": 30,
+        "auth.persistGrants": true
+      }
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "assert_no_rpc", "method": "settings/get" },
+
+    { "op": "click", "selector": "rail-settings" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/get" },
+
+    { "op": "assert_selector", "selector": "setting-auth.persistGrants", "present": true },
+    { "op": "assert_selector", "selector": "setting-toggle-auth.persistGrants", "present": true },
+    { "op": "assert_selector", "selector": "setting-input-assets.coldArchiveDays", "present": true },
+    { "op": "assert_selector", "selector": "setting-step-assets.coldArchiveDays-inc", "present": true },
+    { "op": "assert_selector", "selector": "setting-step-assets.coldArchiveDays-dec", "present": true },
+    { "op": "assert_selector", "selector": "setting-tier-assets.trashWindowDays-30", "present": true },
+    { "op": "assert_selector", "selector": "setting-reset-assets.trashWindowDays", "present": true },
+    { "op": "assert_selector", "selector": "settings-restore-defaults", "present": true },
+    { "op": "assert_selector", "selector": "settings-permissions", "present": true },
+    { "op": "dump", "label": "05-settings-initial", "selectors": [
+      "view-settings", "settings-scroll",
+      "setting-auth.persistGrants", "setting-toggle-auth.persistGrants",
+      "setting-input-assets.trashWindowDays", "setting-input-assets.coldArchiveDays",
+      "setting-step-assets.trashWindowDays-inc", "setting-step-assets.trashWindowDays-dec",
+      "setting-step-assets.coldArchiveDays-inc", "setting-step-assets.coldArchiveDays-dec",
+      "setting-tier-assets.trashWindowDays-30",
+      "setting-reset-assets.trashWindowDays", "setting-reset-assets.coldArchiveDays",
+      "settings-restore-defaults", "settings-permissions"
+    ] },
+
+    { "op": "click", "selector": "setting-toggle-auth.persistGrants" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "auth.persistGrants": false } } },
+
+    { "op": "click", "selector": "setting-step-assets.coldArchiveDays-inc" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.coldArchiveDays": 31 } } },
+
+    { "op": "click", "selector": "setting-step-assets.coldArchiveDays-dec" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.coldArchiveDays": 29 } } },
+
+    { "op": "click", "selector": "setting-tier-assets.trashWindowDays-30" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.trashWindowDays": 30 } } },
+
+    { "op": "click", "selector": "setting-step-assets.trashWindowDays-inc" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.trashWindowDays": 8 } } },
+    { "op": "assert_no_rpc", "method": "settings/update", "params": { "values": { "assets.trashWindowDays": 31 } } },
+
+    { "op": "click", "selector": "setting-reset-assets.coldArchiveDays" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.coldArchiveDays": 30 } } },
+
+    { "op": "type_text", "selector": "setting-input-assets.coldArchiveDays", "text": "120" },
+    { "op": "press", "keys": "enter" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "settings/update", "params": { "values": { "assets.coldArchiveDays": 90 } } },
+    { "op": "assert_no_rpc", "method": "settings/update", "params": { "values": { "assets.coldArchiveDays": 120 } } },
+
+    { "op": "dump", "label": "05-settings-after-writes", "selectors": [
+      "view-settings", "settings-scroll",
+      "setting-auth.persistGrants", "setting-toggle-auth.persistGrants",
+      "setting-input-assets.trashWindowDays", "setting-input-assets.coldArchiveDays",
+      "setting-step-assets.trashWindowDays-inc", "setting-step-assets.trashWindowDays-dec",
+      "setting-step-assets.coldArchiveDays-inc", "setting-step-assets.coldArchiveDays-dec",
+      "setting-tier-assets.trashWindowDays-30",
+      "setting-reset-assets.trashWindowDays", "setting-reset-assets.coldArchiveDays",
+      "settings-restore-defaults", "settings-permissions"
+    ] }
+  ]
+}

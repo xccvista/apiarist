@@ -1,0 +1,196 @@
+{
+  "name": "orch-create-dag-flow",
+  "scene": "rail_only",
+  "note": "C5c 主验收：新建面板 → 切 custom → 加 3 行子任务 → 第 1 行绑角色（role）、第 2 行依赖第 1 行（deps=0）、第 3 行 kind 两击切到 human 并填 ask（question / options 中文逗号分隔 / branches JSON）→ 提交 → scope/create 的 tasks[] 精确携带 role / deps / ask（空 model / 空 role / 空 deps 省略，command 仅 command 行）→ 刷新后 scope 卡与 3 条 task 行（kind 徽标，human 行显示「人工」）出现。orchestration/status 按次序应答：前两次（emit_ready / 进编排页）回空 scope，创建后的第三次耗尽次序表回落 replies 的创建后快照。deps 非法 / branches JSON 非法的整形错误路径由 orch_create_submit.rs 单测覆盖（场景无清字段操作，负路径会污染正路径现场）。",
+  "replies": {
+    "project/list": {
+      "projects": [
+        {
+          "id": "p1",
+          "name": "P1",
+          "path": "/tmp/apiarist-harness-w1",
+          "current": true
+        }
+      ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": {
+        "name": "P1"
+      },
+      "openScopes": 1,
+      "runningTasks": 0,
+      "awaitingTasks": 0,
+      "verifiedTasks": 0,
+      "scopes": [
+        {
+          "id": "sc1",
+          "status": "running",
+          "name": "DAG 编排",
+          "task_total": 3,
+          "task_terminal": 0,
+          "concurrency": 1,
+          "join_semantics": "all",
+          "mode": "custom",
+          "control_mode": "auto"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "status": "pending",
+          "epoch": 1,
+          "title": "调研行业背景",
+          "kind": "llm",
+          "watchdog": "normal"
+        },
+        {
+          "id": "t2",
+          "status": "pending",
+          "epoch": 1,
+          "title": "起草大纲",
+          "kind": "llm",
+          "watchdog": "normal"
+        },
+        {
+          "id": "t3",
+          "status": "pending",
+          "epoch": 1,
+          "title": "评审定稿",
+          "kind": "human",
+          "watchdog": "normal"
+        }
+      ],
+      "events": [],
+      "scheduler": {
+        "state": "idle",
+        "modelCalls": 0
+      }
+    },
+    "orchestration/schedule/list": {
+      "schedules": []
+    },
+    "orchestration/scope/create": {
+      "scope": {
+        "id": "sc1",
+        "name": "DAG 编排"
+      },
+      "projectId": "p1"
+    }
+  },
+  "reply_seqs": {
+    "orchestration/status": [
+      {
+        "project": {
+          "name": "P1"
+        },
+        "openScopes": 0,
+        "runningTasks": 0,
+        "awaitingTasks": 0,
+        "verifiedTasks": 0,
+        "scopes": [],
+        "tasks": [],
+        "events": [],
+        "scheduler": {
+          "state": "idle",
+          "modelCalls": 0
+        }
+      },
+      {
+        "project": {
+          "name": "P1"
+        },
+        "openScopes": 0,
+        "runningTasks": 0,
+        "awaitingTasks": 0,
+        "verifiedTasks": 0,
+        "scopes": [],
+        "tasks": [],
+        "events": [],
+        "scheduler": {
+          "state": "idle",
+          "modelCalls": 0
+        }
+      }
+    ]
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+    { "op": "click", "selector": "orch-create-toggle" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-add", "present": true },
+
+    { "op": "click", "selector": "orch-create-mode-custom" },
+    { "op": "park" },
+
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-0", "present": true },
+    { "op": "assert_state", "field": "orch_create_tasks", "equals": 1 },
+    { "op": "type_text", "selector": "orch-task-row-title-0", "text": "调研行业背景" },
+    { "op": "assert_selector", "selector": "orch-task-row-deps-0", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-row-role-0", "present": true },
+    { "op": "type_text", "selector": "orch-task-row-role-0", "text": "research" },
+
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "type_text", "selector": "orch-task-row-title-1", "text": "起草大纲" },
+    { "op": "type_text", "selector": "orch-task-row-deps-1", "text": "0" },
+
+    { "op": "click", "selector": "orch-task-add" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_create_tasks", "equals": 3 },
+    { "op": "type_text", "selector": "orch-task-row-title-2", "text": "评审定稿" },
+
+    { "op": "click", "selector": "orch-task-row-kind-2" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-command-2", "present": true },
+    { "op": "click", "selector": "orch-task-row-kind-2" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "orch-task-row-command-2", "present": false },
+    { "op": "assert_selector", "selector": "orch-task-row-ask-question-2", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-row-ask-options-2", "present": true },
+    { "op": "assert_selector", "selector": "orch-task-row-ask-branches-2", "present": true },
+    { "op": "type_text", "selector": "orch-task-row-ask-question-2", "text": "是否继续" },
+    { "op": "type_text", "selector": "orch-task-row-ask-options-2", "text": "继续，调整" },
+    {
+      "op": "type_text",
+      "selector": "orch-task-row-ask-branches-2",
+      "text": "{\"继续\":[{\"title\":\"收尾归档\"}]}"
+    },
+
+    { "op": "click", "selector": "orch-create-submit" },
+    { "op": "park" },
+    {
+      "op": "assert_rpc",
+      "method": "orchestration/scope/create",
+      "params": {
+        "tasks": [
+          { "title": "调研行业背景", "kind": "llm", "role": "research" },
+          { "title": "起草大纲", "kind": "llm", "deps": [0] },
+          {
+            "title": "评审定稿",
+            "kind": "human",
+            "ask": {
+              "question": "是否继续",
+              "options": ["继续", "调整"],
+              "branches": { "继续": [{ "title": "收尾归档" }] }
+            }
+          }
+        ]
+      }
+    },
+
+    { "op": "assert_selector", "selector": "orch-create-submit", "present": false },
+    { "op": "assert_selector", "selector": "scope-card-sc1", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t2", "present": true },
+    { "op": "assert_selector", "selector": "task-kind-t3", "present": true },
+    { "op": "assert_state", "field": "orch_selected_scope", "equals": "sc1" },
+
+    { "op": "dump", "label": "24-after-create" }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "batch": "W23",
+  "note": "会话 Tab W23（#139 授权僵尸卡片 + #50②）：生产代码全部由编排者手写并通过编译——`Broker` 新增进程内广播总线（`permission/types.rs` 的 `out`、`permission/notify.rs` 的 `resolved_frame` / `notify_channel` / `Broker::subscribe` / `Broker::broadcast_notify`）、`permission/grants.rs` 两个构造器建通道、`permission/ask.rs` 的超时/取消收尾与 `reply` 成功后广播、`endpoint/ws.rs` 每条连接订阅一帧转发。本批只补测试：三个测试文件骨架已由编排者建好、已编译通过，模型只在指定文件的指定位置**追加**用例。",
+  "cards": [
+    {
+      "id": "J55",
+      "crate": "apiarist-core",
+      "title": "tests_notify 追加 3 个用例（reply 广播到达每个订阅端、未知 id 不广播、无订阅端不报错）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/permission/tests_notify.rs"
+      ],
+      "anchors": [
+        "fn insert_pending",
+        "mod tests"
+      ],
+      "goal": "在已有测试文件的 `mod tests` 末尾追加 3 个 #[test]，验证 `Broker::reply` 成功后会把 `permission/resolved` 广播给所有订阅端。既有 helper `insert_pending`、既有用例 `resolved_frame_is_a_jsonrpc_notification` 必须原样保留，一个字符都不改。",
+      "facts": [
+        "文件里已有 helper `pub(crate) fn insert_pending(broker: &Broker, id: &str) -> tokio::sync::oneshot::Receiver<Decision>`：它往 `broker.pending` 塞一条待裁定请求并返回裁定接收端。**照它写，不要新造 helper**，调用形如 `let _decision_rx = insert_pending(&broker, \"req-9\");`（未使用的接收端必须用下划线前缀命名，否则会有 unused 警告）。",
+        "`Broker::new()` 是纯内存构造（无 store），`broker.reply(id, decision)` 返回 `Result<()>`；id 不存在时返回 `Err`。",
+        "`broker.subscribe()` 返回 `tokio::sync::broadcast::Receiver<String>`，**同步**读取用 `rx.try_recv()`，返回 `Result<String, tokio::sync::broadcast::error::TryRecvError>`；没帧时是 `Err(TryRecvError::Empty)`。",
+        "广播帧就是 `permission/resolved` 通知：`{\"jsonrpc\":\"2.0\",\"method\":\"permission/resolved\",\"params\":{\"requestId\":\"...\",\"reason\":\"...\"}}`。`reply` 成功时 `reason` 恒为 `\"resolved\"`。解析用 `serde_json::from_str::<serde_json::Value>(&frame)`，判等用 `assert_eq!(v[\"params\"][\"reason\"], serde_json::json!(\"resolved\"))`。",
+        "`Decision` 的变体是 `AllowOnce` / `AllowSession` / `Deny`（`use` 已由文件顶部 `use super::*;` 引入，`Broker`、`Decision` 都在作用域里，**不要再写 use 行**）。",
+        "断言消息一律简体中文；禁止 `unwrap()`，测试里统一 `.expect(\"中文说明\")`。"
+      ],
+      "goal_constraints": [
+        "只追加 3 个用例，不修改既有 helper 与既有用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动 mod 声明、不改其它文件。",
+        "禁止 `unwrap()` / `panic!` / `todo!` / `unimplemented!` / `unsafe` / `let _ =`。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-core/src/permission/tests_notify.rs（在 `mod tests` 的最后一个用例之后、该模块的闭合大括号之前追加）",
+      "blocks_hint": [
+        "第一个用例 `reply_broadcasts_resolved_to_every_subscriber`：`let broker = Broker::new();` → `let mut rx_a = broker.subscribe(); let mut rx_b = broker.subscribe();` → `let _decision_rx = insert_pending(&broker, \"req-9\");` → `broker.reply(\"req-9\", Decision::AllowOnce).expect(\"裁定应成功\");`。然后对 `rx_a`、`rx_b` **各**取一帧：`let frame_a = rx_a.try_recv().expect(\"订阅端 A 应收到广播帧\");`，解析成 `serde_json::Value`，断言 `v[\"method\"] == serde_json::json!(\"permission/resolved\")`、`v[\"params\"][\"requestId\"] == serde_json::json!(\"req-9\")`、`v[\"params\"][\"reason\"] == serde_json::json!(\"resolved\")`，并对 `rx_b` 重复同样三条断言（两个订阅端都收到才算广播成立）。",
+        "第二个用例 `unknown_request_reply_broadcasts_nothing`：`let broker = Broker::new(); let mut rx = broker.subscribe();` → `assert!(broker.reply(\"ghost\", Decision::Deny).is_err(), \"未知 requestId 的 reply 必须报错\");` → `assert!(matches!(rx.try_recv(), Err(tokio::sync::broadcast::error::TryRecvError::Empty)), \"失败的裁定不得广播\"));` 注意括号数量要正确。",
+        "第三个用例 `reply_is_ok_without_any_subscriber`：`let broker = Broker::new();`（**不**调用 subscribe）→ `let _decision_rx = insert_pending(&broker, \"req-solo\");` → `broker.reply(\"req-solo\", Decision::Deny).expect(\"没有已连窗口时裁定仍应成功\");`。doc 注释一行写明「没有客户端连着内核时通知没人收，不是失败：终态已落库」。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "reply_broadcasts_resolved_to_every_subscriber",
+        "unknown_request_reply_broadcasts_nothing",
+        "reply_is_ok_without_any_subscriber",
+        "insert_pending",
+        "try_recv",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/permission/tests_notify.rs",
+          "anchor": "fn insert_pending",
+          "before": 8,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-core/src/permission/notify.rs",
+          "anchor": "pub(crate) fn resolved_frame",
+          "before": 6,
+          "after": 30
+        }
+      ]
+    },
+    {
+      "id": "J56",
+      "crate": "apiarist-core",
+      "title": "permission_notify 端到端追加 1 个用例：一条连接裁定，另一条连接必须收到 resolved 通知",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/tests/permission_notify.rs"
+      ],
+      "anchors": [
+        "fn spawn_kernel",
+        "reply_to_unknown_request_returns_error_frame"
+      ],
+      "goal": "在已有端到端测试文件末尾追加 1 个 #[tokio::test]，证明「A 连接裁定 → B 连接收到 permission/resolved」。既有 helper（`spawn_kernel` / `connect` / `send_text` / `handshake` / `recv_json`）与既有用例必须原样保留，一个字符都不改。",
+      "facts": [
+        "`async fn spawn_kernel() -> (String, String, Arc<apiarist_core::endpoint::App>)` 返回 `(ws 地址, token, app)`；`app.broker` 是 `Arc<apiarist_core::permission::Broker>`。",
+        "内核发起一次授权询问的签名：`app.broker.ask(req, &need, &out_tx, &mut cancel_rx).await`，返回 `AskResult`（变体 `Decision(Decision)` / `Cancelled`）。`ask` 会**一直等**到有人裁定，所以必须放进 `tokio::spawn`。",
+        "`apiarist_core::permission::PermissionRequest` 的字段（全部 pub）：`id: String`、`session_id: String`、`kind: &'static str`、`summary: String`、`detail: String`、`scope: String`。`apiarist_core::permission::Need` 用 `Need::Exec` 最简单。`out_tx` 是 `tokio::sync::mpsc::Sender<String>`，`cancel_rx` 是 `tokio::sync::watch::Receiver<bool>`（`ask` 要 `&mut`，所以在 spawn 的 async 块里先 `let mut cancel_rx = cancel_rx;`）。",
+        "需要 `use apiarist_core::permission::{AskResult, Decision, Need, PermissionRequest};` —— 文件顶部现有 use 里**没有**这几个，请在文件已有 use 组的末尾补一行（这是本卡唯一允许改动既有区域的地方）。",
+        "轮询同步点：`permission/requests` RPC（`{\"jsonrpc\":\"2.0\",\"id\":N,\"method\":\"permission/requests\",\"params\":{\"state\":\"pending\"}}`）返回 `{\"result\":{\"requests\":[{\"requestId\":\"...\", ...}]}}`。**必须**先轮询到本用例的 requestId 出现在 requests 里，再发 `permission/reply`，否则会和 `ask` 的落库竞态。",
+        "裁定 RPC：`{\"jsonrpc\":\"2.0\",\"id\":M,\"method\":\"permission/reply\",\"params\":{\"requestId\":\"...\",\"decision\":\"allow_once\"}}`。",
+        "`recv_json` 一次只读一帧；握手已消费 initialize 响应，所以 B 连接读到的下一帧就应当是通知帧。"
+      ],
+      "goal_constraints": [
+        "只追加 1 个用例（外加文件顶部那 1 行 use），不修改既有 helper 与既有用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不改其它文件。",
+        "禁止 `unwrap()` / `todo!` / `unimplemented!` / `unsafe`；`.expect(\"中文说明\")` 沿用文件既有写法。",
+        "轮询用 `tokio::time::sleep(std::time::Duration::from_millis(20))` 间隔、最多 50 次，超时用 `panic!` 之外的写法：直接 `assert!(found, \"...\")` 收尾。",
+        "文件总行数保持 < 300 行。",
+        "禁止这样写：`let ack = recv_json(&mut a).await;` 然后直接断言 `ack[\"id\"] == json!(99)` —— A 很可能先读到通知帧（通知帧没有 `id`，取出来是 `Null`），这是上一轮 J56 失败的真实原因。"
+      ],
+      "where": "crates/apiarist-core/tests/permission_notify.rs（在既有用例之后、文件末尾追加）",
+      "blocks_hint": [
+        "用例名 `resolved_notification_reaches_every_connected_window`；doc 注释一行写明「#139：A 窗口点了允许，B 窗口的授权卡不能继续停在等待确认」。",
+        "骨架顺序：`let (ws, token, app) = spawn_kernel().await;` → `let mut a = connect(&ws).await; handshake(&mut a, &token).await;` → `let mut b = connect(&ws).await; handshake(&mut b, &token).await;`（**两条连接都必须先握手**，未握手的连接不会收到通知）。",
+        "然后 spawn 一次内核侧询问：`let (out_tx, _out_rx) = tokio::sync::mpsc::channel::<String>(8); let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false); let broker = app.broker.clone(); let rid = \"req-broadcast\".to_string(); let asked = tokio::spawn(async move { let mut cancel_rx = cancel_rx; broker.ask(PermissionRequest { id: rid, session_id: \"s-notify\".into(), kind: \"exec\", summary: \"执行命令\".into(), detail: \"cargo test\".into(), scope: \"exec\".into() }, &Need::Exec, &out_tx, &mut cancel_rx).await });`（`rid` 直接以 `String` 移入即可）。",
+        "同步点：用变量 `let mut found = false;` 与 `for _ in 0..50 { ... }` 循环，每轮从 A 连接发一次 `permission/requests`（id 递增，比如从 10 开始自增），`recv_json(&mut a)` 读回应答，若 `v[\"result\"][\"requests\"]` 数组里存在 `item[\"requestId\"] == json!(\"req-broadcast\")` 就置 `found = true` 并 `break`，否则 sleep 20ms；循环后 `assert!(found, \"内核应先登记该待审批项\");`。",
+        "裁定：`send_text(&mut a, &json!({\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"permission/reply\",\"params\":{\"requestId\":\"req-broadcast\",\"decision\":\"allow_once\"}}).to_string()).await;`。**A 连接自己也在广播范围内**，它会同时拿到「应答帧」和「通知帧」，两者到达顺序不保证（同一个 `tokio::select!` 循环），所以必须**循环读**：`let mut ack = serde_json::Value::Null; for _ in 0..4 { let v = recv_json(&mut a).await; if v[\"id\"] == json!(99) { ack = v; break; } }`，再 `assert_eq!(ack[\"id\"], json!(99), \"A 连接应拿到 reply 的应答帧\");` 与 `assert!(ack.get(\"error\").is_none(), \"裁定不应报错：{ack}\");`。",
+        "关键断言：B 也只保证能收到这一帧，用循环读跳过任何无关帧：`let mut note = serde_json::Value::Null; for _ in 0..4 { let v = recv_json(&mut b).await; if v[\"method\"] == json!(\"permission/resolved\") { note = v; break; } }`；然后断言 `note[\"method\"] == json!(\"permission/resolved\")`、`note[\"params\"][\"requestId\"] == json!(\"req-broadcast\")`、`note[\"params\"][\"reason\"] == json!(\"resolved\")`，并把整帧打进断言消息里。",
+        "收尾：`match asked.await.expect(\"询问任务应正常结束\") { AskResult::Decision(Decision::AllowOnce) => {} other => assert!(false, \"裁定应送达询问方，实际：{other:?}\") }`。若 `AskResult` 没有派生 `Debug` 导致 `{other:?}` 编不过，就改成 `AskResult::Decision(_) => {}` 与 `AskResult::Cancelled => assert!(false, \"本轮不应被取消\")` 两条分支。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow"
+      ],
+      "must_contain": [
+        "resolved_notification_reaches_every_connected_window",
+        "permission/requests",
+        "permission/reply",
+        "permission/resolved",
+        "AskResult",
+        "#[tokio::test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/tests/permission_notify.rs",
+          "anchor": "async fn recv_json",
+          "before": 2,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-core/src/permission/ask.rs",
+          "anchor": "pub async fn ask",
+          "before": 6,
+          "after": 20
+        }
+      ]
+    },
+    {
+      "id": "J57",
+      "crate": "apiarist-view",
+      "title": "tests_card_labels 追加 2 个用例：cancelled 独立成档、未知状态回落已拒绝",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_card_labels.rs"
+      ],
+      "anchors": [
+        "mod card_label_tests",
+        "approved_states_are_distinct"
+      ],
+      "goal": "在已有测试文件末尾追加 2 个 #[test]，验证授权卡档位函数 `approval_status_label` 把 `cancelled` 与「已拒绝」分开。既有用例 `approved_states_are_distinct` 与既有 use 行必须原样保留，一个字符都不改。",
+      "facts": [
+        "被测函数：`crate::ui::app::message_card_simple::approval_status_label(status: &str) -> &'static str`，文件顶部已 `use crate::ui::app::message_card_simple::approval_status_label;`，**不要再写 use 行**。",
+        "它的完整档位表（顺序无关）：`\"pending\"` → `\"等待确认\"`；`\"once\"` → `\"已允许一次\"`；`\"session\"` → `\"本会话已允许\"`；`\"timeout\"` → `\"超时 · 按拒绝处理\"`；`\"cancelled\"` → `\"已取消\"`；其余任意字符串 → `\"已拒绝\"`。",
+        "`\"timeout\"` 与 `\"cancelled\"` 是内核直接写入的状态词，不来自用户裁定；`\"cancelled\"` 表示本轮取消后裁定作废，**不是**用户点了拒绝，所以两者都不能显示成「已拒绝」。",
+        "断言消息一律简体中文；测试文件里 `.expect()` 用不到，只做 `assert_eq!` 即可。"
+      ],
+      "goal_constraints": [
+        "只追加 2 个用例，不修改既有用例与 use 行的任何字符。",
+        "不新增依赖、不加 #[allow]、不动 mod 声明、不改其它文件。",
+        "禁止 `unwrap()` / `panic!` / `todo!` / `unimplemented!` / `unsafe` / `let _ =`。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-view/src/ui/tests_card_labels.rs（在 `mod card_label_tests` 的最后一个用例之后、该模块的闭合大括号之前追加）",
+      "blocks_hint": [
+        "第一个用例 `cancelled_is_not_denied`：断言 `approval_status_label(\"cancelled\") == \"已取消\"`；断言 `approval_status_label(\"timeout\") == \"超时 · 按拒绝处理\"`；再断言两者都不等于 `\"已拒绝\"`（写成 `assert_ne!(approval_status_label(\"cancelled\"), approval_status_label(\"deny\"));` 并把原因写进断言消息：取消与拒绝是两回事，用户不能被告知是自己拒的）。",
+        "第二个用例 `unknown_state_falls_back_to_denied`：断言 `approval_status_label(\"whatever\") == \"已拒绝\"` 与 `approval_status_label(\"\") == \"已拒绝\"`，doc 注释一行写明「内核只写这五个档位，其余一律按已拒绝显示，不留空白」。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "cancelled_is_not_denied",
+        "unknown_state_falls_back_to_denied",
+        "已取消",
+        "approval_status_label",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/tests_card_labels.rs",
+          "anchor": "approved_states_are_distinct",
+          "before": 8,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_card_simple.rs",
+          "anchor": "pub(crate) fn approval_status_label",
+          "before": 6,
+          "after": 14
+        }
+      ]
+    }
+  ]
+}

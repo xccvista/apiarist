@@ -1,0 +1,47 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J22（清单 #48/#46 的纯函数层）：工具卡要把 MCP 工具标出来源。内核把 MCP 工具注册成 `{server}__{tool}`（crates/apiarist-core/src/mcp/registry/discovery.rs:119，且与内建工具同名会硬排除），内建工具名不含 `__`，所以视图侧可以从工具名直接拆出 server。本卡只落一个可单测的纯函数 mcp_tool_source 并补单测；渲染接线由编排者在 message_card_simple.rs 手写，本卡不碰渲染文件、不引入依赖。",
+  "cards": [
+    {
+      "id": "J22",
+      "crate": "apiarist-view",
+      "title": "工具名拆 MCP 来源的纯函数 mcp_tool_source",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/parse_tool.rs", "crates/apiarist-view/src/ui/tests_parse.rs"],
+      "anchors": ["        params.get(\"output\").and_then(|v| v.as_str()),"],
+      "goal": "在 crates/apiarist-view/src/ui/parse_tool.rs 末尾新增一个纯函数 mcp_tool_source，并在 crates/apiarist-view/src/ui/tests_parse.rs 补一个单测。除此之外不改任何文件、不改任何既有函数、不碰渲染代码。",
+      "facts": [
+        "内核事实：crates/apiarist-core/src/mcp/registry/discovery.rs:119 是 `let full = format!(\"{name}__{tool}\");`（name=server 名、tool=server 自报的工具名），注册给模型的工具名就是这个 full name；工具名本身只允许 [A-Za-z0-9_.-]，server 名来自配置，因此**第一个** `__` 之前是 server、其后整个剩余部分是 tool（工具名里可能还有 `__`）。",
+        "crates/apiarist-view/src/ui/parse_tool.rs 现有两个 pub(crate) 函数 tool_row_payload / tool_event_payload，文件最后一个函数 tool_event_payload 的结尾是\n    Some(build_payload(\n        name,\n        params.get(\"callId\"),\n        params.get(\"arguments\").and_then(|v| v.as_str()),\n        status,\n        params.get(\"output\").and_then(|v| v.as_str()),\n    ))\n}\n新函数追加在这段**下面**。",
+        "crates/apiarist-view/src/ui/tests_parse.rs 第 5-8 行是 use 区，其中一行是 `use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};`，新符号必须加进这一对花括号里；文件当前最后一个测试是 `fn rich_lines_keeps_newlines_and_literal_markers()`，它的结尾是\n    assert_eq!(rich_lines(\"a*b\"), vec![vec![RichSeg::Text(\"a*b\".into())]]);\n}\n新测试追加在这段**下面**。",
+        "仓库门禁：单文件 < 300 行、生产代码零 unwrap/expect/panic、`cargo clippy --all-targets -- -D warnings` 零警告。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/parse_tool.rs 与 crates/apiarist-view/src/ui/tests_parse.rs 两个文件。",
+      "blocks_hint": [
+        "块 1（parse_tool.rs）：在文件末尾 tool_event_payload 的收尾\n        params.get(\"output\").and_then(|v| v.as_str()),\n    ))\n}\n处，把最后的 `}` 之前保持不动、在其**下面**追加（即把上面三行替换成下面这段）：\n        params.get(\"output\").and_then(|v| v.as_str()),\n    ))\n}\n\n/// 从工具名拆 MCP 来源：内核把 MCP 工具注册为 `{server}__{tool}`\n/// （`mcp/registry/discovery.rs:119`），内建工具名不含 `__`。\n/// 按**第一个** `__` 切（工具名自身可能再含 `__`）；任一侧为空按内建工具处理返回 None。\npub(crate) fn mcp_tool_source(name: &str) -> Option<(&str, &str)> {\n    let (server, tool) = name.split_once(\"__\")?;\n    (!server.is_empty() && !tool.is_empty()).then_some((server, tool))\n}\n",
+        "块 2（tests_parse.rs）：把这一行 use\nuse crate::ui::parse_tool::{tool_event_payload, tool_row_payload};\n替换为：\nuse crate::ui::parse_tool::{mcp_tool_source, tool_event_payload, tool_row_payload};\n",
+        "块 3（tests_parse.rs）：把文件末尾这两行\n    assert_eq!(rich_lines(\"a*b\"), vec![vec![RichSeg::Text(\"a*b\".into())]]);\n}\n替换为（即在其后追加一个新测试）：\n    assert_eq!(rich_lines(\"a*b\"), vec![vec![RichSeg::Text(\"a*b\".into())]]);\n}\n\n#[test]\nfn mcp_tool_source_splits_at_first_double_underscore() {\n    assert_eq!(mcp_tool_source(\"fs__read_file\"), Some((\"fs\", \"read_file\")));\n    assert_eq!(mcp_tool_source(\"fs__a__b\"), Some((\"fs\", \"a__b\")));\n    assert_eq!(mcp_tool_source(\"read_file\"), None);\n    assert_eq!(mcp_tool_source(\"__x\"), None);\n    assert_eq!(mcp_tool_source(\"x__\"), None);\n    assert_eq!(mcp_tool_source(\"\"), None);\n}\n"
+      ],
+      "forbid": [
+        "不要改 tool_row_payload / tool_event_payload / build_payload 等既有函数",
+        "不要新增 use、不要新增依赖",
+        "不要碰 message_card_*.rs、inspector_*.rs、helpers_*.rs 等任何其它文件（标签接线由编排者做）",
+        "生产函数不要 unwrap()/expect()/panic!()（测试里允许）",
+        "不要动既有测试的断言",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn mcp_tool_source(name: &str) -> Option<(&str, &str)> {",
+        "let (server, tool) = name.split_once(\"__\")?;",
+        "fn mcp_tool_source_splits_at_first_double_underscore() {",
+        "use crate::ui::parse_tool::{mcp_tool_source, tool_event_payload, tool_row_payload};"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {"path": "crates/apiarist-view/src/ui/parse_tool.rs", "anchor": "        params.get(\"output\").and_then(|v| v.as_str()),", "before": 6, "after": 4},
+        {"path": "crates/apiarist-view/src/ui/tests_parse.rs", "anchor": "use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};", "before": 6, "after": 4},
+        {"path": "crates/apiarist-view/src/ui/tests_parse.rs", "anchor": "    assert_eq!(rich_lines(\"a*b\"), vec![vec![RichSeg::Text(\"a*b\".into())]]);", "before": 4, "after": 4}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J11（清单 #7/#15/#16 的纯函数层）：会话项目前只显示「模型 · N 条 · N 资产 · 阶段」，原型还要目录末段与相对时间。本卡在 helpers_view.rs 落三个可单测的纯函数（dir_tail / time_ago / session_meta_line），并在 tests_session.rs 补单测。渲染接线由后续卡做，本卡不改 session_render.rs。",
+  "cards": [
+    {
+      "id": "J11",
+      "crate": "apiarist-view",
+      "title": "会话项元行纯函数：目录末段与相对时间",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/helpers_view.rs",
+        "crates/apiarist-view/src/ui/tests_session.rs"
+      ],
+      "anchors": [
+        "    buckets.sort_by_key(|(p, _)| p.order());"
+      ],
+      "goal": "在 helpers_view.rs 的 visible_session_groups 函数结束后追加三个 pub(crate) 纯函数：dir_tail（工作目录末段）、time_ago（RFC3339 → 中文相对时间）、session_meta_line（拼会话项元行）；并在 tests_session.rs 的 session_view_tests 模块里补 3 个对应单测。不改任何既有函数。",
+      "facts": [
+        "内核 session/list 序列化的是 SessionRow（crates/apiarist-core/src/state/types_records.rs 第 180-194 行），serde 默认 snake_case，时间字段名是 `updated_at`，值为 `Utc::now().to_rfc3339()`（如 `2026-12-04T08:30:00+00:00`）。",
+        "SessionItem（crates/apiarist-view/src/ui/types/session.rs）**已经有** `pub(crate) updated_at: String` 字段，parse_sessions 也已灌值，本卡直接用 `s.updated_at`，**不要**再改 types 或 parse 文件（不在白名单）。",
+        "helpers_view.rs 现在 167 行；追加 3 个函数约 45 行后仍 < 300 行门禁。chrono 已是 apiarist-view 的依赖，函数签名里用全限定 `chrono::DateTime<chrono::Utc>`，**不要**新增 use。",
+        "tests_session.rs 的 `fn item(...)` 构造器已含 `updated_at: String::new()`，直接可用。",
+        "dir_tail 语义：去掉结尾的 '/' 后取最后一段；空串与纯 '/' 都返回空串（调用方跳过该段）。",
+        "time_ago 语义：解析失败返回**空串**（宁缺不假）；< 1 分钟「刚刚」，< 60 分钟「N 分钟前」，< 24 小时「N 小时前」，< 7 天「N 天前」，更早输出 `MM-DD`；时间倒退（时钟偏差）按「刚刚」处理。",
+        "session_meta_line 语义：`模型 · N 条 · 目录末段 · N 资产 · 相对时间 · 阶段`，目录末段与相对时间为空时**跳过该段**，段间分隔符固定为 ` · `（空格+间隔号+空格）。"
+      ],
+      "where": "两个文件：crates/apiarist-view/src/ui/helpers_view.rs（visible_session_groups 收尾后追加）、crates/apiarist-view/src/ui/tests_session.rs（改一行 use + 在最后一个测试后追加 3 个测试）。",
+      "blocks_hint": [
+        "块 1（helpers_view.rs）：SEARCH 逐字复制这 3 行（文件里唯一）：\n    buckets.sort_by_key(|(p, _)| p.order());\n    buckets\n}\nREPLACE 保留这 3 行，然后空一行，追加：\n\n/// 工作目录末段（会话项短名）；空串与纯分隔符返回空串。\npub(crate) fn dir_tail(dir: &str) -> String {\n    dir.trim_end_matches('/')\n        .rsplit('/')\n        .next()\n        .unwrap_or_default()\n        .to_string()\n}\n\n/// 会话项相对时间：内核写的是 Utc RFC3339；解析不了返回空串（宁缺不假）。\npub(crate) fn time_ago(now_utc: chrono::DateTime<chrono::Utc>, raw: &str) -> String {\n    let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(raw) else {\n        return String::new();\n    };\n    let dur = now_utc.signed_duration_since(parsed.with_timezone(&chrono::Utc));\n    if dur.num_minutes() < 1 {\n        return \"刚刚\".to_string();\n    }\n    if dur.num_minutes() < 60 {\n        return format!(\"{} 分钟前\", dur.num_minutes());\n    }\n    if dur.num_hours() < 24 {\n        return format!(\"{} 小时前\", dur.num_hours());\n    }\n    if dur.num_days() < 7 {\n        return format!(\"{} 天前\", dur.num_days());\n    }\n    parsed.format(\"%m-%d\").to_string()\n}\n\n/// 会话项元行：`模型 · N 条 · 目录末段 · N 资产 · 相对时间 · 阶段`；缺数据的段跳过。\npub(crate) fn session_meta_line(\n    s: &SessionItem,\n    phase_label: &str,\n    now_utc: chrono::DateTime<chrono::Utc>,\n) -> String {\n    let mut parts: Vec<String> = vec![s.model.clone(), format!(\"{} 条\", s.message_count)];\n    let dir = dir_tail(&s.working_dir);\n    if !dir.is_empty() {\n        parts.push(dir);\n    }\n    parts.push(format!(\"{} 资产\", s.asset_count));\n    let ago = time_ago(now_utc, &s.updated_at);\n    if !ago.is_empty() {\n        parts.push(ago);\n    }\n    parts.push(phase_label.to_string());\n    parts.join(\" · \")\n}",
+        "块 2（tests_session.rs）：SEARCH 逐字复制这一行（文件里唯一）：\n    use crate::ui::{helpers_view::visible_session_groups, SessionItem};\nREPLACE 逐字改成：\n    use crate::ui::{\n        helpers_view::{dir_tail, session_meta_line, time_ago, visible_session_groups},\n        SessionItem,\n    };",
+        "块 3（tests_session.rs）：SEARCH 逐字复制这 11 行（文件末尾，唯一）：\n    #[test]\n    fn no_match_yields_no_groups() {\n        let groups = visible_session_groups(\n            &samples(),\n            &std::collections::HashSet::new(),\n            &std::collections::HashSet::new(),\n            SessionFilter::All,\n            \"zzz-not-exist\",\n        );\n        assert!(groups.is_empty());\n    }\n}\nREPLACE 保留上面全部内容，但把最后的 `}` 之前换成追加以下 3 个测试（即先保留 no_match_yields_no_groups 整段，再插入新测试，最后才是 `}`）：\n\n    #[test]\n    fn dir_tail_extracts_last_segment() {\n        assert_eq!(dir_tail(\"/work/apiarist\"), \"apiarist\");\n        assert_eq!(dir_tail(\"/work/apiarist/\"), \"apiarist\");\n        assert_eq!(dir_tail(\"apiarist\"), \"apiarist\");\n        assert_eq!(dir_tail(\"\"), \"\");\n        assert_eq!(dir_tail(\"/\"), \"\");\n    }\n\n    #[test]\n    fn time_ago_buckets_and_rejects_bad_input() {\n        use chrono::{TimeZone, Utc};\n        let now = Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap();\n        assert_eq!(time_ago(now, \"\"), \"\");\n        assert_eq!(time_ago(now, \"not-a-time\"), \"\");\n        assert_eq!(time_ago(now, \"2026-12-04T11:59:30+00:00\"), \"刚刚\");\n        assert_eq!(time_ago(now, \"2026-12-04T11:30:00+00:00\"), \"30 分钟前\");\n        assert_eq!(time_ago(now, \"2026-12-04T09:00:00+00:00\"), \"3 小时前\");\n        assert_eq!(time_ago(now, \"2026-12-01T12:00:00+00:00\"), \"3 天前\");\n        assert_eq!(time_ago(now, \"2026-11-01T12:00:00+00:00\"), \"11-01\");\n    }\n\n    #[test]\n    fn meta_line_skips_missing_dir_and_time() {\n        use chrono::{TimeZone, Utc};\n        let now = Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap();\n        let mut s = item(\"id-a\", \"重构登录\", \"gpt-4o\", \"/work/apiarist\");\n        s.asset_count = 3;\n        s.updated_at = \"2026-12-04T11:00:00+00:00\".into();\n        assert_eq!(\n            session_meta_line(&s, \"空闲\", now),\n            \"gpt-4o · 0 条 · apiarist · 3 资产 · 1 小时前 · 空闲\"\n        );\n        s.working_dir = String::new();\n        s.updated_at = String::new();\n        assert_eq!(session_meta_line(&s, \"空闲\", now), \"gpt-4o · 0 条 · 3 资产 · 空闲\");\n    }\n}"
+      ],
+      "forbid": [
+        "不要改 visible_session_groups / session_matches / phase_for / status_color 等既有函数",
+        "不要改 SessionItem 定义与 parse_sessions（types/parse 文件不在白名单）",
+        "不要改 session_render.rs（渲染接线是下一张卡）",
+        "不要新增依赖、不要新增 use（chrono 用全限定路径）",
+        "生产函数不要 unwrap()/expect()/panic!()（测试里 with_ymd_and_hms(...).unwrap() 允许）",
+        "不要动既有 4 个分组测试",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn dir_tail(dir: &str) -> String {",
+        "pub(crate) fn time_ago(now_utc: chrono::DateTime<chrono::Utc>, raw: &str) -> String {",
+        "pub(crate) fn session_meta_line(",
+        "fn time_ago_buckets_and_rejects_bad_input() {"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_view.rs",
+          "anchor": "    buckets.sort_by_key(|(p, _)| p.order());",
+          "before": 45,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/tests_session.rs",
+          "anchor": "    fn no_match_yields_no_groups() {",
+          "before": 12,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/types/session.rs",
+          "anchor": "    pub(crate) updated_at: String,",
+          "before": 12,
+          "after": 4
+        }
+      ]
+    }
+  ]
+}

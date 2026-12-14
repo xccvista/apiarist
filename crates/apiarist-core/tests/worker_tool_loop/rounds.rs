@@ -1,0 +1,102 @@
+//! 轮次预算自适应验收（2026-12-09 用户裁定）：大卡按 files_allow / selfcheck
+//! 规模多给轮次，无卡 JSON 的任务仍按基线 8 停。公式的单测见
+//! `src/worker/loop_chat/tests.rs`；这里验端到端接线（`LlmWorker::execute`
+//! 公开路径）：预算真的传进了 `run_turn`，而不只是算对了放在一边。
+
+use apiarist_core::worker::{ExecCtx, WorkerBackend};
+use serde_json::json;
+
+use crate::fakes::{text_round, tool_round};
+use crate::fixtures::{scope_row, task_row};
+use crate::harness::{run_worker, setup};
+
+/// 大卡（files_allow 5 + selfcheck 3 → 预算 16）不再被基线 8 掐死：
+/// 10 个工具轮 + 1 个收尾轮全部执行，provider 恰收 11 次请求。
+/// 基线 8 下会在第 8 轮后 `tool_limit` 停轮并因「无正文、无文件」报无交付。
+#[tokio::test]
+async fn worker_round_budget_follows_card_scale() {
+    let card = json!({
+        "id": "BIG",
+        "files_allow": ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"],
+        "selfcheck": ["t1", "t2", "t3"],
+    })
+    .to_string();
+    // 每轮路径不同：避开循环输出判定（那是 looping.rs 的被测行为）。
+    let mut script: Vec<String> = (0..10)
+        .map(|i| {
+            tool_round(
+                &format!("call_{i}"),
+                "read_file",
+                json!({ "path": format!("f{i}.txt") }),
+            )
+        })
+        .collect();
+    script.push(text_round("交付完成。"));
+    let (store, provider, dir) = setup(script).await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+    let mut task = task_row();
+    task.description = Some(card);
+
+    let out = worker
+        .execute(
+            &task,
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect("大卡应有足够轮次跑到收尾轮");
+    assert_eq!(
+        out.result.status, "succeeded",
+        "预算 16 应覆盖 10 工具轮 + 1 收尾轮"
+    );
+    assert_eq!(
+        provider.requests.lock().unwrap().len(),
+        11,
+        "不应在基线 8 轮提前停轮"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 无卡 JSON 的任务（description=None）仍按基线 8 停：第 9 次模型调用不会发出，
+/// 任务以「轮次预算耗尽」报错——自适应不改变无卡任务的既有行为。
+#[tokio::test]
+async fn worker_without_card_json_still_stops_at_base_rounds() {
+    let script: Vec<String> = (0..9)
+        .map(|i| {
+            tool_round(
+                &format!("call_{i}"),
+                "read_file",
+                json!({ "path": format!("f{i}.txt") }),
+            )
+        })
+        .collect();
+    let (store, provider, dir) = setup(script).await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+
+    let err = worker
+        .execute(
+            &task_row(),
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect_err("基线 8 轮耗尽且无交付应报错");
+    assert!(
+        err.to_string().contains("轮次预算耗尽"),
+        "错误文案应指向轮次预算：{err}"
+    );
+    assert_eq!(
+        provider.requests.lock().unwrap().len(),
+        8,
+        "第 9 次模型调用不应发出"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

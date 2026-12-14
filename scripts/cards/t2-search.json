@@ -1,0 +1,61 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 T2 实现",
+      "id": "T2-SEARCH",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "T2-SEARCH：grep/glob 检索工具核心（regex/globset/ignore 路线 A），纯检索层 + 真实 temp 目录测试，不注册分发",
+      "goal": "新建 tools/search/ 目录模块，落地 grep 与 glob 的**检索核心**：目录遍历（ignore 规则 + 敏感文件恒排除）、grep 三态输出与分页、glob 排序与截断。消费 workspace 已备好的 regex/globset/ignore 三依赖（T2-DEPS 已升直接依赖）。入口为同步纯检索函数（不碰 ToolEnv/授权/ToolOutcome——接线由编排者做），测试用真实 temp 目录。",
+      "facts": [
+        "已核实：依赖已就位——workspace Cargo.toml 有 regex = \"1\" / globset = \"0.4\" / ignore = \"0.4\"（纯 Rust 无 FFI），crates/apiarist-core/Cargo.toml 已 workspace 继承；代码中当前无人 use（manifest unused 警告是存量债，本卡消费后自然消除，勿改 Cargo.toml）。",
+        "已核实：设计契约 docs/design/edit-file-tool-surface-design.md §5.7（工具语义契约，两路线通用段）与 §3.4（mcode 证据：ripgrep 内核三 output_mode、literal 开关、limit/offset 分页续读保留参数、敏感文件恒排除、glob 200 上限 + sort=modified 截断保最新）。",
+        "已核实：敏感文件清单以 crates/apiarist-core/src/redact.rs 为准（先读它，对齐其敏感模式；若 §5.7 举例（.env、私钥、ssh 配置）与 redact.rs 清单不一致，以 redact.rs 为准并在交付说明登记差异）。",
+        "落点裁定：search 与 fs 平级，新建 crates/apiarist-core/src/tools/search/；tools/mod.rs 需要登记 `pub mod search;`（这是本卡唯一既有文件改动；pub 可达性豁免 dead_code，MC3 先例——接线卡后续收窄）。",
+        "遍历底座用 ignore  crate 的 WalkBuilder（.gitignore 规则 + 默认排除依赖/构建/缓存目录：node_modules、target、dist、build、__pycache__、.git 等）；glob 过滤用 globset；grep 匹配用 regex（literal=true 时 regex::escape）。"
+      ],
+      "where": "文件清单：① 新建 crates/apiarist-core/src/tools/search/mod.rs（模块登记 + 共享类型）；② 新建 search/grep.rs；③ 新建 search/glob.rs；④ 新建 search/ignore_rules.rs（敏感清单 + WalkBuilder 默认排除装配）；⑤ 修改 crates/apiarist-core/src/tools/mod.rs（加一行 `pub mod search;`，放在 fs 登记附近，不改其他行）；⑥ 新建 search/tests/mod.rs + tests/grep.rs + tests/glob.rs（真实 temp 目录集成 + 纯函数单测）。",
+      "spec": {
+        "grep_core": "pub fn grep(req: &GrepRequest) -> anyhow::Result<GrepOutcome>。GrepRequest：pattern、literal: bool、root: &Path、glob_filter: Option<&str>、output_mode: GrepOutputMode::{FilesWithMatches(默认), Content, Count}、limit: Option<usize>、offset: usize、include_ignored: bool。GrepOutcome：entries（Content 态带 1 起行号与上下文行；FilesWithMatches 态只路径；Count 态每文件计数）+ next_offset: Option<usize>（还有未返回条目时给出，续读必须保留全部搜索参数的语义由接线层消费，本层只产出游标）+ truncated_total 提示。规则：regex 非法 → anyhow 错误「正则无法解析：{原因}」；offset 越界（超过总命中）→ 返回空 entries + 明确标注「此处没有条目」（不是静默空结果，§5.7）；敏感文件**恒排除**（include_ignored 也绕不开）；默认排除 .gitignore 命中项与依赖/构建/缓存目录。",
+        "glob_core": "pub fn glob_search(req: &GlobRequest) -> anyhow::Result<GlobOutcome>。GlobRequest：pattern、root: &Path、sort: GlobSort::{None, Modified}、limit: Option<usize>（默认 200）、offset: usize。GlobOutcome：paths（相对 root）+ next_offset。规则：sort=Modified 按 mtime 降序（截断时保住最新文件，§3.4）；mtime 读取失败的条目排最后且不报错；敏感文件恒排除；glob 语法非法 → anyhow 错误「glob 模式无法解析：{原因}」。",
+        "ignore_rules": "pub(crate) fn sensitive_matcher() -> GlobSet（或等价结构，从 redact.rs 清单装配）+ pub(crate) fn base_builder(root) -> WalkBuilder（装 .gitignore + 默认排除目录 + 敏感排除的 always-ignore）。敏感排除用 ignore 的 walk 级过滤实现「恒排除」语义。",
+        "tests": "夹具：std::env::temp_dir + 唯一命名目录，写入多文件树（含 .gitignore、node_modules/、.env、普通源码文件、CRLF 文件）。grep 用例：① FilesMatches 默认态只回路径；② Content 态带行号；③ Count 态计数；④ literal=true 把 pattern 当字面量（pattern 含正则元字符不炸）；⑤ 非法 regex 报错文案；⑥ .env 恒排除（include_ignored=true 也排除）；⑦ .gitignore 命中默认排除、include_ignored=true 时放回（但敏感仍排除）；⑧ limit/offset 分页 + next_offset 游标正确；⑨ offset 越界返回「此处没有条目」标注；⑩ 非法 glob 过滤报错。glob 用例：⑪ 基本匹配；⑫ sort=Modified 降序（夹具用 filetimes 设置可控 mtime）；⑬ 默认 limit 200 截断 + next_offset；⑭ 敏感文件恒排除；⑮ 非法 glob 模式报错。mtime 设置用 filetimes crate？——**不引新依赖**：用 std::fs 写文件的天然顺序 + sleep 不用（禁时序依赖）；改为断言排序稳定性：造 3 个文件按写入顺序，若 mtime 不可控则用例断言「排序结果与 mtime 降序一致（运行时读回 mtime 计算期望）」——期望值从 os metadata 独立计算，不算自证预言。"
+      },
+      "selfcheck": [
+        "CARGO_TARGET_DIR=<repo-root>/target cargo test -p apiarist-core --lib tools::search —— 必须全过。",
+        "CARGO_TARGET_DIR=<repo-root>/target cargo clippy -p apiarist-core --all-targets -- -D warnings —— exit 0（本卡消费 regex/globset/ignore 后，manifest unused 警告应消失；若仍见 globset unused 属正常盘点口径，勿改 Cargo.toml）。",
+        "cargo fmt -p apiarist-core && CARGO_TARGET_DIR=<repo-root>/target bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate —— 全绿。"
+      ],
+      "forbid": [
+        "禁止改 defs.rs、agent/tools.rs、tools/fs/ 下任何文件、tools/mod.rs 除登记一行以外的任何内容。",
+        "禁止改 Cargo.toml / Cargo.lock（三依赖已就位；禁引 filetimes 等新依赖）。",
+        "禁止碰 ToolEnv/ToolOutcome/gate_fs/授权（接线由编排者做）；禁止 async（检索核心同步）。",
+        "禁止执行 git add/commit/merge；禁止 unwrap/expect/panic!（测试文件按夹具惯例允许）；禁止新增 #[allow]。",
+        "禁止敏感文件排除走「描述纪律」——必须内核强制（ignore walk 级过滤），include_ignored 绕不开。",
+        "单文件 < 300 行；测试不依赖时序/网络/随机（mtime 期望从 os metadata 独立计算）。"
+      ],
+      "must_contain": [
+        "pub mod search;",
+        "pub fn grep(",
+        "pub fn glob_search(",
+        "sensitive"
+      ],
+      "max_blocks": 8,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/mod.rs",
+        "crates/apiarist-core/src/tools/search/mod.rs",
+        "crates/apiarist-core/src/tools/search/grep.rs",
+        "crates/apiarist-core/src/tools/search/glob.rs",
+        "crates/apiarist-core/src/tools/search/ignore_rules.rs",
+        "crates/apiarist-core/src/tools/search/tests/mod.rs",
+        "crates/apiarist-core/src/tools/search/tests/grep.rs",
+        "crates/apiarist-core/src/tools/search/tests/glob.rs"
+      ],
+      "read": [
+        { "path": "crates/apiarist-core/src/redact.rs", "note": "敏感文件清单真值来源" },
+        { "path": "crates/apiarist-core/src/tools/mod.rs", "note": "模块登记位置（fs 附近）" },
+        { "path": "docs/design/edit-file-tool-surface-design.md", "note": "§5.7 + §3.4" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "cards": [
+    {
+      "card": "视图 J62",
+      "id": "J62",
+      "title": "approval 卡倒计时纯函数单测（#50①）",
+      "goal": "给 `ui/approval_countdown.rs` 的两个纯函数补单测，锁住倒计时的口径：没有截止时刻就不显示、按秒向上取整、到点说「即将按超时处理」、只有「pending 且截止时刻未到」的 approval 卡才值得跑秒级 tick。",
+      "facts": [
+        "被测函数**逐字**是 `pub(crate) fn countdown_text(payload: Option<&Value>, now_ms: i64) -> String` 与 `pub(crate) fn has_live_countdown(messages: &[MessageItem], now_ms: i64) -> bool`，都在 `crates/apiarist-view/src/ui/approval_countdown.rs`。测试文件 `crates/apiarist-view/src/ui/tests_approval_countdown.rs` 里已经写好 import：`use crate::ui::approval_countdown::{countdown_text, has_live_countdown};`、`use crate::ui::types::MessageItem;`、`use serde_json::{json, Value};`——**够用，别再加 use**。",
+        "测试文件里已经备好造卡辅助函数：`fn card(status: &str, expires_at: Value) -> MessageItem`。它的契约：`expires_at` 传 `json!(1800000000000_i64)` 这类**数字**才会写进 payload；传 `Value::Null` 表示「这张卡没有 `expiresAt` 字段」（老数据）。返回的 MessageItem 的 `kind` 是 `Some(\"approval\")`、payload 里必有 `requestId`/`status`/`summary`/`scope`。",
+        "⚠️ 测试文件里还备好了取文案的辅助函数：`fn text(status: &str, expires_at: Value, now_ms: i64) -> String`——它内部就是「造卡 + 把**卡的 payload** 传给 `countdown_text`」。**所有文案断言一律通过 `text(...)` 取**，禁止自己手写 `countdown_text(...)` 的参数。上一轮就是有人写成了 `countdown_text(Some(&json!(now + 30_000)), now)`：把**截止时刻本身**当成了 payload，`payload.get(\"expiresAt\")` 取不到，于是返回空串、用例必挂。`countdown_text` 收的是**整张卡的 payload 对象**（里面才有 `expiresAt` 键），不是那个数字。",
+        "`text()` 的三个入参：`status` 是卡片档位（一般传 `\"pending\"`；要测空档位传 `\"\"`）、`expires_at` 是 `json!(截止时刻毫秒)` 或 `Value::Null`、`now_ms` 是「现在」。例：`text(\"pending\", json!(now + 30_000), now)` → `\"还剩 30 秒\"`。",
+        "`countdown_text` 的实现口径（照它断言，别照自己的想象）：① payload 为 `None`、或 payload 里没有 `expiresAt`、或 `expiresAt` 不是**正整数**（`0`、负数、字符串都算无效）→ 返回**空串**；② `expiresAt - now_ms <= 0` → 返回 `\"即将按超时处理\"`；③ 否则返回 `format!(\"还剩 N 秒\", N = (left + 999) / 1000)`，即**向上取整**。",
+        "向上取整的实测值（这些数字就是卡的契约，别自己改）：`left = 30_000` → `\"还剩 30 秒\"`；`left = 30_500` → `\"还剩 31 秒\"`；`left = 1_000` → `\"还剩 1 秒\"`；`left = 1` → `\"还剩 1 秒\"`。剩下 0.4 秒显示「还剩 1 秒」而不是「还剩 0 秒」，因为「0 秒」会被读成已经超时。",
+        "`has_live_countdown` 的实现口径：对每条消息，三个条件**同时**成立才算「有得倒数」——`kind == Some(\"approval\")`、payload 的 `status` 是 `\"pending\"` **或为空/缺失**（缺省按 pending，与渲染侧 `approval_card_body` 一致）、`expiresAt` 是**严格大于 now_ms** 的正整数。否则整条返回 `false`。",
+        "截止时刻**正好等于** `now_ms` 不算活的（用的是 `ms > now_ms` 严格大于），与 `countdown_text` 在 `left <= 0` 时给「即将按超时处理」相配套——那一刻的终态由内核广播决定，视图不自己判超时。"
+      ],
+      "where": "只在 `crates/apiarist-view/src/ui/tests_approval_countdown.rs` 的 `mod tests { ... }` 内追加测试函数（追加到 `fn text` 之后、模块收尾 `}` 之前）。不要改 `fn card` / `fn text`，也不要动文件里已有的 import。",
+      "blocks_hint": [
+        "块：在 `mod tests` 内追加 **6 个** `#[test]`，名字与断言口径逐字照下面写。**文案一律用 `text(档位, json!(截止时刻), now)` 取**（见 facts），别自己拼 `countdown_text` 的参数：",
+        "  ① `countdown_text_empty_without_expiry_field`：`assert_eq!(countdown_text(None, now), \"\", \"中文说明\")`——这是唯一一个直接调 `countdown_text` 的地方，因为要测的是「payload 整个不存在」；再 `assert_eq!(text(\"pending\", Value::Null, now), \"\", \"中文说明\")`（卡没有 `expiresAt` 字段也不显示倒计时）。",
+        "  ② `countdown_text_rounds_leftover_up_to_whole_second`：以 `now = 1_800_000_000_000_i64` 为基准，逐条 `assert_eq!(text(\"pending\", json!(now + 30_000), now), \"还剩 30 秒\", \"中文说明\")`；同样形状再写三条：`json!(now + 30_500)` → `\"还剩 31 秒\"`、`json!(now + 1_000)` → `\"还剩 1 秒\"`、`json!(now + 1)` → `\"还剩 1 秒\"`。",
+        "  ③ `countdown_text_says_pending_settle_once_deadline_passes`：`text(\"pending\", json!(now), now)`、`text(\"pending\", json!(now - 1), now)`、`text(\"pending\", json!(now - 300_000), now)` 三种都返回 `\"即将按超时处理\"`（到点不等于已判超时，终态由内核广播落）。",
+        "  ④ `countdown_text_ignores_non_positive_expiry`：`text(\"pending\", json!(0), now)`、`text(\"pending\", json!(-5), now)`、`text(\"pending\", json!(\"1800000000000\"), now)`（字符串型截止时刻）三种都返回**空串**，且 `has_live_countdown(&[card(\"pending\", json!(0))], now)` 为 `false`。",
+        "  ⑤ `live_countdown_needs_pending_card_with_future_expiry`：`&[]` → `false`；`&[card(\"pending\", json!(now + 60_000))]` → `true`；`&[card(\"pending\", json!(now))]` → `false`（等于 now 不算活的）；`&[card(\"pending\", json!(now - 1))]` → `false`；`&[card(\"once\", json!(now + 60_000))]` → `false`（已裁定的卡不倒数）；`&[card(\"pending\", Value::Null)]` → `false`（老数据不倒数）。",
+        "  ⑥ `live_countdown_treats_missing_status_as_pending`：`&[card(\"\", json!(now + 60_000))]` → `true`（空档位与缺字段同口径）；**再手工造一条 payload 里完全不含 `status` 键**的 approval 消息（照 `fn card` 里那段 `MessageItem { ... }` 字面量抄一份，`key` 换个名字、payload 用 `json!({\"requestId\": \"r-1\", \"summary\": \"x\", \"scope\": \"/\", \"expiresAt\": now + 60_000})`，`content` 仍取 `payload.to_string()`），断言 `&[那条]` → `true`。",
+        "断言一律带中文说明。测试里**不要**用 `unwrap()` / `expect()`（取 payload 引用用 `.as_ref()` 直接传）。",
+        "自由函数**不得**写进 `impl` 块。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码：`crates/apiarist-view/src/ui/approval_countdown.rs`、`message_card_simple.rs`、`approval_tick.rs`、`ui/mod.rs` 全都不许碰，本卡只加测试。",
+        "禁止改动测试文件里已有的 `fn card`、`fn text` 与三行 `use`；禁止新增依赖；禁止 `#[allow(...)]`。",
+        "禁止给 `countdown_text` 传「截止时刻数字」当 payload（`countdown_text(Some(&json!(now + 30_000)), now)` 是**错的**，数字里没有 `expiresAt` 键，只会拿到空串）。除 ① 里那次 `countdown_text(None, now)` 外，一律走 `text(...)`。",
+        "禁止把卡面给的期望值改成「你觉得更合理」的文案或数字（`还剩 N 秒`、`即将按超时处理` 是逐字契约）。",
+        "禁止新增 `#[gpui::test]`、禁止建窗口、禁止读系统时钟（`Utc::now()` 不许出现在测试里）——本卡只测纯函数。"
+      ],
+      "must_contain": [
+        "fn countdown_text_empty_without_expiry_field",
+        "fn countdown_text_rounds_leftover_up_to_whole_second",
+        "fn countdown_text_says_pending_settle_once_deadline_passes",
+        "fn countdown_text_ignores_non_positive_expiry",
+        "fn live_countdown_needs_pending_card_with_future_expiry",
+        "fn live_countdown_treats_missing_status_as_pending"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/approval_countdown.rs",
+          "anchor": "pub(crate) fn countdown_text",
+          "lines": 34
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/approval_countdown.rs",
+          "anchor": "pub(crate) fn has_live_countdown",
+          "lines": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/tests_approval_countdown.rs",
+          "anchor": "fn card(status: &str, expires_at: Value)",
+          "lines": 30
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_approval_countdown.rs"
+      ],
+      "crate": "apiarist-view",
+      "mode": "patch"
+    }
+  ]
+}

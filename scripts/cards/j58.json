@@ -1,0 +1,57 @@
+{
+  "cards": [
+    {
+      "card": "内核 J58",
+      "id": "J58",
+      "title": "会话未读游标：unread_count 口径与 mark_session_read 语义（#130）",
+      "goal": "给刚落地的会话未读游标补行为级单测，锁住三件事：未读只数助手侧消息、mark_session_read 把未读清零且不把会话顶到列表最前、未知会话 id 必须报错。",
+      "facts": [
+        "`Store::mark_session_read(&self, id: &str) -> Result<()>` 在 `crates/apiarist-core/src/state/sessions_records.rs`：`UPDATE sessions SET last_read_at = ?2 WHERE id = ?1`，只写游标、**不写 updated_at**；影响行数为 0 时 `anyhow::ensure!` 报「会话不存在: {id}」。",
+        "`Store::list_sessions(&self) -> Result<Vec<SessionRow>>`（无参数）在 sessions_records.rs:252，转调 `list_sessions_filtered(None)`（sessions_messages.rs:10）。返回的 `SessionRow` 有字段 `unread_count: i64`（types_records.rs）。",
+        "`unread_count` 的 SQL 口径（sessions_messages.rs 列表查询）：`SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.role != 'user' AND (s.last_read_at IS NULL OR m.created_at > s.last_read_at)`——**role='user' 的消息永远不算未读**；游标为 NULL 表示「从未打开过」，此时全部助手侧消息都算未读。",
+        "落消息用 `store.add_message(&session_id, role, content, None)`（sessions_messages.rs:149，第四个参数是 `Option<&serde_json::Value>` 的 usage），role 取 \"user\" / \"assistant\"。",
+        "建会话用 `store.create_session(\"名字\", None, None, None, None).unwrap().id`；打开库用 `Store::open(&dir.join(\"apiarist.db\")).unwrap()`，临时目录用 `temp_dir()`，收尾 `std::fs::remove_dir_all(&dir).ok();`。",
+        "要读游标本身：`store.conn()` 取连接，`conn.query_row(\"SELECT last_read_at FROM sessions WHERE id = ?1\", params![sid], |r| r.get::<_, Option<String>>(0)).unwrap()`（`conn` 与 `params` 由测试文件顶部的 `use crate::state::*;` 与文件内既有用法提供，缺什么按编译报错补 use）。"
+      ],
+      "where": "只在测试文件 `crates/apiarist-core/src/state/test_session_unread.rs` 的 `mod tests { ... }` 内新增测试函数（追加到文件末尾、落在收尾的 `}` 之前）。该文件已有 1 个用例，顶部已 `use super::super::tests_common::*;` 与 `use crate::state::*;`。",
+      "blocks_hint": [
+        "块：在文件末尾收尾 `}` 之前追加 3 个 `#[test]` 函数，每个都独立开库、独立收尾删目录（口径如下，命名照抄）：",
+        "  ① `unread_counts_assistant_messages_only_and_clears_after_mark_read`：建会话后依次落 1 条 \"user\"、2 条 \"assistant\"，`store.list_sessions().unwrap()` 里该会话的 `unread_count` 必须等于 2（用户自己写的不算未读）；调 `store.mark_session_read(&sid).unwrap()` 后再查必须等于 0。",
+        "  ② `mark_session_read_moves_cursor_but_not_updated_at`：落 1 条 assistant 后记下该会话的 `updated_at` 与 `unread_count`（应 >0），调 `mark_session_read`，再查一次：`updated_at` 与调用前完全相等（点一次会话不该把它顶到列表最前），且 `last_read_at` 读出为 `Some(_)`。",
+        "  ③ `mark_session_read_rejects_unknown_session`：`store.mark_session_read(\"no-such-session\")` 必须 `is_err()`。",
+        "读游标/updated_at 的写法：`store.conn()` 取连接后 `conn.query_row(\"SELECT last_read_at, updated_at FROM sessions WHERE id = ?1\", rusqlite::params![sid], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))).unwrap()`。",
+        "断言一律带中文说明：`assert_eq!(实际, 期望, \"中文说明\")`，失败时能一眼看出是哪条口径破了。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码（`state/*.rs` 的非测试文件、endpoint、schema），本卡只加测试。",
+        "禁止改动 `tests_common.rs`、禁止给 `Store` 或 `SessionRow` 新增字段/方法。",
+        "禁止用 `message_count` 断言未读（口径是 messages 表里游标之后的助手侧行数，与 message_count 无关）。",
+        "禁止 `panic!` / `todo!`；测试里 `unwrap()` 允许，生产代码一个都不许出现。",
+        "禁止新增依赖、禁止 `#[allow(...)]`。"
+      ],
+      "must_contain": [
+        "fn unread_counts_assistant_messages_only_and_clears_after_mark_read",
+        "fn mark_session_read_moves_cursor_but_not_updated_at",
+        "fn mark_session_read_rejects_unknown_session",
+        "unread_count"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state/test_session_unread.rs",
+          "anchor": "fn null_cursor_counts_every_assistant_message",
+          "lines": 40
+        },
+        {
+          "path": "crates/apiarist-core/src/state/test_session_unread.rs",
+          "anchor": "std::fs::remove_dir_all(&dir).ok();",
+          "lines": 8
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-core/src/state/test_session_unread.rs"
+      ],
+      "crate": "apiarist-core",
+      "mode": "patch"
+    }
+  ]
+}

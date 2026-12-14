@@ -1,0 +1,75 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J3：结构化消息卡 payload 门控错位（视图按 role 命中白名单，内核实际落库是 role=assistant + kind=…），导致 plan/spec/dispatch/verify/approval/summary/system 卡的 payload 恒为 None。",
+  "cards": [
+    {
+      "id": "J3",
+      "crate": "apiarist-view",
+      "title": "结构化消息卡：payload 门控从「role 命中」改为「role 或 kind 命中」",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/helpers_parse.rs"
+      ],
+      "anchors": [
+        "let payload = if matches!(",
+        "let kind = m.get(\"kind\").and_then(|v| v.as_str());",
+        "pub(crate) fn tail(s: &str, n: usize) -> String {"
+      ],
+      "goal": "把 parse_messages 里 payload 的门控条件从「role 命中白名单」改成「role 或 kind 命中同一白名单」，让内核落库的 role=\"assistant\" + kind=\"approval|plan|spec|dispatch|verify|summary|system\" 消息能把正文 JSON 解析进 payload。其余逻辑（clip 预览、key 生成、解析失败退化成纯文本、MessageItem 字段）一律不变。",
+      "facts": [
+        "内核落库形态是 role=\"assistant\" + kind=…：crates/apiarist-core/src/endpoint/prompt_round.rs 第 180/185 行就是 `role: \"assistant\",` 与 `kind: \"system\",`；kind 的取值注释在 crates/apiarist-core/src/state/types_inputs.rs 第 175 行（text | system | summary | plan | spec | dispatch | verify | approval）。",
+        "所以现在按 role 命中白名单的门控永远为假，payload 恒为 None；下游 crates/apiarist-view/src/ui/app/message_card_special.rs 读的就是 `m.payload.as_ref()`，专用卡只能退化成纯文本。",
+        "`kind` 在 parse_messages 里的类型是 `Option<&str>`（第 182 行 `let kind = m.get(\"kind\").and_then(|v| v.as_str());`），第二个 matches! 的入参写 `kind.unwrap_or(\"\")`。",
+        "白名单字面量集合必须与原来**完全一致**：plan / tool / approval / skill / spec / dispatch / verify / summary / system，一个都不能增、删、改名。",
+        "语义是「或」：role 命中 **或** kind 命中就解析。绝不能写成 `kind.unwrap_or(role.as_str())` —— 那会让 role=\"tool\" 且 kind=\"text\" 的消息丢掉 payload。",
+        "`matches!` 的第一个参数只能是**一个表达式**，不能写 `role.as_str() | kind.unwrap_or(\"\")`（&str 没有 BitOr，会编译失败）。必须写成两个 matches! 用 `||` 连接。",
+        "文件顶部已有 `use serde_json::{json, Value};` 与 `use crate::ui::*;`，测试模块里 `use super::*;` 就能拿到 json! / parse_messages / MessageItem，不用加任何 use。",
+        "`MessageItem.payload` 的类型是 `Option<Value>`（crates/apiarist-view/src/ui/types/session.rs 第 47 行），断言用 `.is_some()`。",
+        "helpers_parse.rs 当前 **282 行**，门禁要求单文件 < 300 行，所以新增的测试模块连同它前面的空行最多 17 行；本卡给的测试模块正好 13 行（改完 295 行）。",
+        "`safe_text` / `clip` / `tail` 一个字都不要动：块 2 的 SEARCH 之所以包含 tail 全文，只是为了把测试模块追加到文件末尾，REPLACE 里这 7 行必须逐字原样保留。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/helpers_parse.rs：parse_messages 里的 payload 门控（第 198-215 行）+ 在文件末尾追加一个 #[cfg(test)] mod tests。",
+      "blocks_hint": [
+        "块 1（payload 门控）：SEARCH 逐字复制这 4 行（文件里唯一）：\n                    ) {\n                        serde_json::from_str::<Value>(raw)\n                            .ok()\n                            .filter(|v| v.is_object())\nREPLACE 逐字改成（只在 `) {` 上接一个 `|| matches!(…)`，后面 3 行原样保留）：\n                    ) || matches!(\n                        kind.unwrap_or(\"\"),\n                        \"plan\"\n                            | \"tool\"\n                            | \"approval\"\n                            | \"skill\"\n                            | \"spec\"\n                            | \"dispatch\"\n                            | \"verify\"\n                            | \"summary\"\n                            | \"system\"\n                    ) {\n                        serde_json::from_str::<Value>(raw)\n                            .ok()\n                            .filter(|v| v.is_object())",
+        "块 2（文件末尾追加单测）：SEARCH 逐字复制 tail 函数全文（文件最后 7 行；其中 `…` 是 U+2026，必须逐字复制）：\npub(crate) fn tail(s: &str, n: usize) -> String {\n    let chars: Vec<char> = s.chars().collect();\n    if chars.len() <= n {\n        return s.to_string();\n    }\n    format!(\"…{}\", chars[chars.len() - n..].iter().collect::<String>())\n}\nREPLACE = 上面这 7 行**逐字原样** + 一个空行 + 下面 12 行（文件 282 → 295 行，仍 < 300）：\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn assistant_kind_parses_payload() {\n        let raw = \"{\\\"ok\\\":true}\";\n        let m = json!({ \"role\": \"assistant\", \"kind\": \"approval\", \"content\": raw });\n        let v = json!({ \"messages\": [m] });\n        assert!(parse_messages(&v)[0].payload.is_some());\n    }\n}"
+      ],
+      "forbid": [
+        "不要改 safe_text / clip / tail 的实现（块 2 里 tail 只是被原样复制的锚）",
+        "不要改 MessageItem 结构体字段",
+        "不要改内核（crates/apiarist-core）任何文件",
+        "不要新增依赖",
+        "生产代码不要 unwrap()/expect()/panic!()",
+        "不要增删或改名白名单字面量（必须仍是 plan/tool/approval/skill/spec/dispatch/verify/summary/system 九个）",
+        "不要把 `||` 语义换成 kind.unwrap_or(role.as_str())",
+        "不要在本文件新增测试模块以外的函数或常量（会顶破 300 行门禁）",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "kind.unwrap_or(\"\")",
+        "#[cfg(test)]",
+        "fn assistant_kind_parses_payload()"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_parse.rs",
+          "anchor": "use serde_json::{json, Value};",
+          "before": 2,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_parse.rs",
+          "anchor": "let payload = if matches!(",
+          "before": 22,
+          "after": 40
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_parse.rs",
+          "anchor": "pub(crate) fn tail(s: &str, n: usize) -> String {",
+          "before": 8,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

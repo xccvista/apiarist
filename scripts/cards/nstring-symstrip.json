@@ -1,0 +1,80 @@
+{
+  "cards": [
+    {
+      "id": "NSTRIP",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "new_string 行号前缀对称剥离（apply 层）+ 3 例测试，零读取组装卡",
+      "goal": "在 tools/fs/edit/apply.rs 落地「行号前缀对称剥离」：new_string 呈全行 `^\\d+→` 行号视图形态时视为模型误粘，落盘前剥掉（与 old_string 走哪条命中路径无关）；混合形态保守不剥。新建 tests/strip_prefix.rs（3 例，逐字给定不得改动）。零读取组装卡：所有 SEARCH/REPLACE 与新文件全文都在卡里逐字给定，照抄即可。编排者已在临时 worktree 预验证全绿（cargo test -p apiarist-core --lib tools::fs::edit → 60 passed；clippy -D warnings 零警告；行数门禁 PASS；unwrap 扫描 PASS）。",
+      "facts": [
+        "现状（已核实）：matcher.rs 文件尾部已有私有 helper `has_line_number_prefix` 与 `strip_line_number_prefix`；本卡只把这两个 fn 签名行升 `pub(super)`，函数体与 doc 注释一字不改。",
+        "apply.rs 的 `apply_all_edits_with` 目前把 `spec.new_string` 原样 push 进 ops；改动点只有循环内那一处（块③）。",
+        "守卫语义与 old 侧一致：仅当 new_string **每一行**都呈 `^\\d+→` 形态才剥；混合形态（含普通行）或头部非数字（如 `A → B`）一律不剥，防止破坏含 '→' 的普通文本。",
+        "既有测试文件（tests/apply.rs、tests/matcher.rs 等）一字不改；测试只增不减。",
+        "红线：生产代码零 unwrap/expect/panic、零 #[allow]、零新依赖、单文件 < 300 行。"
+      ],
+      "where": "四个文件：① 修改 crates/apiarist-core/src/tools/fs/edit/matcher.rs（仅两处 fn 签名行升 pub(super)，其余一字不动）；② 修改 crates/apiarist-core/src/tools/fs/edit/apply.rs（use 行一处 + 循环体一处，块②③逐字给定）；③ 修改 crates/apiarist-core/src/tools/fs/edit/tests/mod.rs（只在文件末尾加一行 `mod strip_prefix;`）；④ 新建 crates/apiarist-core/src/tools/fs/edit/tests/strip_prefix.rs（全文逐字给定，**不加 ③ 那行 mod 声明测试不会被编译**）。",
+      "blocks_hint": [
+        "块①（matcher.rs 可见性，两处单行替换，此文件其余行一字不动）：1a. SEARCH 写 `fn has_line_number_prefix(old: &str) -> bool {`（逐字一行）；REPLACE 写 `pub(super) fn has_line_number_prefix(old: &str) -> bool {`。1b. SEARCH 写 `fn strip_line_number_prefix(old: &str) -> String {`；REPLACE 写 `pub(super) fn strip_line_number_prefix(old: &str) -> String {`。",
+        "块②（apply.rs use 行）：SEARCH 写 `use super::matcher::{match_edit_with, EditFail, EditSpec, MatchOptions};`（逐字一行）；REPLACE 写（四行逐字）：\nuse super::matcher::{\n    has_line_number_prefix, match_edit_with, strip_line_number_prefix, EditFail, EditSpec,\n    MatchOptions,\n};",
+        "块③（apply.rs 循环体）：SEARCH 写 `            ops.push((start, end, adapt_newlines(spec.new_string, crlf)));`（逐字一行，行首 12 空格）；REPLACE 写（十行逐字，行首缩进照抄）：\n            // 对称剥离（台账搭车项）：new_string 每一行都呈 `^\\d+→` 形态视为模型\n            // 从行号视图误粘，落盘前剥掉——与 old_string 走哪条命中路径无关；\n            // 混合形态保守不剥（守卫与 old 侧同为严格全行形态）。\n            let new = if has_line_number_prefix(spec.new_string) {\n                std::borrow::Cow::Owned(strip_line_number_prefix(spec.new_string))\n            } else {\n                std::borrow::Cow::Borrowed(spec.new_string)\n            };\n            ops.push((start, end, adapt_newlines(&new, crlf)));",
+        "块④（tests/mod.rs）：SEARCH 写 `mod normalize;`（逐字一行）；REPLACE 写 `mod normalize;\nmod strip_prefix;`（两行）。",
+        "块⑤（新建 tests/strip_prefix.rs，全文已定稿，逐字照抄不得改动）：SEARCH 只写一行 `(new file)`；REPLACE 写：\n//! new_string 行号前缀对称剥离测试（台账搭车项：read_file 的 `N→` 前缀被模型\n//! 误粘进 new_string 时不得原样写进文件；守卫为严格全行 `^\\d+→` 形态，\n//! 混合形态保守不剥）。\n\nuse super::super::apply::apply_all_edits;\nuse super::super::matcher::EditSpec;\n\n#[test]\nfn prefix_strip_retry_also_strips_new_string() {\n    // old 与 new 都误粘了行号视图前缀：old 剥后命中，new 也须剥后落盘。\n    let content = \"alpha\\nbeta\\ngamma\";\n    let edits = vec![EditSpec {\n        old_string: \"2→ beta\",\n        new_string: \"2→ BETA\",\n        replace_all: false,\n    }];\n    let out = apply_all_edits(content, &edits).expect(\"old 应剥前缀后命中\");\n    assert_eq!(out, \"alpha\\nBETA\\ngamma\", \"new_string 的行号前缀应对称剥掉\");\n}\n\n#[test]\nfn prefixed_new_string_strips_even_when_old_matches_exactly() {\n    // old 直接精确命中（无前缀），new 呈全前缀形态：同样视为误粘，剥后落盘。\n    let content = \"alpha\\nbeta\";\n    let edits = vec![EditSpec {\n        old_string: \"beta\",\n        new_string: \"2→ BETA\",\n        replace_all: false,\n    }];\n    let out = apply_all_edits(content, &edits).expect(\"old 应精确命中\");\n    assert_eq!(out, \"alpha\\nBETA\", \"全前缀形态的 new 应剥后落盘\");\n}\n\n#[test]\nfn mixed_form_new_string_kept_verbatim() {\n    // new 不是全前缀形态（含普通行）：守卫不过，保守不剥、原样落盘。\n    let content = \"alpha\\nbeta\";\n    let edits = vec![EditSpec {\n        old_string: \"beta\",\n        new_string: \"1→ BETA\\nsecond line\",\n        replace_all: false,\n    }];\n    let out = apply_all_edits(content, &edits).expect(\"old 应精确命中\");\n    assert_eq!(\n        out, \"alpha\\n1→ BETA\\nsecond line\",\n        \"混合形态不得误剥（防止破坏含 '→' 的普通文本）\"\n    );\n}\n"
+      ],
+      "forbid": [
+        "禁止改 has_line_number_prefix / strip_line_number_prefix 的函数体与 doc 注释（只允许签名行加 pub(super)）。",
+        "禁止改 matcher.rs 的守卫 / 模糊回退 / 匹配梯逻辑；禁止改 apply.rs 块②③之外的任何行。",
+        "禁止改动既有测试文件内容；禁止改动块⑤给定的 strip_prefix.rs 断言内容。",
+        "禁止新增依赖、禁止 #[allow]、生产代码禁止 unwrap/expect/panic!（测试文件内 expect 跟夹具惯例允许）。",
+        "禁止注册新工具、禁止改 defs.rs 与 execute 分发。"
+      ],
+      "must_contain": [
+        "pub(super) fn has_line_number_prefix(",
+        "pub(super) fn strip_line_number_prefix(",
+        "has_line_number_prefix(spec.new_string)",
+        "mod strip_prefix;",
+        "prefix_strip_retry_also_strips_new_string"
+      ],
+      "max_blocks": 5,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/fs/edit/matcher.rs",
+        "crates/apiarist-core/src/tools/fs/edit/apply.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/strip_prefix.rs"
+      ],
+      "anchors": [
+        "fn has_line_number_prefix(old: &str) -> bool {",
+        "fn strip_line_number_prefix(old: &str) -> String {",
+        "use super::matcher::{match_edit_with, EditFail, EditSpec, MatchOptions};",
+        "ops.push((start, end, adapt_newlines(spec.new_string, crlf)));",
+        "mod normalize;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/tools/fs/edit/matcher.rs",
+          "anchor": "fn has_line_number_prefix",
+          "before": 4,
+          "after": 22
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/fs/edit/apply.rs",
+          "anchor": "ops.push((start, end, adapt_newlines(spec.new_string, crlf)));",
+          "before": 40,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs",
+          "anchor": "mod apply;",
+          "before": 2,
+          "after": 8
+        }
+      ],
+      "selfcheck": [
+        "cargo fmt -p apiarist-core",
+        "cargo test -p apiarist-core --lib tools::fs::edit（预期 60 passed; 0 failed——既有 57 + 新增 3）",
+        "cargo clippy -p apiarist-core --all-targets -- -D warnings（零警告）"
+      ],
+      "dispatch_channel": "orchestration"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "name": "orch-event-log-category-fetch",
+  "scene": "rail_only",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 0,
+      "scopes": [
+        { "id": "sc1", "status": "open", "name": "Scope 一", "task_total": 1, "task_terminal": 1, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t1", "status": "verified", "epoch": 1, "title": "写报告", "flow": "build" }
+      ],
+      "events": [
+        { "seq": 1, "type": "scope.opened", "category": "control", "message": "Scope 一 打开" },
+        { "seq": 2, "type": "task.verified", "category": "terminal", "message": "写报告 已验证" },
+        { "seq": 3, "type": "scheduler.tick", "category": "scheduler", "message": "调度 tick" }
+      ]
+    },
+    "orchestration/schedule/list": { "schedules": [], "cronHint": "cron 5 段" },
+    "orchestration/event/list": {
+      "projectId": "p1",
+      "events": [
+        { "seq": 1, "type": "scope.opened", "category": "control", "message": "Scope 一 打开" },
+        { "seq": 2, "type": "task.verified", "category": "terminal", "message": "写报告 已验证" },
+        { "seq": 3, "type": "scheduler.tick", "category": "scheduler", "message": "调度 tick" }
+      ]
+    }
+  },
+  "replies_when": [
+    {
+      "method": "orchestration/event/list",
+      "when": { "category": "terminal" },
+      "value": {
+        "projectId": "p1",
+        "events": [
+          { "seq": 2, "type": "task.verified", "category": "terminal", "message": "写报告 已验证" },
+          { "seq": 9, "type": "task.failed", "category": "terminal", "message": "快照之后新落的终态事件" }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/status" },
+
+    { "op": "assert_selector", "selector": "orch-event-1", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-2", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": true },
+
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "orch-event-filter-terminal" },
+    { "op": "click", "selector": "orch-event-filter-terminal" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_event_category", "equals": "terminal" },
+    { "op": "assert_rpc", "method": "orchestration/event/list", "params": { "category": "terminal" } },
+    { "op": "assert_selector", "selector": "orch-event-2", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-9", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-1", "present": false },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": false },
+    { "op": "dump", "label": "23-event-filter-terminal" },
+
+    { "op": "click", "selector": "orch-event-filter-all" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_event_category", "equals": "" },
+    { "op": "assert_selector", "selector": "orch-event-1", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-3", "present": true },
+    { "op": "assert_selector", "selector": "orch-event-9", "present": false },
+    { "op": "dump", "label": "23-event-filter-back-to-all" }
+  ]
+}

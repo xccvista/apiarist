@@ -1,0 +1,55 @@
+{
+  "batch": "W13",
+  "note": "会话 Tab W13：#122 斜杠菜单按 原型 5012 的 cmd+label+desc 三字段过滤。本卡只写纯匹配函数与单测，元组扩列与渲染接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J42",
+      "crate": "apiarist-view",
+      "title": "#122 斜杠候选匹配纯函数 slash_matches() + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/palette.rs"
+      ],
+      "anchors": [
+        "impl ApiaristView {"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/app/palette.rs 里新增一个**模块级自由函数**（必须在 `impl ApiaristView {` 这一行的**前面**，不能写进 impl 块内，否则测试里的裸调用编译不过）`pub(crate) fn slash_matches(cmd: &str, label: &str, desc: &str, query: &str) -> bool`；并在文件末尾追加 `#[cfg(test)] mod tests`（4 个单测）。不改动文件里任何既有函数的实现。",
+      "facts": [
+        "口径来自原型 `docs/design/apiarist-ui-prototype.html:5012`：斜杠菜单的过滤同时匹配 **命令名 cmd + 短标签 label + 描述 desc** 三个字段。本仓此前只匹配 slug + title，描述不参与，导致「按功能中文描述搜不到命令」。",
+        "实现要求：`query` 先 `let q = query.trim().to_lowercase();`，`q` 为空（含全空白）时**必须返回 true**（空查询要显示全部候选，不能让菜单凭空消失）；否则返回 `cmd.to_lowercase().contains(&q) || label.to_lowercase().contains(&q) || desc.to_lowercase().contains(&q)`。",
+        "**大小写不敏感只对 ASCII 有意义**，中文 `to_lowercase()` 是无操作——这是可接受的，不要为此引入任何依赖（本仓禁止新增依赖）。",
+        "函数必须是纯的：不碰 `self`、不碰 `cx`、不 `unwrap` / `expect` / `panic`；参数全部是 `&str`。",
+        "给函数写**两行** `///` 文档注释：第一行说明「斜杠菜单的匹配口径：命令名 / 短标签 / 描述任一命中」，第二行说明「空查询返回 true（候选全开）」。**不要**写更多注释。",
+        "`#[cfg(test)] mod tests` 用 `use super::*;`，**恰好 4 个** `#[test]`，函数名与断言口径：\n1. `empty_query_matches_everything`：`slash_matches(\"new\", \"新建会话\", \"\", \"  \")` 为 true（含全空白）；\n2. `matches_by_command_name`：`slash_matches(\"workspace\", \"工作区\", \"切换当前工作区\", \"WORK\")` 为 true（验证大小写不敏感）；\n3. `matches_by_description_only`：`slash_matches(\"ws\", \"工作区\", \"切换当前工作区\", \"切换\")` 为 true（这是本项要修的核心：只有描述命中也要能搜到）；\n4. `no_match_when_all_fields_miss`：`slash_matches(\"ws\", \"工作区\", \"切换当前工作区\", \"pdf\")` 为 false。"
+      ],
+      "where": "两处 SEARCH/REPLACE：① 锚文件头部的 `use crate::ui::*;` 与 `impl ApiaristView {` 之间的位置，把新函数插在 `impl ApiaristView {` **之前**（模块级，不在 impl 内）；② 锚文件最后（`palette_items` 所在 impl 的收尾 `}`）之后追加 `#[cfg(test)] mod tests`。",
+      "blocks_hint": [
+        "block 1：SEARCH 取文件开头这三行（逐字）：`use crate::ui::*;` + 空行 + `impl ApiaristView {`；REPLACE 在 `impl ApiaristView {` **之前**插入 `slash_matches` 自由函数（前后各留一个空行），三行原内容原样保留。",
+        "block 2：锚定文件**最后**的 `impl ApiaristView` 收尾 `}`（即 `pick_slash` / `palette_items` 所在 impl 的结束括号，取文件末尾连续的最后两行作为锚，确保唯一），在其后追加 `#[cfg(test)] mod tests { ... }`。"
+      ],
+      "forbid": [
+        "禁止修改 `slash_candidates` / `refresh_slash_menu` / `pick_slash` / `palette_items` 等任何既有函数（元组扩列与调用点由编排者改）。",
+        "禁止把新函数写进 `impl ApiaristView { ... }` 块内——它是自由函数，写进 impl 会让测试里的裸调用编译失败。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()`，禁止 `unsafe`。",
+        "禁止新增依赖、禁止新增 `use`（`#[cfg(test)] mod tests` 里允许 `use super::*;`）。",
+        "禁止给函数加 `#[allow(...)]`。",
+        "禁止新建文件，禁止改其它文件。",
+        "禁止往注释或代码里写「TODO」「FIXME」。"
+      ],
+      "must_contain": [
+        "pub(crate) fn slash_matches",
+        "fn matches_by_description_only",
+        "fn empty_query_matches_everything"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/palette.rs",
+          "anchor": "impl ApiaristView {",
+          "before": 6,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

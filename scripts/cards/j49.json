@@ -1,0 +1,71 @@
+{
+  "batch": "W19",
+  "note": "会话 Tab W19：IME 合成期 Enter 守卫（守卫本体与 ComposerHarness 由编排者手写并已跑通）。本卡只在既有 harness 上追加 3 个 Enter 行为用例，属纯机械续写。",
+  "cards": [
+    {
+      "id": "J49",
+      "crate": "apiarist-view",
+      "title": "ComposerHarness 补 3 个 Enter 行为用例（Shift+Enter 换行、空草稿不发、合成期不动正文）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_composer_ime.rs"
+      ],
+      "anchors": [
+        "composer_ime_tests"
+      ],
+      "goal": "在已有的 ComposerHarness 无头测试文件里追加 3 个 #[gpui::test] 用例，覆盖会话输入框（#42 多行化）的 Enter 语义。既有 harness、helper 与 3 个已通过的用例必须原样保留、不得改写。",
+      "facts": [
+        "文件里已有 `struct ComposerHarness { input: Entity<TextareaState>, sent: Vec<String> }`、`fn redraw(vcx)`、`fn mark_preedit(vcx, input, text)`、`fn press_enter(harness, vcx)`、`fn ComposerHarness::sent(&self) -> Vec<String>` 与 3 个通过的用例；照它们的写法续写，不要新造 harness。",
+        "测试用例体内的 `vcx` 类型是 `&mut VisualTestContext`（`cx.add_window_view(ComposerHarness::new)` 的第二个返回值）；读实体用 `harness.read_with(&vcx.cx, |this, _| ...)`——`cx` 是**字段**不是方法，写成 `vcx.cx()` 会报 E0599。",
+        "读输入框正文：`input.read_with(&vcx.cx, |input, _| input.value().to_string())`。",
+        "置正文（非输入法路径）：`vcx.update(|window, cx| { input.update(cx, |input, cx| { input.focus_handle(cx).focus(window, cx); input.replace_text_in_range(None, \"正文\", window, cx); }); });` 之后调一次 `redraw(vcx);`。",
+        "Shift+Enter 必须走 action 投递，**不要用 `simulate_keystrokes`**（测试平台会把 enter 再当字符输入投一份换行符，断言就失真）：`vcx.update(|window, cx| { harness.update(cx, |this, cx| { this.input.update(cx, |input, cx| { input.focus_handle(cx).focus(window, cx); }); }); window.dispatch_action(Box::new(Enter { secondary: false, shift: true }), cx); }); redraw(vcx);`。`Enter` 已从 `gpui_kit::component::input` 导入，字段是 `secondary: bool` / `shift: bool`。",
+        "输入法预编辑置位用现成的 `mark_preedit(vcx, &input, \"你\")`；合成态判定用已导入的 `ime_composing(&input, window, cx)`，它只能在 `vcx.update(|window, cx| ...)` 闭包里调用。",
+        "每个用例开头固定：`cx.update(gpui_kit::init);` → `let (harness, vcx) = cx.add_window_view(ComposerHarness::new);` → `redraw(vcx);` → `let input = harness.read_with(&vcx.cx, |this, _| this.input.clone());`。",
+        "断言消息一律简体中文，只用 `assert_eq!` / `assert!`，不要 `unwrap` / `expect` / `panic!`。"
+      ],
+      "goal_constraints": [
+        "只追加，不修改既有 harness、helper 与 3 个已通过用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动其它文件、不改 mod 声明。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-view/src/ui/tests_composer_ime.rs（在 `mod composer_ime_tests` 末尾、其闭合大括号之前追加 3 个用例）",
+      "blocks_hint": [
+        "第一个用例 `shift_enter_inserts_newline_without_submitting`：先按「置正文」写法写入 `第一行`，再投递 `Enter { secondary: false, shift: true }`；断言 `sent()` 为空（Shift+Enter 不发送），且 `value()` 以 `\"\\n\"` 结尾（换行确实进了输入框）。",
+        "第二个用例 `empty_draft_enter_does_not_submit`：不置任何正文，直接 `press_enter(&harness, vcx);`，断言 `sent()` 为空。",
+        "第三个用例 `composition_guard_leaves_preedit_untouched`：`mark_preedit(vcx, &input, \"你\");` → `press_enter(&harness, vcx);` → 断言 `sent()` 为空，且 `value()` 仍等于 `\"你\"`（守卫只拦发送，不得改正文）。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "expect(",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "shift_enter_inserts_newline_without_submitting",
+        "empty_draft_enter_does_not_submit",
+        "composition_guard_leaves_preedit_untouched",
+        "#[gpui::test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/tests_composer_ime.rs",
+          "anchor": "struct ComposerHarness",
+          "before": 6,
+          "after": 70
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/tests_composer_ime.rs",
+          "anchor": "committed_preedit_submits_on_next_enter",
+          "before": 4,
+          "after": 45
+        }
+      ]
+    }
+  ]
+}

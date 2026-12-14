@@ -1,0 +1,51 @@
+{
+  "name": "session-send-flow",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "assert_state", "field": "connected", "equals": true },
+    { "op": "assert_state", "field": "sessions", "equals": 2 },
+    { "op": "dump", "label": "02-connected" },
+
+    { "op": "click", "selector": "session-s1" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "selected", "equals": "s1" },
+    { "op": "assert_state", "field": "messages", "equals": 2 },
+    {
+      "op": "dump",
+      "label": "02-session-loaded",
+      "selectors": ["msg-db-1", "msg-db-2", "composer-input", "composer-send", "new-session"]
+    },
+
+    { "op": "type_text", "selector": "composer-input", "text": "你好" },
+    { "op": "assert_state", "field": "composer_value", "equals": "你好" },
+
+    { "note": "产品行为：端点在线未确认时第一次发送被拦，同时触发探活", "op": "click", "selector": "composer-send" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "model_online", "equals": true },
+
+    { "op": "hold", "method": "session/prompt" },
+    { "note": "第二次发送：在线已确认，真正发出（应答被扣住）", "op": "click", "selector": "composer-send" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "session/prompt" },
+    { "op": "assert_state", "field": "busy", "equals": true },
+    { "op": "assert_state", "field": "messages", "equals": 3 },
+    { "op": "assert_state", "field": "composer_value", "equals": "" },
+
+    {
+      "note": "生成中：流式增量渲染",
+      "op": "notify",
+      "method": "session/update",
+      "params": { "sessionId": "s1", "delta": { "text": "部分回复" } }
+    },
+    { "op": "assert_selector", "selector": "streaming-text", "present": true },
+    { "op": "dump", "label": "02-streaming", "selectors": ["streaming-text", "composer-send"] },
+
+    { "note": "本轮收尾：流式文本转正式助手消息", "op": "release", "method": "session/prompt" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "busy", "equals": false },
+    { "op": "assert_state", "field": "messages", "equals": 4 },
+    { "op": "assert_selector", "selector": "streaming-text", "present": false },
+    { "op": "dump", "label": "02-after-reply" }
+  ]
+}

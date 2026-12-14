@@ -1,0 +1,70 @@
+{
+  "batch": "W20",
+  "note": "会话 Tab W20：内核 approval 生产者（schema v20 messages.dedup_key、Store::set_approval_card_status、permission/approval_card.rs 与 ask/grants 接线均由编排者手写并已编译通过）。本卡只在既有测试文件上追加 4 个用例，属纯机械续写。",
+  "cards": [
+    {
+      "id": "J50",
+      "crate": "apiarist-core",
+      "title": "test_approval_message 追加 4 个 approval 卡幂等与终态改写用例",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state/test_approval_message.rs"
+      ],
+      "anchors": [
+        "mod tests"
+      ],
+      "goal": "在已有的 approval 卡测试文件里追加 4 个 #[test] 用例，覆盖 v20 幂等键与卡片终态改写。既有 helper 与已通过用例必须原样保留、不得改写。",
+      "facts": [
+        "文件里已有 `fn store_with_session() -> (Store, String, std::path::PathBuf)`（返回 store、session_id、临时目录）、`fn insert_card(store: &Store, session_id: &str, request_id: &str, status: &str)`（落一张 approval 卡，dedup_key 形如 `approval:{request_id}`）、`fn only_card_status(store: &Store, session_id: &str) -> String`（断言会话里只剩一张卡并返回它的 status）与 1 个通过的用例 `dedup_key_absent_on_ordinary_messages`；照它们的写法续写，不要新造 helper。",
+        "`Store::add_message_typed(MessageInput { session_id, role, content, usage, reasoning, tool_json, kind, dedup_key }) -> anyhow::Result<i64>`：带 `dedup_key` 时同键重复插入被唯一索引吸收，**返回 `Ok(0)` 而不是报错**；普通消息 `dedup_key: None`。",
+        "`Store::set_approval_card_status(&self, dedup_key: &str, status: &str) -> anyhow::Result<bool>`：读—改—写同一行，只替换正文 JSON 的 `status` 字段。返回值语义——`Ok(true)` 已改写或本就是该状态；`Ok(false)` 找不到该 dedup_key 对应的行，**或**该行正文不是 JSON 对象（此时必须保持原文不动）。",
+        "`Store::list_messages(session_id, None) -> anyhow::Result<Vec<MessageRow>>`；`MessageRow` 有 `id: i64`、`role: String`、`content: String`、`kind: String` 字段（按 `m.kind == \"approval\"` 筛卡片）。",
+        "用例开头固定 `let (store, sid, dir) = store_with_session();`，结尾固定 `drop(store); std::fs::remove_dir_all(&dir).ok();`。",
+        "读 JSON 用 `serde_json::from_str::<serde_json::Value>(&row.content)`，取字段用 `value[\"status\"].as_str()`；断言一律简体中文，只用 `assert_eq!` / `assert!`，需要解 Result 时用 `.expect(\"中文理由\")`（与本文件既有 helper 一致）。"
+      ],
+      "goal_constraints": [
+        "只追加，不修改既有 helper 与已通过用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动其它文件、不改 mod 声明。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-core/src/state/test_approval_message.rs（在 `mod tests` 末尾、其闭合大括号之前追加 4 个用例）",
+      "blocks_hint": [
+        "第一个用例 `same_dedup_key_does_not_append_second_row`：连续两次 `insert_card(&store, &sid, \"req-a\", \"pending\");` 之后 `store.list_messages(&sid, None).expect(\"...\")` 里 `kind == \"approval\"` 的行必须正好 1 条（同 requestId 不追加新行）。",
+        "第二个用例 `terminal_status_updates_same_row_without_new_message`：先 `insert_card(&store, &sid, \"req-b\", \"pending\")`，记下 `list_messages` 的总条数 n0 与该 approval 行的 `id`；再 `store.set_approval_card_status(\"approval:req-b\", \"session\")`，断言返回 `Ok(true)`、总条数仍是 n0（没有多出行）、该行的 `id` 没变、`only_card_status(&store, &sid)` 等于 `\"session\"`。",
+        "第三个用例 `set_status_on_missing_key_is_false_and_harmless`：库里只有普通文本消息（用既有 `MessageInput` 写法落一条 `kind: \"text\"`、`dedup_key: None` 的消息），调用 `store.set_approval_card_status(\"approval:ghost\", \"timeout\")` 断言返回 `Ok(false)`，且普通消息的 `content` 一字未改。",
+        "第四个用例 `non_json_card_content_is_left_untouched`：直接落一条 `kind: \"approval\"`、`dedup_key: Some(\"approval:req-c\")`、`content` 为纯文本 `\"半截卡片\"` 的消息（绕开 `insert_card`，用既有 `MessageInput` 写法），再 `store.set_approval_card_status(\"approval:req-c\", \"timeout\")`，断言返回 `Ok(false)` 且读回的 `content` 仍是 `\"半截卡片\"`（绝不用重建数据盖掉用户能看到的原文）。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "same_dedup_key_does_not_append_second_row",
+        "terminal_status_updates_same_row_without_new_message",
+        "set_status_on_missing_key_is_false_and_harmless",
+        "non_json_card_content_is_left_untouched",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state/test_approval_message.rs",
+          "anchor": "fn store_with_session",
+          "before": 6,
+          "after": 75
+        },
+        {
+          "path": "crates/apiarist-core/src/state/test_approval_message.rs",
+          "anchor": "dedup_key_absent_on_ordinary_messages",
+          "before": 2,
+          "after": 26
+        }
+      ]
+    }
+  ]
+}

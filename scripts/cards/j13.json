@@ -1,0 +1,47 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J13（清单 #20/#28 的纯函数层）：会话头部要加「目录 pill」与「临时资产 pill」，本卡只落两个可单测的文案纯函数（dir_pill_text / scratch_pill_text）并补单测。pill 的渲染接线与跳转回调由编排者在 session_render.rs 手写，本卡不碰渲染文件。",
+  "cards": [
+    {
+      "id": "J13",
+      "crate": "apiarist-view",
+      "title": "头部 pill 文案纯函数：dir_pill_text / scratch_pill_text",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/helpers_view.rs", "crates/apiarist-view/src/ui/tests_session.rs"],
+      "anchors": ["pub(crate) fn dir_tail(dir: &str) -> String {"],
+      "goal": "在 crates/apiarist-view/src/ui/helpers_view.rs 新增两个纯函数 dir_pill_text 与 scratch_pill_text，并在 crates/apiarist-view/src/ui/tests_session.rs 补两个单测。除此之外不改任何文件、不改任何既有函数、不碰渲染代码。",
+      "facts": [
+        "crates/apiarist-view/src/ui/helpers_view.rs:76 已有 `pub(crate) fn dir_tail(dir: &str) -> String`，空串与根路径都返回空串。",
+        "crates/apiarist-view/src/ui/tests_session.rs:9 是显式 import：`archived_session_count, dir_tail, session_meta_line, time_ago, visible_session_groups`，新函数必须加进这个列表，否则测试编译不过。",
+        "crates/apiarist-view/src/ui/tests_session.rs:112 已有单测 `fn dir_tail_extracts_last_segment()`，该测试最后一条断言是 `assert_eq!(dir_tail(\"/\"), \"\");`，紧跟着一行 `}`。",
+        "crates/apiarist-view/src/ui/apiarist_view.rs:257 的 `pending_changes_text()` 是头部 pill 文案的既有风格：中文短语 + 数字，例如「未确认改动 3」。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/helpers_view.rs 与 crates/apiarist-view/src/ui/tests_session.rs 两个文件。",
+      "blocks_hint": [
+        "块 1（helpers_view.rs）：锚定 `pub(crate) fn dir_tail(dir: &str) -> String {` 这一行，在它上面插入下面两个函数，原 dir_tail 及其文档注释一个字都不要动：\n/// 头部目录 pill 的文案：只给目录末段；没设置工作目录时如实写「未设置目录」。\npub(crate) fn dir_pill_text(dir: &str) -> String {\n    let tail = dir_tail(dir.trim());\n    if tail.is_empty() {\n        \"未设置目录\".to_string()\n    } else {\n        tail\n    }\n}\n\n/// 头部临时资产 pill 的文案：scratch 数如实呈现，0 也写 0。\npub(crate) fn scratch_pill_text(count: usize) -> String {\n    format!(\"临时资产 {count}\")\n}\n",
+        "块 2（tests_session.rs）：把显式 import 那一行\n            archived_session_count, dir_tail, session_meta_line, time_ago, visible_session_groups,\n整行替换为按字母序排好的两行：\n            archived_session_count, dir_pill_text, dir_tail, scratch_pill_text, session_meta_line,\n            time_ago, visible_session_groups,\n",
+        "块 3（tests_session.rs）：在 `dir_tail_extracts_last_segment` 测试函数结束的那行 `}` 之后插入两个单测：\n#[test]\nfn dir_pill_text_falls_back_when_dir_missing() {\n    assert_eq!(dir_pill_text(\"/work/apiarist\"), \"apiarist\");\n    assert_eq!(dir_pill_text(\"/work/apiarist/\"), \"apiarist\");\n    assert_eq!(dir_pill_text(\"\"), \"未设置目录\");\n    assert_eq!(dir_pill_text(\"   \"), \"未设置目录\");\n    assert_eq!(dir_pill_text(\"/\"), \"未设置目录\");\n}\n\n#[test]\nfn scratch_pill_text_shows_zero_as_zero() {\n    assert_eq!(scratch_pill_text(0), \"临时资产 0\");\n    assert_eq!(scratch_pill_text(7), \"临时资产 7\");\n}\n"
+      ],
+      "forbid": [
+        "不要改 dir_tail / time_ago / session_meta_line / archived_session_count / visible_session_groups 等既有函数",
+        "不要改 session_render.rs、helpers_render.rs、apiarist_view.rs 等渲染与状态文件（pill 接线由编排者做）",
+        "不要新增依赖、不要新增 use",
+        "生产函数不要 unwrap()/expect()/panic!()（测试里允许）",
+        "不要动既有测试的断言",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn dir_pill_text(dir: &str) -> String {",
+        "pub(crate) fn scratch_pill_text(count: usize) -> String {",
+        "fn dir_pill_text_falls_back_when_dir_missing() {",
+        "fn scratch_pill_text_shows_zero_as_zero() {"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {"path": "crates/apiarist-view/src/ui/helpers_view.rs", "anchor": "pub(crate) fn dir_tail(dir: &str) -> String {", "before": 8, "after": 12},
+        {"path": "crates/apiarist-view/src/ui/tests_session.rs", "anchor": "            archived_session_count, dir_tail, session_meta_line, time_ago, visible_session_groups,", "before": 5, "after": 2},
+        {"path": "crates/apiarist-view/src/ui/tests_session.rs", "anchor": "fn dir_tail_extracts_last_segment() {", "before": 2, "after": 10}
+      ]
+    }
+  ]
+}

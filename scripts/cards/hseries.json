@@ -1,0 +1,245 @@
+{
+  "batch": "H",
+  "note": "项目目录改绑（P1 的最后一环）。H1/H2 在 core，必须串行；H3/H4 在 view，依赖 H2 的端点名。",
+  "cards": [
+    {
+      "id": "H1",
+      "crate": "apiarist-core",
+      "title": "Store::set_project_root_dir（改绑项目目录）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state.rs"
+      ],
+      "anchors": [
+        "pub fn delete_project(&self, id: &str) -> Result<()> {"
+      ],
+      "goal": "在 `impl Store` 里新增 `pub fn set_project_root_dir(&self, id: &str, root_dir: &str) -> Result<ProjectRow>`：校验新目录是已存在的绝对路径、且不与**其它**项目/会话的目录重叠，然后只更新 projects.root_dir 与 updated_at，返回刷新后的项目行。不动磁盘文件。",
+      "facts": [
+        "`create_project_bound` 里有现成的校验写法（绝对路径 / is_dir / canonicalize 闭包 / 与其它目录重叠检查），照它的口径写，但**重叠检查要排除自己**：项目 SQL 加 `AND id != ?1`，会话 SQL 加 `AND (project_id IS NULL OR project_id != ?1)`。",
+        "canonicalize 闭包原样是 `let canonicalize = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());`。",
+        "重叠判定用 `crate::permission::covers_path(&root, &other) && crate::permission::covers_path(&other, &root)` 的双向「任一覆盖即冲突」，与 create_project_bound 一致（用 `!a && !b` 表示不冲突）。",
+        "项目不存在要报错：先 `let existing = self.get_project(id)?; anyhow::ensure!(existing.is_some(), \"项目不存在: {id}\");`。",
+        "更新语句：`UPDATE projects SET root_dir = ?2, updated_at = ?3 WHERE id = ?1`，`n > 0` 才成功。`now_ms()` 是现成函数。",
+        "返回 `self.get_project(id)?.ok_or_else(|| anyhow::anyhow!(\"项目不存在: {id}\"))`。",
+        "插入位置：`pub fn delete_project(&self, id: &str) -> Result<()> {` **之前**（同一个 impl 块内）。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs：在 delete_project 之前新增一个方法。",
+      "blocks_hint": [
+        "在 `pub fn delete_project` 之前插入完整方法：先 trim/绝对路径/is_dir 三条 ensure → canonicalize → get_project 存在性 → 开锁查冲突（projects 与 sessions 的 UNION 查询，带排除自己的条件）→ 再开一次锁执行 UPDATE → 返回 get_project"
+      ],
+      "forbid": [
+        "不要移动/复制/删除任何磁盘文件（只改数据库指向）",
+        "不要改 create_project_bound",
+        "不要顺手把重叠检查抽成公共函数（下一个 PR 再说）",
+        "不要吞错：所有错误都 `?` 或 ensure"
+      ],
+      "must_contain": [
+        "pub fn set_project_root_dir(",
+        "UPDATE projects SET root_dir",
+        "AND id != ?1"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn create_project_bound(",
+          "before": 2,
+          "after": 54
+        },
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn delete_project(&self, id: &str) -> Result<()> {",
+          "before": 10,
+          "after": 6
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "crate": "apiarist-core",
+      "title": "project/rebind-dir 端点",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint.rs"
+      ],
+      "anchors": [
+        "\"project/create\" => {",
+        "\"project/select\" | \"project/scaffold\" => Some(\"projects\"),"
+      ],
+      "goal": "新增 `project/rebind-dir` 端点：读 projectId + rootDir，调 `set_project_root_dir`，成功后在新目录上尽力 scaffold（写 `.apiarist/` 与 project.json），把 project / warn / dir 一起返回。再把它登记进 domain_area_for_method 的 projects 分支。",
+      "facts": [
+        "H1 提供 `app.store.set_project_root_dir(pid, root_dir) -> Result<ProjectRow>`。",
+        "`project/scaffold` 分支里有现成的 scaffold 调用与 ProjectMeta 构造写法，照抄它的字段（version: 1 / id / name / industry / industry_rev / created_at）。",
+        "scaffold 失败**不能**让端点失败：与 project/create 一样，把错误塞进 `warn` 字段。",
+        "返回形状与 project/create 保持一致：`json!({ \"project\": p, \"warn\": warn })`，额外加 `\"dir\": outcome.dir` 与 `\"created\": outcome.created`（拿不到 outcome 时这两个字段给 null）。",
+        "`project/create` 与 `project/rename` 之间的位置就是插入点（`\"project/rename\" => {` 之前）。",
+        "domain map 那一行现在是 `\"project/select\" | \"project/scaffold\" => Some(\"projects\"),`，把新方法名加进这个 `|` 列表。"
+      ],
+      "where": "只改 crates/apiarist-core/src/endpoint.rs 的两处：project/create 之后新增分支、domain_area_for_method 的 projects 分支。",
+      "blocks_hint": [
+        "在 `\"project/create\" => {` 那一大段**结束之后**、`\"project/rename\" => {` 之前插入 `\"project/rebind-dir\" => { … }`：取参数 → set_project_root_dir → 成功则构造 ProjectMeta 调 `crate::project_dir::scaffold_at(Path::new(root), &meta)`，失败记 warn → result_frame",
+        "把 `\"project/select\" | \"project/scaffold\" => Some(\"projects\"),` 改成包含 `\"project/rebind-dir\"`"
+      ],
+      "forbid": [
+        "不要在端点里做目录存在性/重叠校验（都在 Store 里）",
+        "不要改 project/create 的逻辑",
+        "不要给失败路径返回 ok:true"
+      ],
+      "must_contain": [
+        "\"project/rebind-dir\" =>",
+        "set_project_root_dir"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"project/rename\" => {",
+          "before": 46,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"project/select\" | \"project/scaffold\" => Some(\"projects\"),",
+          "before": 3,
+          "after": 3
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "crate": "apiarist-view",
+      "title": "改绑项目目录：模态变体 + 输入状态 + 提交方法",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "    SessionProject,",
+        "rb_dir: Entity<InputState>,",
+        "            rb_dir,"
+      ],
+      "goal": "为「改绑项目目录」加状态与方法：ModalKind 增加 `RebindProjectDir` 变体；新增输入状态 `pj_dir`；新增 `submit_rebind_project_dir(&mut self, cx)`，调 H2 的 `project/rebind-dir`（项目取当前 active_project），成功后关弹窗并 refresh_all_areas。本卡不画界面。",
+      "facts": [
+        "ModalKind 目前有四个变体：ProjectSwitch / NewSession / RebindDir / SessionProject，最后一个变体后面没有逗号的是 `SessionProject,`（有逗号）。新变体加在它后面。",
+        "字段区里已有 `rb_dir: Entity<InputState>,`（会话改绑），新字段 `pj_dir` 放在它下面；初始化区对应位置已有 `rb_dir,`（12 空格缩进），`let pj_dir = cx.new(...)` 放在 `let rb_dir = cx.new(...)` 之后。",
+        "提交方法要 clone `self.client.clone()`，并对空输入当场拦下（空串会被内核当成非法路径，但先在本地拦更友好）：`if dir.is_empty() { self.status = \"新目录不能为空\".into(); cx.notify(); return; }`。",
+        "成功回包里 `warn` 可能是字符串或 null；有 warn 时 status 写「目录已改绑，但 .apiarist 初始化失败：{warn}」，没有则「项目目录已改绑」。",
+        "成功后：`this.modal = None;` 再 `this.refresh_all_areas(cx);`（这个方法已存在）。",
+        "异步写法照仓库既有形状：`let client = self.client.clone(); cx.spawn(async move |this, cx| { let r = client.call(\"project/rebind-dir\", json!({…})).await; this.update(cx, |this, cx| { … cx.notify(); }).ok(); }).detach();`",
+        "注意：给 ModalKind 加变体会让 render_modal_body 的 match 不再穷尽，所以这张卡必须同时补一个占位分支，否则 cargo check 必挂。",
+        "`self.active_project` 的类型是 **String**（不是 Option），要 `let project_id = self.active_project.clone();` 直接 clone，不要写 `let Some(x) = … else`。",
+        "成功分支里不需要 `cx.notify()` 之外的额外刷新；`refresh_all_areas` 已经会刷新项目列表、会话、收件箱和当前视图。",
+        "端点的参数名是 `rootDir`（不是 workingDir，那是会话改绑用的）；projectId + rootDir 两个字段，别写错。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs 的四处：ModalKind 枚举、字段区、初始化区、新增方法（放在 submit_rebind_dir 之后）。",
+      "blocks_hint": [
+        "ModalKind 的 `    SessionProject,` 之后加 `    /// 改绑当前项目的工作目录（只改指向，不移动文件）\\n    RebindProjectDir,`",
+        "字段区 `rb_dir: Entity<InputState>,` 之后加 `pj_dir: Entity<InputState>,`",
+        "初始化区在 `let rb_dir = cx.new(...)` 之后加 `let pj_dir = cx.new(|cx| InputState::new(window, cx).placeholder(\"新项目目录：绝对路径（必须已存在）\"));`，并在 `rb_dir,` 那个字段初始化之后加 `pj_dir,`",
+        "在 `fn rebind_session_dir` 之后新增 `fn submit_rebind_project_dir(&mut self, cx: &mut Context<Self>)`",
+        "在 render_modal_body 的 `ModalKind::SessionProject => self.render_session_project(view),` 之后加占位分支 `ModalKind::RebindProjectDir => div().text_sm().text_color(rgb(MUTED)).child(\"改绑项目目录：尚未接入\").into_any(),`（枚举加了变体后这个 match 必须穷尽，否则编译不过；下一张卡会把它换成真渲染）"
+      ],
+      "forbid": [
+        "不要动 palette.rs",
+        "不要加 pj_target 之类的多目标状态（只改当前项目）",
+        "不要吞错：Err 要写进 this.status",
+        "不要写 render_rebind_project_dir（下一张卡）"
+      ],
+      "must_contain": [
+        "RebindProjectDir,",
+        "pj_dir",
+        "fn submit_rebind_project_dir(",
+        "\"project/rebind-dir\"",
+        "ModalKind::RebindProjectDir => div()",
+        "\"rootDir\""
+      ],
+      "max_blocks": 5,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "    SessionProject,",
+          "before": 12,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "rb_dir: Entity<InputState>,",
+          "before": 5,
+          "after": 5
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "            rb_dir,",
+          "before": 5,
+          "after": 5
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn rebind_session_dir(",
+          "before": 2,
+          "after": 44
+        }
+      ]
+    },
+    {
+      "id": "H4",
+      "crate": "apiarist-view",
+      "title": "改绑项目目录：弹窗渲染 + 面板入口",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs",
+        "crates/apiarist-view/src/palette.rs"
+      ],
+      "anchors": [
+        "ModalKind::RebindProjectDir => div()"
+      ],
+      "goal": "接上界面：新增 `render_rebind_project_dir`（显示当前项目名与当前目录、输入新目录、取消/保存），在 render_modal_body 里分出这个分支，并在命令面板加一条「改绑项目目录」动作。",
+      "facts": [
+        "H3 已加好 `ModalKind::RebindProjectDir`、`pj_dir` 字段与 `submit_rebind_project_dir`。",
+        "`render_rebind_dir`（改绑会话目录）就是最好的样式模板：同样的标题行 / 当前值行 / `Input::new(&self.xxx).w_full()` / 说明行 / 底部右对齐两个按钮，照它的写法改文案即可。",
+        "项目名与当前目录从 `self.projects` 里按 `self.active_project` 找：`let p = self.projects.iter().find(|p| p.id == self.active_project);`，目录用 `p.and_then(|p| p.root_dir.clone()).unwrap_or_else(|| \"（未设置）\".to_string())`。",
+        "按钮 id 用 `rebind-project-cancel` 与 `rebind-project-save`（避免与会话改绑的两个 id 冲突）。",
+        "保存按钮的 on_click 里调 `this.submit_rebind_project_dir(cx);`（三参闭包：`move |_, _, cx|`）。",
+        "palette.rs 的 builtin 列表里已有「改绑工作目录」一条（`PaletteAction::OpenModal(crate::ModalKind::RebindDir)`），新条目照它写，动作是 `PaletteAction::OpenModal(crate::ModalKind::RebindProjectDir)`。"
+      ],
+      "where": "改 crates/apiarist-view/src/main.rs（新增渲染函数 + match 分支）与 crates/apiarist-view/src/palette.rs（一条动作）。",
+      "blocks_hint": [
+        "在 `fn render_rebind_dir` 之前或之后新增 `fn render_rebind_project_dir(&self, view: &Entity<Self>) -> AnyElement`，整体照 render_rebind_dir 的结构",
+        "把占位分支 `ModalKind::RebindProjectDir => div().text_sm().text_color(rgb(MUTED)).child(\"改绑项目目录：尚未接入\").into_any(),` 替换为 `ModalKind::RebindProjectDir => self.render_rebind_project_dir(view),`",
+        "palette.rs 里「改绑工作目录」那一条之后加「改绑项目目录」条目"
+      ],
+      "forbid": [
+        "不要改 render_rebind_dir 本身",
+        "不要改 ModalKind 枚举（H3 已定）",
+        "不要给弹窗加目标项目选择（只改当前项目）",
+        "不要改命令面板的遮罩/键盘逻辑"
+      ],
+      "must_contain": [
+        "fn render_rebind_project_dir(",
+        "ModalKind::RebindProjectDir => self.render_rebind_project_dir(view)",
+        "改绑项目目录"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn render_rebind_dir(",
+          "before": 2,
+          "after": 52
+        },
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "ModalKind::RebindProjectDir => div()",
+          "before": 6,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "PaletteAction::OpenModal(crate::ModalKind::RebindDir)",
+          "before": 8,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

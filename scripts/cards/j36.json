@@ -1,0 +1,95 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 W10 / J36（清单 #99 Skills 直达 + #100 会话跳转）：命令面板只有「能力中心」一条无参数跳转，且完全没有会话条目；原型 `docs/design/apiarist-ui-prototype.html:5217` 是 `{t:'打开 Skills', fn:()=>{S.capTab='skills';switchView('capabilities');}}`，`5229` 是 `DB.sessions.map(s=>({t:'跳转：'+s.title, hint:s.dir 末段, fn:()=>selectSession(s.id)}))`。本卡只加两个动作变体 + 一个条目构造器 + 两个分派分支 + 会话条目追加 + 单测；不新增 RPC、不动会话头部与检查器。",
+  "cards": [
+    {
+      "id": "J36",
+      "crate": "apiarist-view",
+      "title": "命令面板：Skills 直达与会话跳转两类新动作",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/palette.rs",
+        "crates/apiarist-view/src/ui/app/palette.rs"
+      ],
+      "goal": "在 crates/apiarist-view/src/palette.rs 给 PaletteAction 加 OpenCap(&'static str) 与 OpenSession(String) 两个变体、给 PaletteItem 加 session() 构造器、在文件末尾补一个 #[cfg(test)] mod tests；在 crates/apiarist-view/src/ui/app/palette.rs 补这两个变体的分派分支、补 dir_tail 的 use、在 palette_items() 末尾追加会话跳转条目。除这四个位置外不改任何文件、不改任何既有分支。",
+      "facts": [
+        "crates/apiarist-view/src/palette.rs 是命令面板的纯数据层（144 行）：`pub enum PaletteAction` 现有 7 个变体（Open / NewSession / EndCurrentSession / ExportAudit / OpenModal / CheckAllModels / Hint），derive 是 `#[derive(Debug, Clone, PartialEq, Eq)]`；`PaletteItem` 有 title / keywords / action / source 四个字段，两个构造器 `contributed` 与 `builtin`；文件末尾是 `pub fn default_items() -> Vec<PaletteItem>`，最后一条是「检查全部模型」。",
+        "能力中心的筛选状态是 `ApiaristView::cap_filter: String`，取值 `all` / `plugin` / `skill`（`crates/apiarist-view/src/ui/app/capability_render.rs:86-87` 的 chips 就是这三档），`set_cap_filter(&mut self, kind: &'static str, cx)` 会写入并调 `refresh_capabilities`（`crates/apiarist-view/src/ui/app/capability.rs:36-39`）。",
+        "`set_view(&mut self, view: shell::View, cx)` 在 `crates/apiarist-view/src/ui/app/doc_view_state.rs:127-137`：仅当视图真的变化时才赋值并刷新，`shell::View::Capabilities` 那一支会调 `self.refresh_capabilities(cx)`。所以「已在能力中心」与「不在能力中心」两条路要分开写，否则会对同一页连发两次 `capability/list`。",
+        "`shell` 在 `crates/apiarist-view/src/ui/app/palette.rs` 里无需新增 use：该文件已有 `use crate::ui::*;`，而 `ui/mod.rs:5` 有 `use crate::{palette, shell, view_state};`（子模块可见），同目录的 `doc_view_state.rs` 就是这么用 `shell::View::Capabilities` 的。",
+        "`dir_tail(&str) -> String` 在 `crates/apiarist-view/src/ui/helpers_view.rs:134`，是 `pub(crate) fn`；`crates/apiarist-view/src/ui/app/palette.rs` 目前**没有**引入它（该文件只有 `use crate::ui::*;`，而 `ui/mod.rs` 没有 re-export helpers_view），必须显式加一行 use。注意它返回 **String**，而 `PaletteItem::session` 的第三个参数是 `&str`，调用点要写 `&dir_tail(...)`（本卡首轮就是漏了这个 `&`，被 cargo check 的 E0308 打回）。",
+        "`select_session(&mut self, id: String, cx: &mut Context<Self>)` 在 `crates/apiarist-view/src/ui/app/session_messages.rs:9`，负责切选中会话、清消息与检查器缓存、回到消息页签。",
+        "内核 `capability/list` 的 kind 只接受 `plugin` / `skill`（`crates/apiarist-core/src/state/capabilities.rs:25` 与 `:83` 都是 `matches!(kind, \"plugin\" | \"skill\")`），**没有 spec 这一档**，所以本卡不要造 `OpenCap(\"spec\")` 之类的取值。",
+        "仓库门禁：单文件 < 300 行、生产代码零 unwrap/expect/panic、`cargo clippy --all-targets -- -D warnings` 零警告、测试只增不减。"
+      ],
+      "where": "只改 crates/apiarist-view/src/palette.rs 与 crates/apiarist-view/src/ui/app/palette.rs 两个文件。",
+      "blocks_hint": [
+        "块 1（src/palette.rs）：把\n    /// 切到模型页并对所有端点发起探活（复用 `_apiarist/model/check`，不新增 RPC）。\n    CheckAllModels,\n    /// Skill / 插件贡献的命令：视图无法直接执行，只提示在会话中怎么触发。\n    Hint(String),\n}\n替换为：\n    /// 切到模型页并对所有端点发起探活（复用 `_apiarist/model/check`，不新增 RPC）。\n    CheckAllModels,\n    /// 切到能力中心并把筛选设为指定类别（#99 Skills 直达，原型 5217）。\n    /// 取值与能力中心的 `cap-filter-*` chips 一致：`all` / `plugin` / `skill`。\n    OpenCap(&'static str),\n    /// 跳转到指定会话（#100，原型 5229 把每个会话作为一条命令追加在面板末尾）。\n    OpenSession(String),\n    /// Skill / 插件贡献的命令：视图无法直接执行，只提示在会话中怎么触发。\n    Hint(String),\n}\n",
+        "块 2（src/palette.rs）：把\n    /// 内置命令：无副作用跳转与本地动作。\n    pub fn builtin(title: &str, keywords: &str, action: PaletteAction) -> Self {\n替换为：\n    /// 会话跳转条目（#100）：来源列显示会话目录末段（原型 5229 的 hint 口径），\n    /// 目录缺失时退回「会话」，不留空白列。\n    pub fn session(title: &str, keywords: &str, dir_tail: &str, session_id: String) -> Self {\n        let source = if dir_tail.is_empty() {\n            \"会话\"\n        } else {\n            dir_tail\n        };\n        Self {\n            title: title.to_string(),\n            keywords: keywords.to_string(),\n            action: PaletteAction::OpenSession(session_id),\n            source: source.to_string(),\n        }\n    }\n\n    /// 内置命令：无副作用跳转与本地动作。\n    pub fn builtin(title: &str, keywords: &str, action: PaletteAction) -> Self {\n",
+        "块 3（src/palette.rs）：把文件末尾这三行\n        PaletteItem::builtin(\n            \"检查全部模型\",\n            \"models check 探活 端点 模型\",\n            PaletteAction::CheckAllModels,\n        ),\n    ]\n}\n替换为同样内容再追加一个测试模块：\n        PaletteItem::builtin(\n            \"检查全部模型\",\n            \"models check 探活 端点 模型\",\n            PaletteAction::CheckAllModels,\n        ),\n    ]\n}\n\n#[cfg(test)]\nmod tests {\n    use super::{filter_items, PaletteAction, PaletteItem};\n\n    /// #100：会话跳转条目能被关键字搜到，动作里带的是会话 id。\n    #[test]\n    fn session_jump_item_is_searchable_and_carries_id() {\n        let item = PaletteItem::session(\n            \"跳转：重构登录\",\n            \"重构登录 /work/apiarist id-a\",\n            \"apiarist\",\n            \"id-a\".to_string(),\n        );\n        assert_eq!(item.title, \"跳转：重构登录\");\n        assert_eq!(item.source, \"apiarist\");\n        assert_eq!(item.action, PaletteAction::OpenSession(\"id-a\".to_string()));\n        assert_eq!(filter_items(\"登录\", &[item]).len(), 1);\n    }\n\n    /// 目录末段缺失时来源退回「会话」，关键字里的 id 仍可搜到。\n    #[test]\n    fn session_jump_item_falls_back_when_dir_missing() {\n        let item = PaletteItem::session(\"跳转：未命名\", \"未命名 id-b\", \"\", \"id-b\".to_string());\n        assert_eq!(item.source, \"会话\");\n        assert_eq!(filter_items(\"id-b\", &[item]).len(), 1);\n    }\n}\n",
+        "块 4（ui/app/palette.rs）：把文件头这三行\nuse crate::ui::*;\n\nimpl ApiaristView {\n替换为：\nuse crate::ui::helpers_view::dir_tail;\nuse crate::ui::*;\n\nimpl ApiaristView {\n",
+        "块 5（ui/app/palette.rs）：把\n            PaletteAction::CheckAllModels => {\n                self.check_all_models(cx);\n                true\n            }\n替换为：\n            PaletteAction::CheckAllModels => {\n                self.check_all_models(cx);\n                true\n            }\n            PaletteAction::OpenCap(kind) => {\n                // 能力中心是「先定筛选、再拉列表」：已在该页就直接刷新；不在该页则把筛选\n                // 写好交给 `set_view` 内部的 refresh_capabilities，避免同一页连发两次 RPC。\n                if self.view == shell::View::Capabilities {\n                    self.set_cap_filter(kind, cx);\n                } else {\n                    self.cap_filter = kind.to_string();\n                    self.set_view(shell::View::Capabilities, cx);\n                }\n                true\n            }\n            PaletteAction::OpenSession(id) => {\n                self.set_view(shell::View::Sessions, cx);\n                self.select_session(id, cx);\n                true\n            }\n",
+        "块 6（ui/app/palette.rs）：把 palette_items() 的收尾\n                let keywords = format!(\"{} {}\", slug, c[\"description\"].as_str().unwrap_or(\"\"));\n                all.push(palette::PaletteItem::contributed(\n                    title, &keywords, &source, slug,\n                ));\n            }\n        }\n        all\n    }\n}\n替换为：\n                let keywords = format!(\"{} {}\", slug, c[\"description\"].as_str().unwrap_or(\"\"));\n                all.push(palette::PaletteItem::contributed(\n                    title, &keywords, &source, slug,\n                ));\n            }\n        }\n        // #100：会话跳转条目（原型 5229 把每个会话追加在命令之后）。关键字带上目录与 id，\n        // 面板搜索框才能像原型那样「输入命令或搜索会话」。\n        for s in &self.sessions {\n            all.push(palette::PaletteItem::session(\n                &format!(\"跳转：{}\", s.name),\n                &format!(\"{} {} {}\", s.name, s.working_dir, s.id),\n                &dir_tail(&s.working_dir),\n                s.id.clone(),\n            ));\n        }\n        all\n    }\n}\n"
+      ],
+      "forbid": [
+        "不要新增 PaletteAction 变体以外的枚举成员，也不要动 Open / Hint 等既有变体的语义",
+        "不要造 `OpenCap(\"spec\")`：内核 capability/list 的 kind 只接受 plugin / skill",
+        "不要新增 RPC 方法名、不要改任何 client.call 的参数键",
+        "不要碰 session_render.rs、overlay_render.rs、capability_render.rs、init_events.rs 等任何其它文件",
+        "不要改 default_items() 里既有条目的文案与顺序",
+        "不要新增依赖；生产代码不要 unwrap()/expect()/panic!()（测试里的断言除外）",
+        "不要重排既有 use、不要顺手改格式（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "OpenCap(&'static str),",
+        "OpenSession(String),",
+        "pub fn session(title: &str, keywords: &str, dir_tail: &str, session_id: String) -> Self {",
+        "PaletteAction::OpenCap(kind) => {",
+        "PaletteAction::OpenSession(id) => {",
+        "use crate::ui::helpers_view::dir_tail;",
+        "palette::PaletteItem::session(",
+        "fn session_jump_item_is_searchable_and_carries_id() {",
+        "fn session_jump_item_falls_back_when_dir_missing() {"
+      ],
+      "max_blocks": 6,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "/// 切到模型页并对所有端点发起探活",
+          "before": 10,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "pub fn builtin(title: &str, keywords: &str, action: PaletteAction) -> Self {",
+          "before": 12,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "\"models check 探活 端点 模型\",",
+          "before": 6,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/palette.rs",
+          "anchor": "use crate::ui::*;",
+          "before": 2,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/palette.rs",
+          "anchor": "PaletteAction::CheckAllModels => {",
+          "before": 4,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/palette.rs",
+          "anchor": "pub(crate) fn palette_items(&self) -> Vec<palette::PaletteItem> {",
+          "before": 3,
+          "after": 26
+        }
+      ]
+    }
+  ]
+}

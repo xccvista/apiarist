@@ -1,0 +1,72 @@
+{
+  "cards": [
+    {
+      "card": "编排 C8+D6（文案片）",
+      "id": "OD6B",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "ORCH_SKILL_MD 升 1.3.0：文末追加三新节（DAG/角色/审计与通知边界）+ 版本标记行 + 版本常量改 1.3.0",
+      "goal": "把内置编排 skill 的全文常量 `ORCH_SKILL_MD` 升级到 1.3.0：在**不动任何既有文字**的前提下，于字符串末尾（收尾 `\"#;` 之前）追加三个新节与一行版本标记；同时把版本常量 `ORCH_SKILL_VERSION` 从 \"1.2.0\" 改为 \"1.3.0\"。落盘版本比较逻辑（ensure_orch_skill）不在本卡——那是 OD6A，编排者自己写。",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/capability/builtin_skill.rs` 现 200 行（单文件门禁 <300，本卡净增须 ≤90 行）。`ORCH_SKILL_VERSION` 在第 20 行，现值 \"1.2.0\"。",
+        "已核实：`ORCH_SKILL_MD` 是 raw string 常量（`r#\"` 开头），正文以一行 bullet `- 调整计划用 orch_cancel：取消单个子任务，或停止整个编排。` 结束，随后紧跟收尾行 `\"#;`。既有节：## 摘要 / ## 何时编排 / ## 何时不编排 / ## 如何拆分 / ## 参数边界 / ## 子任务执行方式与模型 / ## 进度与回调。",
+        "已核实（orch_create 工具 schema 与 orchestrator/dag.rs）：mode→边语义 = fanout 扇出并行·不生成边；pipeline 串行流水·按声明顺序自动成链；copilot 主副驾·副任务无依赖；custom 自定义·靠 tasks[].deps 声明显式边。deps 是字符串数组，引用**本组内其他任务的标题**。",
+        "已核实（D3/D4 落盘）：调度器按依赖门控——上游未到终态时下游保持 pending 不派发；上游失败/跳过时，依赖传递不可达的下游在同一事务置 **skipped**（新终态，计入收敛判定）。deps 成环在创建期被 Kahn/DFS 检环拒绝（中文报错）。",
+        "已核实（D5 落盘）：tasks[] 项可带可选字段 role（角色绑定键）。内置四档：research（调研）/ implement（实现）/ review（审查）/ refactor（重构）；用户可在设置 orch.roleBindings 里改每档的执行模型与角色 prompt。worker 解析链：任务指定模型 → 角色绑定模型 → 会话模型 → 默认端点首个模型；绑定里写了不存在的模型名时告警回落、不报错。角色命中时角色 prompt 注入 worker 首条消息（「角色要求：…」）。",
+        "已核实（D1 落盘）：worker 会话的工具调用**不经主会话审批门**（免确认），但每次调用都写审计事件 `orch.worker.tool`；command 子任务执行写审计 `orch.command`；用户可在审计中心追溯。",
+        "已核实（notify.rs 头注释 + C6/D4 落盘）：进度通知是**拉模式**不是推送——内核把进度写进父会话消息流，会话下一轮才读到；只在子任务终态（verified / failed / cancelled / skipped）或编排收敛（done / failed）时写，不报每次状态变化；摘要给计数与最多 3 条终态明细（标题 + 中文状态），DAG 上线后含 ready/skipped 计数；编排**没有父会话就不通知**（只能 orch_status 自查）；内核重启后按已有终态建基线，**不回补**旧通知。",
+        "已核实：deps 示例 JSON 必须语义等价于 {\"name\":\"改写官网\",\"mode\":\"custom\",\"tasks\":[{\"title\":\"收集素材\"},{\"title\":\"写初稿\",\"deps\":[\"收集素材\"]},{\"title\":\"排版发布\",\"deps\":[\"写初稿\"]}]}（验收硬性要求：新节里要有 orch_create tasks[].deps 示例 JSON）。",
+        "版本标记行（供 OD6A 落盘版本比较用，HTML 注释在 markdown 渲染里不可见）：新节全部追加完之后、收尾 `\"#;` 之前，单独一行 `<!-- apiarist-orch-skill: 1.3.0 -->`。"
+      ],
+      "where": "单文件 `crates/apiarist-core/src/capability/builtin_skill.rs`：① 第 20 行版本常量；② `ORCH_SKILL_MD` 字符串末尾追加。两处都在同一文件。",
+      "blocks_hint": [
+        "块①（版本常量）：SEARCH 写 `pub const ORCH_SKILL_VERSION: &str = \"1.2.0\";` 整行，REPLACE 把 \"1.2.0\" 改成 \"1.3.0\"（其余逐字不动）。",
+        "块②（md 末尾追加）：SEARCH 写最后一条 bullet 行 `- 调整计划用 orch_cancel：取消单个子任务，或停止整个编排。` 加下一行 `\"#;`（两行逐字）；REPLACE = 同两条 bullet 原样保留，其后空一行，依次追加三个新节，最后单独一行版本标记 `<!-- apiarist-orch-skill: 1.3.0 -->`，再收尾 `\"#;`。三个新节的标题与要点（措辞照既有 skill 文风：短句、bullet、中文，不加表格）：",
+        "块②新节一 `## 依赖图与模式边`：mode 四档的边语义（fanout 无边并行 / pipeline 按声明顺序自动成链 / copilot 副任务无依赖 / custom 靠 deps 显式边）；deps 用法（字符串数组、引用本组内其他任务标题、成环创建期被拒）；调度门控（上游未终态下游保持 pending；上游失败/跳过时传递不可达的下游置 skipped，skipped 是终态、计入收敛）；deps 示例 JSON（照 facts 里那条，用 ```json 围栏或缩进代码块均可）。",
+        "块②新节二 `## 角色绑定`：tasks[] 项可选 role 字段（角色绑定键）；内置四档 research/implement/review/refactor 及各自定位一句话；用户可在设置 orch.roleBindings 自定义每档的执行模型与角色 prompt；worker 解析链一句话（任务指定模型 → 角色绑定模型 → 会话模型 → 默认端点）；绑定模型不存在时告警回落不报错；角色 prompt 注入 worker 首条消息。",
+        "块②新节三 `## worker 审计与通知边界`：worker 工具调用免主会话审批但逐次写审计 orch.worker.tool（command 子任务写 orch.command），可追溯；通知是拉模式（写进父会话消息流、下一轮才读到）；只在终态/收敛时通知，摘要为计数 + 最多 3 条终态明细；无父会话不通知（用 orch_status 自查）；重启不回补旧通知。"
+      ],
+      "forbid": [
+        "禁止改动既有各节的任何一个字（含 ## 摘要——摘要段的任何改动都会进 system prompt，属编排者职权）。",
+        "禁止改动 ensure_orch_skill / ensure_orch_capability / orch_skill_summary / append_orch_summary / extract_summary 与 tests 模块的任何一行（落盘版本比较是 OD6A 的事）。",
+        "禁止改动版本常量以外的任何 Rust 代码；禁止新增依赖、新增 #[allow]、重排 use。",
+        "生产代码禁止 unwrap()/expect()/panic!（本卡不该新增任何函数）。",
+        "禁止把新节插到字符串中间或改动收尾 `\"#;` 的写法；禁止在 markdown 里用 HTML 注释以外的元信息行（版本标记行除外）。",
+        "净增必须 ≤90 行（文件现 200 行，门禁 <300）。"
+      ],
+      "must_contain": [
+        "pub const ORCH_SKILL_VERSION: &str = \"1.3.0\";",
+        "## 依赖图与模式边",
+        "## 角色绑定",
+        "## worker 审计与通知边界",
+        "<!-- apiarist-orch-skill: 1.3.0 -->",
+        "\"deps\"",
+        "skipped",
+        "orch.roleBindings",
+        "orch.worker.tool"
+      ],
+      "max_blocks": 2,
+      "files_allow": [
+        "crates/apiarist-core/src/capability/builtin_skill.rs"
+      ],
+      "anchors": [
+        "pub const ORCH_SKILL_VERSION",
+        "- 调整计划用 orch_cancel：取消单个子任务，或停止整个编排。"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/capability/builtin_skill.rs",
+          "anchor": "pub const ORCH_SKILL_VERSION",
+          "before": 3,
+          "after": 3
+        },
+        {
+          "path": "crates/apiarist-core/src/capability/builtin_skill.rs",
+          "anchor": "- 调整计划用 orch_cancel：取消单个子任务，或停止整个编排。",
+          "before": 6,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

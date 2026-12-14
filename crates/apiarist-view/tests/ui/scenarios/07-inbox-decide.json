@@ -1,0 +1,422 @@
+{
+  "name": "inbox-decide",
+  "scene": "rail_only",
+  "replies": {
+    "inbox/count": {
+      "pending": 3
+    },
+    "inbox/list": {
+      "items": [
+        {
+          "id": "i1",
+          "kind": "risk",
+          "state": "pending",
+          "title": "申请删除 a1.md",
+          "risk": "high",
+          "reason": "破坏性操作"
+        },
+        {
+          "id": "i2",
+          "kind": "notice",
+          "state": "pending",
+          "title": "新 pack 可用",
+          "reason": "提示"
+        },
+        {
+          "id": "i3",
+          "kind": "blocked",
+          "state": "pending",
+          "title": "跨会话写入被拦",
+          "reason": "越权"
+        },
+        {
+          "id": "i4",
+          "kind": "risk",
+          "state": "approved",
+          "title": "已批准项",
+          "reason": "已处理"
+        },
+        {
+          "id": "i5",
+          "kind": "risk",
+          "state": "deferred",
+          "title": "暂缓的删除申请",
+          "risk": "low",
+          "reason": "稍后再看"
+        }
+      ],
+      "pending": 3
+    },
+    "inbox/decide": {
+      "ok": true
+    },
+    "inbox/decide_batch": {
+      "ok": true,
+      "decided": 3
+    }
+  },
+  "replies_when": [
+    {
+      "method": "inbox/list",
+      "when": {
+        "kind": "risk"
+      },
+      "value": {
+        "items": [
+          {
+            "id": "i1",
+            "kind": "risk",
+            "state": "pending",
+            "title": "申请删除 a1.md",
+            "risk": "high",
+            "reason": "破坏性操作"
+          },
+          {
+            "id": "i4",
+            "kind": "risk",
+            "state": "approved",
+            "title": "已批准项",
+            "reason": "已处理"
+          },
+          {
+            "id": "i5",
+            "kind": "risk",
+            "state": "deferred",
+            "title": "暂缓的删除申请",
+            "risk": "low",
+            "reason": "稍后再看"
+          }
+        ],
+        "pending": 3
+      }
+    },
+    {
+      "method": "inbox/list",
+      "when": {
+        "state": "deferred"
+      },
+      "value": {
+        "items": [
+          {
+            "id": "i5",
+            "kind": "risk",
+            "state": "deferred",
+            "title": "暂缓的删除申请",
+            "risk": "low",
+            "reason": "稍后再看"
+          }
+        ],
+        "pending": 3
+      }
+    }
+  ],
+  "steps": [
+    {
+      "op": "emit_ready"
+    },
+    {
+      "op": "click",
+      "selector": "rail-inbox"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/list"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "rail-badge-inbox",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-approved-i1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-rejected-i1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-deferred-i1",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-audit-i1",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-deferred-i2",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-resolved-i2",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-approved-i2",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-resolved-i3",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-audit-i3",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-approved-i4",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-batch-approve",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-deferred-card",
+      "present": true
+    },
+    {
+      "op": "assert_state",
+      "field": "inbox_filter",
+      "equals": "all"
+    },
+    {
+      "op": "dump",
+      "label": "07-inbox-all",
+      "selectors": [
+        "view-inbox",
+        "inbox-scroll",
+        "rail-badge-inbox",
+        "inbox-item-i1",
+        "inbox-item-i2",
+        "inbox-item-i3",
+        "inbox-item-i4",
+        "inbox-item-i5",
+        "inbox-approved-i1",
+        "inbox-rejected-i1",
+        "inbox-deferred-i2",
+        "inbox-resolved-i2",
+        "inbox-resolved-i3",
+        "inbox-audit-i3",
+        "inbox-answer-i3",
+        "inbox-filter-all",
+        "inbox-filter-risk",
+        "inbox-filter-deferred",
+        "inbox-deferred-card",
+        "inbox-batch-approve",
+        "inbox-filter-blocked",
+        "inbox-filter-notice"
+      ]
+    },
+    {
+      "op": "click",
+      "selector": "inbox-approved-i1"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/decide",
+      "params": {
+        "itemId": "i1",
+        "state": "approved"
+      }
+    },
+    {
+      "op": "click",
+      "selector": "inbox-batch-approve"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/decide_batch",
+      "params": {
+        "allPending": true,
+        "state": "approved"
+      }
+    },
+    {
+      "op": "click",
+      "selector": "inbox-filter-risk"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/list",
+      "params": {
+        "kind": "risk"
+      }
+    },
+    {
+      "op": "assert_state",
+      "field": "inbox_filter",
+      "equals": "risk"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i5",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i2",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i3",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-deferred-card",
+      "present": true
+    },
+    {
+      "op": "click",
+      "selector": "inbox-filter-deferred"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/list",
+      "params": {
+        "state": "deferred"
+      }
+    },
+    {
+      "op": "assert_state",
+      "field": "inbox_filter",
+      "equals": "deferred"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i5",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i1",
+      "present": false
+    },
+    {
+      "op": "dump",
+      "label": "07-inbox-filtered-deferred",
+      "selectors": [
+        "view-inbox",
+        "inbox-scroll",
+        "inbox-item-i5",
+        "inbox-filter-all",
+        "inbox-filter-risk",
+        "inbox-filter-deferred",
+        "inbox-deferred-card",
+        "inbox-batch-approve",
+        "inbox-filter-blocked",
+        "inbox-filter-notice"
+      ]
+    },
+    {
+      "op": "click",
+      "selector": "inbox-filter-risk"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "click",
+      "selector": "inbox-deferred-card"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_state",
+      "field": "inbox_filter",
+      "equals": "deferred"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "inbox/list",
+      "params": {
+        "state": "deferred"
+      }
+    },
+    {
+      "op": "click",
+      "selector": "inbox-filter-all"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_state",
+      "field": "inbox_filter",
+      "equals": "all"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-item-i1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "inbox-deferred-card",
+      "present": true
+    },
+    {
+      "op": "dump",
+      "label": "07-inbox-back-to-all",
+      "selectors": [
+        "view-inbox",
+        "inbox-scroll",
+        "inbox-item-i1",
+        "inbox-item-i2",
+        "inbox-item-i3",
+        "inbox-item-i4",
+        "inbox-item-i5",
+        "inbox-approved-i1",
+        "inbox-rejected-i1",
+        "inbox-audit-i3",
+        "inbox-filter-all",
+        "inbox-filter-risk",
+        "inbox-filter-deferred",
+        "inbox-deferred-card",
+        "inbox-batch-approve",
+        "inbox-filter-blocked",
+        "inbox-filter-notice"
+      ]
+    }
+  ]
+}

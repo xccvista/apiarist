@@ -1,0 +1,51 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J9（清单 #1）：原型搜索框占位符是「搜索会话 / 目录… (Ctrl+K)」，当前只有「搜索会话…」。本卡只改 init_inputs.rs 一处 placeholder 文案。",
+  "cards": [
+    {
+      "id": "J9",
+      "crate": "apiarist-view",
+      "title": "会话搜索框占位符对齐原型",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/init_inputs.rs"
+      ],
+      "anchors": [
+        "let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话…\"));"
+      ],
+      "goal": "把会话列搜索框的占位符从「搜索会话… ）」改成「搜索会话 / 目录… (Ctrl+K)」，与原型 2056 行一致（搜索确实匹配名称/目录，Ctrl+K 是全局搜索快捷键入口）。只改这一处 placeholder 字符串。",
+      "facts": [
+        "目标行逐字是：`    let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话…\"));`，在文件里唯一。",
+        "placeholder 内容换成：`搜索会话 / 目录… (Ctrl+K)`——斜杠两侧各有一个空格，括号是半角。",
+        "其余 27 个输入控件的 placeholder 一个都不许动（包括 input_state 的「输入消息…（Enter 发送）」）。",
+        "搜索匹配逻辑（helpers_view.rs 的 session_matches）已支持 name/model/working_dir/id，本卡**不需要**改任何逻辑。",
+        "本卡没有新增单测：placeholder 是构造期文案，无头单测拿不到渲染层。验收靠编译门禁 + 人工核验。"
+      ],
+      "where": "只改一个文件 crates/apiarist-view/src/ui/app/init_inputs.rs 的 search_state 初始化那一行。",
+      "blocks_hint": [
+        "块 1：SEARCH 逐字复制这一行（文件里唯一）：\n    let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话…\"));\nREPLACE 逐字改成：\n    let search_state =\n        cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话 / 目录… (Ctrl+K)\"));"
+      ],
+      "forbid": [
+        "不要改其他任何输入控件的 placeholder",
+        "不要改 Inputs 结构体字段与返回值",
+        "不要动 session_matches / search_state 的订阅逻辑（不在白名单文件里）",
+        "不要新增依赖",
+        "生产代码不要 unwrap()/expect()/panic!()",
+        "不要给本卡加单测（见 facts）",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "placeholder(\"搜索会话 / 目录… (Ctrl+K)\")"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/init_inputs.rs",
+          "anchor": "let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(\"搜索会话…\"));",
+          "before": 4,
+          "after": 6
+        }
+      ]
+    }
+  ]
+}

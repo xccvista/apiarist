@@ -1,0 +1,54 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 W11 / J39（清单 #25 上下文计量）：头部那行上下文用量现在只有文本，原型 `apiarist-ui-prototype.html:2867,2875` 是 `pct=Math.min(100,Math.round(s.ctx/s.ctxMax*100))` + 一根 `.ctxmeter` 进度条。纯计算层（估算 token、百分比夹取、用量文本）已由编排者落到新模块 `crates/apiarist-view/src/ui/ctx_meter.rs`（已登记 mod，带 4 个单测），本卡把 `context_tool_status.rs` 改成调用它并新增 `context_usage_pct()` 供头部画条。头部渲染由编排者手写，本卡不要碰 session_render.rs。",
+  "cards": [
+    {
+      "id": "J39",
+      "crate": "apiarist-view",
+      "title": "context_usage_text 改走 ctx_meter 纯函数并新增 context_usage_pct",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/app/context_tool_status.rs"],
+      "goal": "把 crates/apiarist-view/src/ui/app/context_tool_status.rs 里 `context_usage_text()` 的估算与文案逻辑改为调用已存在的纯函数模块 `crate::ui::ctx_meter`，并新增 `context_usage_pct()` 返回进度条百分比。只动这一个文件。",
+      "facts": [
+        "crates/apiarist-view/src/ui/app/context_tool_status.rs 第 27-41 行现状（逐字）：\n    /// 会话头上下文用量文本：估算 token（消息字符数 / 4）/ maxTokens。\n    /// 估算值不是内核精确值，必须标注「估算」。\n    pub(crate) fn context_usage_text(&self) -> String {\n        let chars: usize = self\n            .messages\n            .iter()\n            .map(|m| m.content.chars().count())\n            .sum();\n        let est = chars / 4;\n        let max = self\n            .max_tokens\n            .map(|t| t.to_string())\n            .unwrap_or_else(|| \"未知\".to_string());\n        format!(\"上下文 ≈ {est} tok / {max}（估算）\")\n    }",
+        "已存在的纯函数模块 `crates/apiarist-view/src/ui/ctx_meter.rs`（签名，逐字，不要重复实现）：\npub(crate) fn ctx_est_tokens(chars: usize) -> usize;\npub(crate) fn ctx_pct(est: usize, max: Option<u64>) -> Option<u32>;   // 四舍五入并夹到 0..=100；max 缺失或 0 时 None\npub(crate) fn ctx_usage_text(est: usize, max: Option<u64>) -> String; // \"上下文 ≈ N tok / max（估算）\"",
+        "`ApiaristView::max_tokens` 的类型是 `Option<u64>`（crates/apiarist-view/src/ui/apiarist_view.rs:48）。本文件顶部已有 `use crate::ui::*;`，它**不会**把 `ctx_meter` 模块里的函数带进来，必须显式 use。",
+        "调用方（不要改）：crates/apiarist-view/src/ui/app/session_render.rs 的头部用到 `self.context_usage_text()`；`context_usage_pct()` 的渲染由编排者同波手写。",
+        "仓库红线：生产代码零 unwrap()/expect()/panic!()；单文件 < 300 行（本文件现 282 行，改动后必须仍 < 300）；测试只增不减（纯函数层的单测已在 ctx_meter.rs，本卡不需要再加测试）。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/app/context_tool_status.rs：顶部补一行 use，`context_usage_text()` 改委托并新增两个方法。",
+      "blocks_hint": [
+        "块 1（use 行）：把\nuse crate::ui::*;\n替换为：\nuse crate::ui::ctx_meter::{ctx_est_tokens, ctx_pct, ctx_usage_text};\nuse crate::ui::*;",
+        "块 2（替换整个 context_usage_text 方法）：\n    /// 估算进上下文的 token（消息正文字符数 / 4）。内核不提供精确值，\n    /// 估算逻辑与百分比夹取统一在 `ui/ctx_meter.rs`，那里有单测。\n    fn ctx_est(&self) -> usize {\n        ctx_est_tokens(\n            self.messages\n                .iter()\n                .map(|m| m.content.chars().count())\n                .sum(),\n        )\n    }\n\n    /// 会话头上下文用量文本：估算 token / maxTokens。估算值必须标注「估算」。\n    pub(crate) fn context_usage_text(&self) -> String {\n        ctx_usage_text(self.ctx_est(), self.max_tokens)\n    }\n\n    /// 头部进度条百分比（#25，原型 2867 的 `pct`）。`maxTokens` 未知时为 None——\n    /// 没有分母就不画条，不画一根看起来像「快满了」的假进度。\n    pub(crate) fn context_usage_pct(&self) -> Option<u32> {\n        ctx_pct(self.ctx_est(), self.max_tokens)\n    }"
+      ],
+      "forbid": [
+        "不要修改或重复实现 ctx_meter.rs 里的纯函数（该文件本卡禁改）",
+        "不要碰 session_render.rs / render 相关的任何渲染代码",
+        "不要改 pending_session_count / needs_input_count / context_layer_rows 等同文件其它函数",
+        "不要改 ApiaristView 字段与 max_tokens 的类型",
+        "不要新增依赖；不要引入 unwrap()/expect()/panic!()/unsafe",
+        "不要顺手重排格式（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "use crate::ui::ctx_meter::{ctx_est_tokens, ctx_pct, ctx_usage_text};",
+        "pub(crate) fn context_usage_pct(&self) -> Option<u32> {",
+        "ctx_usage_text(self.ctx_est(), self.max_tokens)"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/context_tool_status.rs",
+          "anchor": "use crate::ui::*;",
+          "before": 2,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/context_tool_status.rs",
+          "anchor": "pub(crate) fn context_usage_text(&self) -> String {",
+          "before": 8,
+          "after": 14
+        }
+      ]
+    }
+  ]
+}

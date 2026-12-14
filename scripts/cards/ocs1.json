@@ -1,0 +1,97 @@
+{
+  "cards": [
+    {
+      "card": "编排 C1",
+      "id": "OCS1",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "把 TaskSpec / parse_task_specs / opt_str 从 tools/orch/mod.rs 纯搬移到 orchestrator/task_spec.rs",
+      "goal": "让 RPC 创建面（后续 OCS2/OCS3 卡）能复用同一套 tasks 校验，而不必反向依赖 tools 层。**这是纯搬移**：函数体逐字不变、校验文案一字不改、`MAX_TASKS`/`DEFAULT_BUDGET_MS` 原地不动。只动位置与可见性，不动逻辑。",
+      "facts": [
+        "已核实：`TaskSpec` 与 `parse_task_specs` 目前定义在 `crates/apiarist-core/src/tools/orch/mod.rs` 第 140-197 行，私有辅助 `opt_str` 在同文件第 200-205 行。",
+        "已核实：全仓对这两个符号的**跨文件引用只有一处** —— `crates/apiarist-core/src/tools/orch/create.rs` 第 3 行 `use super::{parse_task_specs, resolve_project, DEFAULT_BUDGET_MS, MAX_TASKS};`，以及第 38 行 `let specs = parse_task_specs(args)?;`。除此之外零引用点。",
+        "已核实：`orchestrator/` 目录当前有 37 行的 `mod.rs`，末尾两行是 `pub use policy::budget_limits;` 与 `pub use types::Orchestrator;`；模块清单按字母序声明（consts / dispatch / lifecycle / notify / outbox / policy / tests / tick / types / verification）。",
+        "已核实：`orchestrator/` 下现有文件全部 ≤300 行，`tools/orch/mod.rs` 现 227 行。",
+        "已核实：既有测试 `tools/orch/tests.rs::orch_create_parses_command_tasks_and_default_model` 覆盖 kind=command 缺 command、kind=llm 带 command 两条拒绝路径，是本卡唯一的语义护栏。",
+        "已核实：`tools/orch/mod.rs` 顶部的 `use serde_json::{json, Value};` 中 `Value` 仍被 `definitions()` / `execute()` / `record_audit()` 使用，`json!` 仍被 `definitions()` 使用 —— 搬走 `parse_task_specs` 与 `opt_str` 后这条 use **不能删**。"
+      ],
+      "where": "四个文件：① 新建 `crates/apiarist-core/src/orchestrator/task_spec.rs`（承载搬来的三项）；② `crates/apiarist-core/src/orchestrator/mod.rs`（加 `pub mod task_spec;` 声明）；③ `crates/apiarist-core/src/tools/orch/mod.rs`（删掉搬走的三项，改为从 orchestrator 引入）；④ `crates/apiarist-core/src/tools/orch/create.rs`（import 路径改一处）。",
+      "blocks_hint": [
+        "块①（新建 `crates/apiarist-core/src/orchestrator/task_spec.rs`）：SEARCH 写 `(new file)`，REPLACE 写完整新文件。文件内容要求：① 顶部写一行 `//!` 模块文档，说明这是「编排子任务声明与 tasks 数组解析，工具层与 RPC 创建面共用」；② `use anyhow::Result;` 与 `use serde_json::Value;` 两条 use；③ 然后是**逐字照抄**的 `TaskSpec` 结构体（含它上面那条 `///` 文档注释与 `kind` 字段上的 `// \"llm\" | \"command\"` 行内注释）；④ 然后是**逐字照抄**的 `parse_task_specs`（含 `///` 文档注释、全部 `anyhow::ensure!` 的中文文案与缩进）；⑤ 最后是**逐字照抄**的 `opt_str`（含 `///` 文档注释）。三者的可见性一律从 `pub(super)` 提升为 `pub`（因为跨目录使用）；`TaskSpec` 的四个字段可见性**保持 `pub` 不变**。不要新增 derive、不要新增字段、不要重排函数顺序。",
+        "块②（`crates/apiarist-core/src/orchestrator/mod.rs`）：在现有模块声明清单里插入 `pub mod task_spec;`，插入位置按字母序 —— 放在 `mod policy;` 之后、`#[cfg(test)]` 那一行之前。 Surrounding 行原样保留，只新增这一行。",
+        "块③（`crates/apiarist-core/src/tools/orch/mod.rs`）：删掉 `TaskSpec` 结构体、`parse_task_specs` 函数、`opt_str` 函数这三块（连同它们各自的 `///` 文档注释行，整段连续删除，删完不留空行堆叠）。**同文件其余内容一个字都不许动** —— 特别是 `DEFAULT_BUDGET_MS`、`MAX_TASKS`、`definitions()`、`execute()`、`resolve_project()`、`record_audit()`、`is_terminal()`、`is_terminal_scope()` 与顶部 `use serde_json::{json, Value};` 全部保留原样。",
+        "块④（`crates/apiarist-core/src/tools/orch/mod.rs`）：把 `use super::{ToolEnv, ToolOutcome};` 这一行的下面补一条引入，让 create.rs 仍能按原名字用 `parse_task_specs`。推荐做法：`use crate::orchestrator::task_spec::parse_task_specs;` 单独一行。不要改 `use super::{ToolEnv, ToolOutcome};` 本身。",
+        "块⑤（`crates/apiarist-core/src/tools/orch/create.rs`）：第 3-4 行的两条 use 里，`parse_task_specs` 不再来自 `super` 的同名符号也可（若块④已在 mod.rs 里 `use` 了它，`super::{parse_task_specs, ...}` 依然可用，此时**本块跳过不动**）。只有在块④选择的是 `pub use crate::orchestrator::task_spec::{parse_task_specs, TaskSpec};` 形态时才不需要改本文件。**优先选 pub use 方案**，这样 create.rs 零改动。"
+      ],
+      "forbid": [
+        "禁止改动 `MAX_TASKS` / `DEFAULT_BUDGET_MS` 的取值或位置。",
+        "禁止改动 `definitions()` 里的任何 JSON schema、description 文案（含中文）。",
+        "禁止改动 `parse_task_specs` 的任何校验语义、错误文案、`ensure!` 顺序、`is_command` 归一化写法（`kind: if is_command { \"command\" } else { \"llm\" }`）。",
+        "禁止在搬移过程中\"顺手\"给 `TaskSpec` 加 `role` / `deps` 字段 —— 那是后续 OCS2/OCS3 与 D3 卡的活。",
+        "禁止新增依赖、新增 `#[allow(...)]`、重排 `use`、格式化无关代码。",
+        "禁止动 `tools/orch/tests.rs`、`tools/orch/create.rs`（除块⑤）、`tools/orch/cancel.rs`、`tools/orch/status.rs`。",
+        "禁止改 `orchestrator/` 下除 `mod.rs` 与新建 `task_spec.rs` 以外的任何文件。",
+        "禁止用 `unwrap()` / `expect()` / `panic!()`。"
+      ],
+      "must_contain": [
+        "pub mod task_spec;",
+        "pub fn parse_task_specs(args: &Value) -> Result<Vec<TaskSpec>> {",
+        "pub(super) const MAX_TASKS: i64 = 5;",
+        "fn opt_str(v: Option<&Value>) -> Option<String> {"
+      ],
+      "max_blocks": 6,
+      "files_allow": [
+        "crates/apiarist-core/src/orchestrator/task_spec.rs",
+        "crates/apiarist-core/src/orchestrator/mod.rs",
+        "crates/apiarist-core/src/tools/orch/mod.rs",
+        "crates/apiarist-core/src/tools/orch/create.rs"
+      ],
+      "anchors": [
+        "pub(super) struct TaskSpec {",
+        "fn opt_str(v: Option<&Value>) -> Option<String> {",
+        "pub(super) fn parse_task_specs(args: &Value) -> Result<Vec<TaskSpec>> {",
+        "use super::{ToolEnv, ToolOutcome};\nuse anyhow::{Context, Result};",
+        "mod policy;",
+        "pub use types::Orchestrator;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/tools/orch/mod.rs",
+          "anchor": "pub(super) struct TaskSpec {",
+          "before": 6,
+          "after": 70
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/mod.rs",
+          "anchor": "use super::{ToolEnv, ToolOutcome};",
+          "before": 14,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/mod.rs",
+          "anchor": "pub(super) fn parse_task_specs",
+          "before": 3,
+          "after": 60
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/mod.rs",
+          "anchor": "fn opt_str(v: Option<&Value>)",
+          "before": 2,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/mod.rs",
+          "anchor": "mod policy;",
+          "before": 12,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/create.rs",
+          "anchor": "use super::{parse_task_specs",
+          "before": 2,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

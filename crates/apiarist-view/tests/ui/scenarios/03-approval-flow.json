@@ -1,0 +1,39 @@
+{
+  "name": "approval-flow",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+
+    {
+      "op": "notify",
+      "method": "permission/request",
+      "params": {
+        "requestId": "r1",
+        "sessionId": "s1",
+        "kind": "exec",
+        "summary": "执行 ls -la",
+        "detail": "ls -la /tmp/apiarist-harness-w1",
+        "scope": "session"
+      }
+    },
+    { "op": "assert_selector", "selector": "approval-card-r1", "present": true },
+    {
+      "op": "dump",
+      "label": "03-approval-card",
+      "selectors": ["approval-card-r1", "approval-once-r1", "approval-session-r1", "approval-deny-r1"]
+    },
+
+    { "op": "click", "selector": "approval-once-r1" },
+    { "op": "assert_rpc", "method": "permission/reply" },
+
+    {
+      "op": "notify",
+      "method": "permission/resolved",
+      "params": { "requestId": "r1" }
+    },
+    { "op": "assert_selector", "selector": "approval-card-r1", "present": false },
+    { "op": "assert_state", "field": "permissions", "equals": 0 },
+    { "op": "assert_state", "field": "status", "equals": "无待授权请求" },
+    { "op": "dump", "label": "03-approval-resolved" }
+  ]
+}

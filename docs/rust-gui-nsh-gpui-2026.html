@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rust GUI 新动向调研：NSH、GPUI 与 2026 生态（2026-11-09）</title>
+<style>
+:root{
+  --bg:#ffffff; --bg2:#f7f8fa; --bg3:#eef2f7; --line:#dfe4ea; --line2:#c9d2dc;
+  --tx:#1c2430; --tx2:#4d5866; --tx3:#778391; --accent:#185fa5; --accent2:#0f6e56;
+  --warn:#993c1d; --warnbg:#faede7; --okbg:#e1f5ee; --infobg:#e6f1fb;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 28px 80px}
+header{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:28px}
+h1{font-size:28px;line-height:1.35;margin:0 0 10px;font-weight:600;letter-spacing:-.3px}
+.sub{color:var(--tx2);font-size:14px;margin:0}
+.meta{color:var(--tx3);font-size:13px;margin-top:12px}
+h2{font-size:21px;margin:44px 0 14px;padding-top:14px;border-top:1px solid var(--line);font-weight:600}
+h3{font-size:16px;margin:28px 0 10px;font-weight:600;color:var(--accent)}
+h4{font-size:14px;margin:20px 0 8px;font-weight:600}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:.88em;background:var(--bg3);padding:2px 5px;border-radius:4px;color:#0c447c}
+pre{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow:auto;font-size:13px;line-height:1.65}
+pre code{background:none;padding:0;color:var(--tx)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:14px 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top;white-space:normal}
+th{background:var(--bg3);font-weight:600;color:var(--tx)}
+tbody tr:nth-child(even){background:#fbfcfd}
+.small{font-size:12.5px;color:var(--tx3)}
+.tag{display:inline-block;font-size:11.5px;line-height:1.5;padding:1px 8px;border-radius:10px;background:var(--infobg);color:var(--accent);margin-right:5px}
+.tag.g{background:var(--okbg);color:var(--accent2)}
+.tag.w{background:var(--warnbg);color:var(--warn)}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:16px 0}
+.note{background:var(--infobg);border-left:3px solid var(--accent);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0;font-size:14px}
+.warn{background:var(--warnbg);border-left:3px solid var(--warn);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:16px 0}
+.kpi{background:var(--bg2);border-radius:8px;padding:14px 16px}
+.kpi .l{font-size:12.5px;color:var(--tx2)}
+.kpi .v{font-size:23px;font-weight:600;line-height:1.35;margin-top:4px}
+.kpi .d{font-size:12px;color:var(--tx3)}
+.toc{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:14px 20px;font-size:13.5px;columns:2;column-gap:32px}
+.toc a{display:block;line-height:1.9}
+.tl{border-left:2px solid var(--line2);margin:18px 0 18px 8px;padding-left:22px}
+.tl .ev{position:relative;margin:0 0 18px}
+.tl .ev:before{content:"";position:absolute;left:-28px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.tl .ev.hot:before{background:var(--warn)}
+.tl .d{font-family:var(--mono);font-size:12.5px;color:var(--accent);font-weight:600}
+.tl .t{font-weight:600;margin:2px 0}
+.tl .x{font-size:13.5px;color:var(--tx2)}
+.rel{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.rel>div{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.src{font-size:13px;color:var(--tx2)}
+.src li{margin:7px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--tx3)}
+@media(max-width:720px){.toc{columns:1}.rel{grid-template-columns:1fr}.wrap{padding:20px 16px 60px}h1{font-size:23px}}
+@media print{.toc{display:none}body{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+<h1>Rust GUI 新动向调研：NSH、GPUI 与 2026 年的生态变局</h1>
+<p class="sub">详尽调研报告 —— 面向技术选型的事实核对、架构剖析、性能口径与风险分析</p>
+<p class="meta">调研日期：2026-11-09 · 数据快照：GitHub REST API / crates.io API / 官方站点当日实取 · 一手来源优先，中文二手文章仅作线索</p>
+</header>
+
+<div class="toc">
+<a href="#s0">0. 一页结论</a>
+<a href="#s1">1. 名词澄清：你看到的是几个项目</a>
+<a href="#s2">2. 新闻时间线：这波热度从哪来</a>
+<a href="#s3">3. 硬数据看板</a>
+<a href="#s4">4. 架构深剖</a>
+<a href="#s5">5. 性能：数字与口径</a>
+<a href="#s6">6. 生态全景：四条技术路线</a>
+<a href="#s7">7. 风险与陷阱</a>
+<a href="#s8">8. 选型决策树</a>
+<a href="#s9">9. 上手路径</a>
+<a href="#s10">10. 我的判断</a>
+<a href="#s11">11. 参考来源</a>
+</div>
+
+<h2 id="s0">0. 一页结论</h2>
+<div class="card">
+<p><strong>你看到的不是「两个新的 Rust GUI 框架」，而是同一波生态事件的两个层次。</strong> GPUI 是 Zed 编辑器团队做的 GPU 自绘桌面 UI 引擎；NSH（Native Shell）是长桥（Longbridge）团队 2026 年 10 月开源的新框架，它<b>不自己画像素</b>，而是把一份 Rust/TSX 组件模型映射到各平台原生视图，并且带一个 GPUI 后端，可以嵌进 GPUI 应用。两者不是竞品，是互补的两条路线，且出自紧密协作的两个团队。</p>
+<p>把这波新闻串起来的还有两件事：<strong>Discord 于 11 月 5 日宣布弃用 Electron、用 Rust + GPUI 重写桌面客户端</strong>（代号 Phoenix），以及 10 月 22 日出现的 <strong>Rune</strong>（面向 AI Agent 的无头可验证 GPU 自绘框架，11 月 6 日登上 Hacker News）。共同主题是：绕开 WebView、追求原生性能、并把「AI 生成 / 交付界面」做成架构级能力。</p>
+<p><strong>选型结论：</strong>桌面高性能工具看 GPUI + GPUI Kit；需要同时覆盖手机、Web、且要求系统级输入法/文本体验看 NSH；追求最低风险与最快交付仍是 Tauri 2；内部工具与调试面板仍是 egui；嵌入式 HMI 是 Slint。NSH、GPUI、Rune 全部处于 pre-1.0 / 早期阶段，<b>现在适合做技术预研与内部项目，不建议直接押注核心商业产品</b>。</p>
+</div>
+
+<h2 id="s1">1. 名词澄清：你看到的是几个项目</h2>
+<p>中文报道里这些名字经常混用，甚至张冠李戴。先对齐：</p>
+<table>
+<thead><tr><th>名称</th><th>是什么</th><th>主体</th><th>与另外几个的关系</th></tr></thead>
+<tbody>
+<tr><td><b>GPUI</b></td><td>Zed 编辑器的 GPU 加速 UI 框架，混合即时/保留模式，纯 Rust 自绘，桌面三平台</td><td>Zed Industries</td><td>整个生态的渲染地基；代码仍在 zed 仓库 <code>crates/gpui</code>，官网 <a href="https://gpui.rs">gpui.rs</a> 明说「短期内仍与 Zed 绑定」</td></tr>
+<tr><td><b>gpui / gpui-pre</b></td><td>crates.io 上的两种发布形态：<code>gpui</code> 0.2.2 是 2025 年的正式发布线；<code>gpui-pre</code> 是 2026 年起按 Zed 提交打的每周快照</td><td>Zed / 长桥协助发布</td><td>下游项目通常写 <code>package = "gpui-pre", version = "=0.3.x"</code> 精确锁版本</td></tr>
+<tr><td><b>GPUI Kit</b><br><span class="small">原 gpui-component</span></td><td>建立在 GPUI 之上的桌面应用框架：75+ 组件、Dock、编辑器、虚拟表格、主题、AccessKit、UI 测试</td><td>Longbridge（Jason Lee / @huacnlee）</td><td>把 Zed 的引擎变成「能直接做业务应用」的组件栈；已用于长桥 Pro 桌面客户端</td></tr>
+<tr><td><b>GPUI Fast</b></td><td>GPUI 的性能分支：保留模式渲染、滚动层复用、原生窗口合成</td><td>Longbridge</td><td>实验性 fork（v0.1.0）；GPUI Kit 可用 <code>features = ["gpui-fast"]</code> 切换；也是 NSH 的 GPUI 后端</td></tr>
+<tr><td><b>GPUI Shell</b></td><td>给已发布的 Rust 宿主加载 JS/业务模块的运行时</td><td>Longbridge</td><td>是「发布后换 UI」这条思路在桌面上的前身，NSH 把它推到全平台并加了签名与沙箱</td></tr>
+<tr><td><b>NSH / Native Shell</b></td><td>跨平台「原生外壳」：一份组件/状态/逻辑，映射到各平台自己的视图与文本/输入系统</td><td>Longbridge</td><td>与 GPUI 同源设计理念（typed units、SharedString、行为/外观分层），但有 <code>nsh-platform-gpui</code> 后端可嵌进 GPUI 应用</td></tr>
+<tr><td><b>Rune</b></td><td>另一个独立新项目：自研 GPU 渲染器 + 无头运行，让 AI Agent 能渲染 PNG、导出元素树自检</td><td>Anomaly（anomalyco）</td><td>与长桥系无隶属关系；代表「为 AI 编程重新设计 UI 框架」的另一条路</td></tr>
+</tbody>
+</table>
+<div class="note"><b>一句话记住：</b>GPUI 负责「自己画像素」，NSH 负责「用各家像素」，而 NSH 可以跑在 GPUI 里。NSH 也不是纯 Rust GUI —— 它是 Rust 引擎 + 可选 TSX（QuickJS）的双语言模型。</div>
+
+<h3>关系结构</h3>
+<pre>
+Zed Industries                       Longbridge
+  GPUI (GPU 自绘引擎, pre-1.0)  ───────▶ ┌─ GPUI Kit  = 组件层 (gpui-component / gpui-base / gpui-shell)
+  gpui.rs / crates.io 快照              ├─ GPUI Fast = 保留模式性能 fork
+                                        ├─ gpui-pre  = Zed 快照的 crate 发布
+                                        └─ NSH       = 独立引擎 + 8 个平台后端
+                                                        └─ nsh-platform-gpui ──▶ 嵌回 GPUI / GPUI Kit 应用
+</pre>
+
+<h2 id="s2">2. 新闻时间线：这波热度从哪来</h2>
+<div class="tl">
+<div class="ev"><div class="d">2024-06-13</div><div class="t">longbridge/gpui-kit 仓库创建</div><div class="x">最初叫 gpui-component，为长桥 Pro 桌面客户端沉淀的组件库，后来演变为三层架构的桌面框架。</div></div>
+<div class="ev"><div class="d">2025-10-09 ~ 10-22</div><div class="t">GPUI 首次正式发布到 crates.io</div><div class="x"><code>gpui</code> 0.2.0 → 0.2.2，Apache-2.0。此前只能以 git 依赖方式引入 Zed 仓库。这是 GPUI 从「Zed 内部件」走向公共框架的第一步。</div></div>
+<div class="ev"><div class="d">2026-09-03</div><div class="t">发布机制变化</div><div class="x"><code>gpui-pre</code>（Zed 快照）与 <code>gpui-kit</code> 同时在 crates.io 建立；此后 gpui-pre 基本每周一个版本，截至 11-09 已到 0.3.12。</div></div>
+<div class="ev"><div class="d">2026-10-14</div><div class="t">NSH 开源</div><div class="x">仓库 <code>longbridge/nsh</code>（<code>native-shell</code> 会重定向），官网 nsh.dev 同步上线，含中英双语 246 个文档页、examples/gallery、性能报告与 AI Agent 技能包。</div></div>
+<div class="ev"><div class="d">2026-10-19 / 10-26 / 11-02</div><div class="t">GPUI Kit 密集发版</div><div class="x">0.8.0 → 0.8.1 → 0.9.0；中文媒体在 10 月底开始集中报道 NSH 与「Rust 版 React Native」。</div></div>
+<div class="ev"><div class="d">2026-10-22</div><div class="t">anomalyco/rune 创建</div><div class="x">主打「Agent 写完界面可以无头渲染自验」，MIT，明确不收 PR、只让 Agent 提 issue；11-06 登上 HN（约 155 分、112 条评论），争议集中在测试、字体清晰度与无障碍。</div></div>
+<div class="ev hot"><div class="d">2026-11-05</div><div class="t">Discord 宣布 Rust + GPUI 重写桌面客户端</div><div class="x">联合创始人兼 CTO Stanislav Vishnevskiy 在 X 展示内测版「Discord Phoenix」：Windows 11 任务管理器截图显示双账号在线时进程内存 290.2 MB；移动端计划用 Rust 换掉 React Native、保留原生 UI 并共享 Rust 代码。<b>这是 GPUI 第一次拿到 Zed/长桥之外的头部商业产品背书</b>。</div></div>
+<div class="ev hot"><div class="d">2026-11-06 ~ 11-09</div><div class="t">中文技术媒体集中横评</div><div class="x">「NSH / GPUI / Tauri 选型指南」「Rust 版 React Native」「Discord 内存降到 290MB」等文章密集出现 —— 你今天翻到的新闻，大概率就是这一批。</div></div>
+</div>
+<div class="warn"><b>关于 290.2 MB 的准确口径：</b>它是<b>内测客户端的内存占用截图</b>，不是安装包体积。流传的「4GB → 290MB」把旧版 Electron 的极端上限与内测截图相减；旧版空闲通常 1–2 GB。Discord 尚未公布公测/全量推送时间表，用户当前运行的仍是 Electron 版。另外，本次调研未检索到英文一手公告（X 原帖），该消息由多家中文媒体一致转述，建议按「高可信但未一手核验」对待。</div>
+
+<h2 id="s3">3. 硬数据看板</h2>
+<p class="small">下列数字为 2026-11-09 通过 GitHub REST API 与 crates.io API 实取；star / 下载量会随时间变化，且下载量含间接依赖，不等同于独立产品采用数。</p>
+<div class="grid">
+<div class="kpi"><div class="l">longbridge/nsh</div><div class="v">2,122 ★</div><div class="d">创建 2026-10-14（26 天）· 130 fork · 84 open issues · Rust · Apache-2.0</div></div>
+<div class="kpi"><div class="l">longbridge/gpui-kit</div><div class="v">19,955 ★</div><div class="d">创建 2024-06-13 · 1,228 fork · 151 open issues · 累计两年多</div></div>
+<div class="kpi"><div class="l">anomalyco/rune</div><div class="v">5,242 ★</div><div class="d">创建 2026-10-22（18 天）· 158 fork · MIT · 默认分支 dev</div></div>
+<div class="kpi"><div class="l">gpui-kit 最新版</div><div class="v">0.9.0</div><div class="d">2026-11-02 发布 · crates.io 累计 299,418 次下载</div></div>
+</div>
+<table>
+<thead><tr><th>crate</th><th>最新版本</th><th>发布时间</th><th>累计下载</th><th>许可证</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><code>gpui</code></td><td>0.2.2</td><td>2025-10-22</td><td>458,903</td><td>Apache-2.0</td><td>正式发布线，此后未再更新</td></tr>
+<tr><td><code>gpui-pre</code></td><td>0.3.12</td><td>2026-11-09</td><td>434,225</td><td>Apache-2.0</td><td>每周日发一个 Zed 快照（0.3.8 → 0.3.12 间隔均为 7 天）</td></tr>
+<tr><td><code>gpui-kit</code></td><td>0.9.0</td><td>2026-11-02</td><td>299,418</td><td>Apache-2.0</td><td>单一依赖带出 GPUI + base + component + assets</td></tr>
+<tr><td><code>tauri</code></td><td>3.0.0-alpha.6</td><td>2026-11-06</td><td>42,927,325</td><td>MIT / Apache-2.0</td><td>稳定线仍是 2.x，3.0 处于 alpha</td></tr>
+<tr><td><code>dioxus</code></td><td>0.8.0-alpha.3</td><td>2026-10-16</td><td>3,599,962</td><td>MIT / Apache-2.0</td><td>稳定线 0.7.x，迭代快</td></tr>
+<tr><td><code>iced</code></td><td>0.14.0</td><td>2025-12-07</td><td>3,268,225</td><td>MIT</td><td>近一年未发新版本</td></tr>
+<tr><td><code>egui</code></td><td>0.37.0</td><td>2026 年内</td><td>约 2,950 万</td><td>MIT / Apache-2.0</td><td>第三方快照；下载量含大量间接依赖（调试面板等）</td></tr>
+</tbody>
+</table>
+<p class="small">生态量级参考：Tauri 约 11.2 万 ★、Dioxus 约 4 万 ★、iced / egui 各约 3.1 万 ★、Slint 约 2.4 万 ★、Xilem/Masonry 约 5.6 千 ★、Floem 约 4.3 千 ★（不同时点的公开快照，仅示量级）。</p>
+
+<h2 id="s4">4. 架构深剖</h2>
+
+<h3>4.1 GPUI：三寄存器 + 混合即时/保留模式</h3>
+<p>官方 README 把 GPUI 定义为 <b>hybrid immediate and retained mode, GPU accelerated</b>。它提供三个层次（原文称 registers）：</p>
+<ul>
+<li><b>Entity</b>：由框架持有的应用状态，通过类似 <code>Rc</code> 的智能指针访问，负责跨组件通信。</li>
+<li><b>View</b>：实现 <code>Render</code> trait 的实体，每帧从根视图开始调用 <code>render</code>，用 <code>div()</code> + Tailwind 风格链式 API 构造元素树。</li>
+<li><b>Element</b>：底层命令式绘制单元，对自身与子元素的布局/绘制有完全控制权，用来做代码编辑器、超长列表虚拟化等。</li>
+</ul>
+<p>渲染后端按平台分工：macOS Metal + font-kit，Windows Win32 + DirectWrite，Linux/FreeBSD Wayland/X11 + Vulkan；<code>gpui_platform</code> 这个独立 crate 负责按 feature 拼装窗口/文本/渲染后端。其他配套还有 Action（快捷键）、与事件循环集成的 async executor、<code>#[gpui::test]</code> 与 AccessKit。</p>
+<div class="warn"><b>官方自己写的稳定性警告：</b>「GPUI 仍在为 Zed 积极开发中，pre-1.0，版本之间经常有破坏性变更，需要最新 stable Rust」；<a href="https://gpui.rs">gpui.rs</a> 也写明「短期内 GPUI 与 Zed 绑定，贡献须提交到 Zed 仓库并保持同步」。这就是「单宿主依赖」风险的官方出处。</div>
+
+<h3>4.2 GPUI Kit：把引擎变成能交付业务的框架</h3>
+<p>核心设计是「行为归底座，外观归应用」，源自长桥 Pro 的真实教训：带样式的组件被不同产品线反复 fork，一个 bug 要改十处。于是拆成三层：</p>
+<table>
+<thead><tr><th>层</th><th>职责</th><th>适合</th></tr></thead>
+<tbody>
+<tr><td><code>gpui-component</code></td><td>75+ 完整带样式的组件与 primitives、38 套主题预设</td><td>想直接用一整套视觉语言的应用</td></tr>
+<tr><td><code>gpui-base</code></td><td>无样式的行为、状态、焦点、无障碍结构、基础设施</td><td>产品要自建设计系统</td></tr>
+<tr><td><code>gpui-shell</code></td><td>Rust 宿主加载 JS 扩展，能力逐项显式授予</td><td>插件化、已发布应用需要可扩展</td></tr>
+</tbody>
+</table>
+<p>能力清单（README 原文）：虚拟滚动的 DataTable（数十万行）、不定高 VirtualList、20 万行仍稳定的代码编辑器（Tree-sitter + LSP）、可序列化 Dock 布局、Markdown/HTML 渲染、图表、AccessKit 无障碍、无头窗口 UI 集成测试、WASM showcase、120 FPS。官方还直接给了 AI Coding Agent 的技能包（<code>npx skills add longbridge/gpui-kit</code>）。<code>gpui-kit = "0.7"</code>（README 示例）或当前 <code>0.9</code> 一个依赖即可，<code>features = ["gpui-fast"]</code> 切到保留模式后端。</p>
+<p>官方 comparison 页把 Qt 6 视为更成熟的桌面栈，同时坦承自己的边界：没有可视化设计器、HTML 渲染不是 WebView（不支持通用 CSS 布局与脚本）、移动与 WASM 集成仍需按目标应用验证、canvas-based Wasm 不等于 HTML 应用。该页还明确声明：<b>能力标记不代表性能，不排名 FPS，包体数字不是同方法基准</b>。</p>
+
+<h3>4.3 GPUI Fast：给上游 GPUI 补保留模式</h3>
+<p>实验性 fork（v0.1.0，Apache-2.0），三件事：保留模式复用未变的视图/布局/文本测量、滚动层复用 GPU tile 与列表行、原生窗口合成（让 WKWebView / WebView2 / WebKitGTK 与 GPUI 菜单弹层正确叠放）。官方 <code>gpui_perf</code>（243 页侧栏、5000 行表格、5000 条消息、实时报价workspace）在 Linux 144 FPS 下的中位数：</p>
+<table>
+<thead><tr><th>场景</th><th>上游 GPUI</th><th>GPUI Fast</th><th>降幅</th></tr></thead>
+<tbody>
+<tr><td>旋转 spinner 动画</td><td>5.91 ms / 85% CPU</td><td>0.73 ms / 11% CPU</td><td>−88%</td></tr>
+<tr><td>滚动侧栏</td><td>5.95 ms / 86%</td><td>0.79 ms / 12%</td><td>−87%</td></tr>
+<tr><td>滚动数据表</td><td>3.07 ms / 44%</td><td>0.54 ms / 8%</td><td>−82%</td></tr>
+<tr><td>报价流更新 workspace</td><td>5.06 ms / 43%</td><td>1.35 ms / 15%</td><td>−73%</td></tr>
+</tbody>
+</table>
+<p class="small">厂商自测，两轮交替取均值；作者注明 watchlist 那一行帧率不同（124 vs 144 FPS），进程 CPU 不能直接横比。用 <code>cargo run -p gpui_perf --release -- --auto</code> 可复现。</p>
+
+<h3>4.4 NSH：不做渲染器，只做调度</h3>
+<p>官网口号 <b>Build once, native everywhere</b>，文档自述「不做渲染器，只做调度」。它把一份组件/状态/逻辑映射到 8 个后端：</p>
+<table>
+<thead><tr><th>平台</th><th>视图 / 文本</th><th>嵌入方式</th><th>最低版本</th></tr></thead>
+<tbody>
+<tr><td>iOS</td><td>UIKit / CoreText</td><td><code>NshAppView</code>（Swift, xcframework）</td><td>iOS 15+</td></tr>
+<tr><td>Android</td><td>Android views / StaticLayout</td><td><code>NshView</code>（Java/Kotlin, aar）</td><td>API 28+</td></tr>
+<tr><td>macOS</td><td>AppKit / Core Animation / CoreText</td><td><code>AppView</code></td><td>macOS 14+</td></tr>
+<tr><td>Windows</td><td>Win32 / Direct2D / DirectWrite（自带 editor + IMM32）</td><td><code>AppView</code></td><td>Windows 10 1809+</td></tr>
+<tr><td>Linux</td><td>GTK 4 / Pango</td><td><code>AppView</code></td><td>GTK 4.14+</td></tr>
+<tr><td>Web</td><td>真实 HTML + CSS（不是 canvas）</td><td><code>createPlayer</code> / iframe</td><td>现代浏览器</td></tr>
+<tr><td>GPUI</td><td>GPUI Fast 自绘</td><td>GPUI view，嵌进 GPUI Kit 应用</td><td>macOS/Windows；Linux 需 Vulkan</td></tr>
+<tr><td>TUI</td><td>ratatui 字符网格</td><td>ratatui frame 的一块区域</td><td>三桌面终端</td></tr>
+</tbody>
+</table>
+<h4>运行模型：两个线程，一次 commit</h4>
+<ol>
+<li><b>engine thread</b>：跑 Rust 闭包或 QuickJS 里的 TSX handler；响应式图（Solid 1.9 算法，原生实现）只重跑读过变化 signal 的 binding；renderer 把变更压成 <code>op</code> 直接推进原生队列（无 JSON、无逐 prop 消息）。</li>
+<li>JS 一轮结束后 <code>nsh-core</code> 一次性 <b>commit</b>：渲染 Rust 组件、解析 <code>env()</code> 安全区、重建变化文本、用 <b>Taffy</b> 做 flexbox/grid 布局、diff 帧与样式，产出唯一一个 <code>MountBatch</code>。</li>
+<li><b>main thread</b> 一次 hop 应用这个 batch，然后画已排好版的文本、跑原生动画（iOS 上是 CADisplayLink）、处理手势滚动。<b>主线程从不等待 JS</b>：系统需要即时答案时，答案早已作为 prop 挂好。</li>
+</ol>
+<p>三条推论：一轮 JS 只有一次 commit；组件只运行一次（没有组件重渲染、没有虚拟 DOM diff）；只有变化过桥。代价是 engine thread 忙时界面「慢半拍」，但滚动/动画冻不住。</p>
+<h4>双语言 + 纯 Rust 工具链</h4>
+<p>TSX 路径：<code>Oxc</code> 剥类型 → NSH 自研 JSX 编译器把 JSX 改写成对原生 renderer 的直接调用（静态 props 只设一次、变化表达式变 binding）→ <code>rolldown</code> 打包（<code>nsh</code>/<code>nsh/base</code> 等保持 import，由运行时提供）→ 编译成 <code>bundle.nshc</code> 字节码。bundle 里只有你的代码，counter 例子不到 1 KB。<b>纯 Rust 应用不链接任何 JS 引擎</b>。热更新约 120 ms 从保存生效，<code>nsh check</code> 用 TypeScript 7 原生 tsc 做类型检查。Rust 侧是 Tailwind 风格链式 builder（<code>px_5()</code>、<code>rounded_lg()</code>），TSX 侧可直接 import Rust 导出的组件/模块/类，类型声明由 Rust 源码自动生成到 <code>.nsh/types/*.d.ts</code>。</p>
+<h4>发布后换 UI：签名 + 沙箱</h4>
+<p><code>.nshpkg</code> 用 ed25519 验签（离线根证书签发发布密钥，带吊销列表），模块跑在独立 QuickJS VM，宿主逐项授予文件/网络/剪贴板等能力，并设内存、调用时长与节点配额。文档把这条链路明确写给「AI 生成界面」：生成 TSX → 按声明检查 → 无头测试 → 打包签名 → 宿主验签运行，每一步可拦截。官方 docs 甚至提供 <code>llms.txt</code> 与 Agent 技能包。另有独立的 <code>longbridge/nsh-compat</code> 仓库冻结每个兼容版本的 API 面，承诺「为一个兼容版本构建的应用，在所有后续版本上原样运行」—— 对一个 26 天大的项目来说，这是相当罕见的工程投入。</p>
+<h4>行为与外观分离</h4>
+<p><code>nsh-core</code>（平台无关核心）← <code>nsh-js</code> ← <code>nsh-engine</code> ← 各平台；<code>nsh/base</code> 只给行为、焦点、无障碍结构与 parts，不给默认长相（连 Dock、Editor、DiffView、DataTable 都有）；视觉语言归应用或社区库。这是 GPUI Kit 三层结构的跨端复刻。</p>
+<div class="note"><b>NSH 与 GPUI 的准确关系（官方 comparison 页）：</b>NSH 在致谢里列明 typed units（Points/Size/Bounds/Edges）、SharedString、Rust typed styles 与大量 API 词汇来自 GPUI；<code>nsh/base</code> 沿用 <code>gpui-base</code> 的命名与范围；响应式图借用 Solid；主题设计 token 来自 shadcn/ui。NSH 有 GPUI 后端（基于 GPUI Fast），<code>AppView</code> 是一个 GPUI view，可放在 GPUI Kit 元素树任意位置。<b>两者不是竞品，NSH 的桌面嵌入场景反而依赖 GPUI。</b></div>
+
+<h2 id="s5">5. 性能：数字与口径</h2>
+<h3>5.1 NSH 官方自测（nsh.dev/docs/performance-report）</h3>
+<div class="grid">
+<div class="kpi"><div class="l">一次点击 → commit</div><div class="v">~0.12 ms</div><div class="d">Mac Catalyst release，JS + commit 合计</div></div>
+<div class="kpi"><div class="l">引擎启动 / 首帧</div><div class="v">75–155 µs / ~1 ms</div><div class="d">counter app release 构建</div></div>
+<div class="kpi"><div class="l">静态内存增量</div><div class="v">+2 ~ +9 MB</div><div class="d">相对裸系统窗口，macOS / Linux</div></div>
+<div class="kpi"><div class="l">hello world JS</div><div class="v">&lt; 1 KB</div><div class="d">Web 端运行时下载约 1.1 MB</div></div>
+</div>
+<p>其他：Stocks 演示（22 条实时 sparkline + 订单簿 + tape）在 Linux/macOS/Windows 分别 117–144 FPS，frame p95 大多 2–6 ms；静态页面不绘制帧、CPU 0–5%。包体（release + LTO + strip）：Rust hello world macOS 12.4 MB / Linux 16.5 MB / Windows 15.0 MB；TSX 版因含 QuickJS 为 19.8 / 25.7 / 28.6 MB。</p>
+<p><b>官方自己列出的慢路径</b>：Windows 大面积移动视图的动画 CPU 明显高（Animations 20–41% vs macOS 5–8%），因为 Direct2D 每帧在主线程重绘变化区域；Linux 若选到 Vulkan renderer，Animations 绘制约 9.5 ms/帧，GL 约 1 ms；Gallery 浏览过程中图片缓存（上限 128 MB）、TextView 文档、首次加载 WebKit 会把内存推到 300–400 MB。</p>
+
+<h3>5.2 NSH vs GPUI Fast（官方 comparison 页引用的 nsh-perf-bench）</h3>
+<p>条件：Linux，500 行报价表，NSH 走 GTK 4 后端，纵轴为单核 CPU 占用。</p>
+<table>
+<thead><tr><th>负载</th><th>NSH (Rust)</th><th>GPUI Fast</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td>1,000 quotes/s（日常）</td><td>18% 单核</td><td>20% 单核</td><td>基本持平，官方原文「everyday loads cost the same」</td></tr>
+<tr><td>20,000 quotes/s（持续密集）</td><td>73–78% 单核</td><td>25% 单核</td><td>GPUI Fast 明显领先，约 3 倍差距</td></tr>
+<tr><td>1,000 个方块逐帧动画</td><td>基准</td><td>约 1/3 CPU</td><td>自绘保留模式在极端重绘下更省</td></tr>
+</tbody>
+</table>
+<p>官方给出的判断标准很实用：<b>界面是「表单和列表」还是「实时仪表盘」？</b> 前者 NSH 够用，后者该用 GPUI Fast。此外「要求三端像素完全一致」应选 Flutter/Slint 这类自绘方案，NSH 的原生差异是设计而非 bug；「今天就要大量第三方包」应选 React Native/Flutter/Qt。</p>
+<div class="warn"><b>口径警告：</b>以上全部为厂商自测或厂商对比，独立第三方复现尚未出现；NSH 的 performance-report 页面本身<b>没有</b> GPUI 对比，GPUI 对比数据出自 comparison 页并链接到 <code>longbridge/nsh-perf-bench</code>。GPUI Kit 官方 comparison 也明确不排名帧率。跨框架数字不可简单横比。</div>
+
+<h2 id="s6">6. 生态全景：四条技术路线</h2>
+<table>
+<thead><tr><th>路线</th><th>代表</th><th>绘制方式</th><th>主要优势</th><th>主要代价</th></tr></thead>
+<tbody>
+<tr><td><b>平台原生视图</b></td><td><b>NSH</b>、React Native</td><td>UIKit / Android views / AppKit / Win32 / GTK / HTML</td><td>输入法、文本选择、无障碍、系统交互天然正确；跨端覆盖广；Web 是真 HTML</td><td>各端像素不一致；要维护多个后端；高频重绘性能弱于自绘</td></tr>
+<tr><td><b>GPU 自绘</b></td><td><b>GPUI / Fast</b>、Rune、egui、iced、Slint、Xilem、Makepad、Floem、Freya</td><td>自研渲染器（Metal/Vulkan/wgpu/Skia）</td><td>像素一致、帧率上限高、无 WebView 负担</td><td>IME / a11y / CJK 字体要自己接；生态普遍 pre-1.0</td></tr>
+<tr><td><b>WebView 壳</b></td><td>Tauri 2、Dioxus Desktop、Electron</td><td>系统 WebView / 自带 Chromium</td><td>Web 生态、招人、交付速度；无障碍与中文排版免费继承</td><td>受系统 WebView 制约（Linux WebKitGTK 尤甚）；内存与启动开销；非原生观感</td></tr>
+<tr><td><b>原生控件绑定</b></td><td>gtk4-rs / Relm4、cxx-qt、fltk-rs</td><td>系统成熟 toolkit</td><td>控件/无障碍/国际化最成熟</td><td>跨平台打包成本高，绑定层摩擦，外观偏旧</td></tr>
+</tbody>
+</table>
+<h3>主流框架的成熟度速览</h3>
+<table>
+<thead><tr><th>框架</th><th>版本状态（2026-11）</th><th>许可证</th><th>最强场景</th><th>关键短板</th></tr></thead>
+<tbody>
+<tr><td>Tauri 2（3.0 alpha 中）</td><td>2.x 稳定线，语义化版本</td><td>MIT / Apache-2.0</td><td>有前端团队的商业跨平台交付</td><td>依赖系统 WebView，双工程调试链</td></tr>
+<tr><td>egui 0.37</td><td>0.x，破坏性变更频繁但迁移文档详尽</td><td>MIT / Apache-2.0</td><td>内部工具、调试面板、数据可视化</td><td>产品级观感上限低；空闲持续重绘</td></tr>
+<tr><td>iced 0.14</td><td>0.x，官方自称 experimental</td><td>MIT</td><td>结构化纯 Rust 桌面应用（System76 COSMIC 背书）</td><td>a11y issue 自 2020 开放；文档与生态偏薄</td></tr>
+<tr><td>Slint 1.17/1.18</td><td><b>纯 Rust 阵营唯一 1.x 稳定线</b></td><td>GPLv3 / 免费版 / 商业授权</td><td>嵌入式 HMI、车机、工业面板</td><td>DSL 是额外语言；嵌入式闭源需买授权（常见踩坑）</td></tr>
+<tr><td>Dioxus 0.7（0.8 alpha）</td><td>迭代最快、破坏性最多</td><td>MIT / Apache-2.0</td><td>React 心智、Web/桌面/移动一套代码</td><td>原生渲染（Blitz）尚未成熟；无屏幕阅读器测试矩阵</td></tr>
+<tr><td>GPUI / Kit / Fast</td><td>pre-1.0，周快照需锁版本</td><td>Apache-2.0</td><td>编辑器、行情终端、高密度桌面工具</td><td>绑 Zed；无内建文本输入控件；移动/Web 弱</td></tr>
+<tr><td>NSH</td><td>2026-10 开源，兼容承诺已建立但无正式版本号</td><td>Apache-2.0（文档 CC BY 4.0）</td><td>手机 + 桌面 + Web 全原生、发布后动态下发 UI</td><td>太新、生态几乎为零、全靠单一团队；高频重绘弱</td></tr>
+<tr><td>Rune</td><td>pre-release，建议 pin dev 分支某个 rev</td><td>MIT</td><td>AI Agent 生成并自验界面</td><td>不收 PR、测试与字体清晰度受社区质疑、无 tagged release</td></tr>
+</tbody>
+</table>
+<p class="small">来源：各官方仓库/README/docs、crates.io、2026 年 46 个 Rust GUI 库实测调研（daily.dev 摘要）、GPUI Kit 官方 comparison 与 NSH 官方 comparison。不同资料星数/下载量为不同时点快照，仅作量级参考。</p>
+
+<h2 id="s7">7. 风险与陷阱</h2>
+<ol>
+<li><b>全部 pre-1.0，版本纪律是真实成本。</b> GPUI README 明确「经常有破坏性变更」；实际发布已变成 <code>gpui-pre</code> 每周快照，工程上必须 <code>=0.3.11</code> 精确锁定并整体升级。NSH 26 天、Rune 18 天、无 tagged release（Rune 建议 pin <code>dev</code> 的某个 rev）。三年维护成本要计入，而不只看今天好不好用。</li>
+<li><b>单宿主依赖。</b> GPUI 的代码、节奏与文档仍围绕 Zed；gpui.rs 直接写明贡献要提交到 Zed 仓库。NSH / GPUI Kit / GPUI Fast 高度依赖长桥一个团队，且三者互相耦合。Discord 的采用会显著缓解前者，但不改变「一个团队停摆 = 生态停摆」的结构。</li>
+<li><b>IME / 无障碍 / CJK 是全行业最弱环节。</b> 2026 年的 46 框架实测中，只有 Slint 与 egui 在 IME + 屏幕阅读器上没有明显短板；GPUI <b>没有内建文本输入组件</b>，实测者需从仓库拷约 700–800 行示例并自行改，且删除 IME 组字文本后重输存在越界 panic；iced 的 a11y issue 自 2020 年开放；Floem 的 IME 与无障碍被判为 broken。NSH 用平台原生视图正是为绕开这一整类问题 —— 这是它最硬的立论，但 GPUI 后端仍走 AccessKit（自定义动作与右键菜单动作尚未透传）。</li>
+<li><b>所有亮眼性能数字都是厂商自测。</b> NSH 的 0.12 ms、120 FPS、+2 MB，GPUI Fast 的 −88% CPU，Discord 的 290.2 MB，均无可引用的独立第三方复现。官方页面自己都写了 caveat，中文横评却常把它们当成绝对结论。</li>
+<li><b>中文二手文章错误率高，别直接拿来决策。</b> 本次调研遇到：把 NSH 说成「v0.3」（官方 docs 未声明项目版本，兼容记录里出现的是 v0.2.0）、把 GPUI Kit 0.6.2 说成「首发移动端适配」（官方 README 的平台是桌面三端 + WASM showcase + experimental iOS）、把 GPUI 描述成纯 immediate 或「Immediate + Retained」（官方是 hybrid）、把 290 MB 内存写成安装包体积、把「4GB → 290MB」当成同口径对比。建议以 GitHub README / 官方文档 / crates.io 为准。</li>
+<li><b>运行时下发 UI 是能力也是合规面。</b> ed25519 签名 + 吊销 + VM 沙箱 + 能力授予这套设计在工程上很完整，但「应用发布后加载新代码」在 iOS/Android 商店规则下需要单独评估；同时它显著扩大了攻击面（解析、验签、能力边界、第三方模块）。</li>
+<li><b>「AI 生成 UI」目前更像叙事而非刚需。</b> NSH 的签名包/沙箱、Rune 的无头自验、GPUI Kit 的 Agent 技能包，都把 AI 当架构约束，方向有意思；但真实生产中「模型写界面 → 自动验收 → 上线」的闭环还缺长期案例。Rune 在 HN 上被质疑「vibe coded、零测试、字体发虚、无障碍缺位」，正是这类项目的典型风险。</li>
+</ol>
+
+<h2 id="s8">8. 选型决策树</h2>
+<table>
+<thead><tr><th>你的场景</th><th>首选</th><th>理由 / 前提</th></tr></thead>
+<tbody>
+<tr><td>编辑器、行情终端、120 FPS 高密度桌面工具</td><td><b>GPUI + GPUI Kit</b>（可开 gpui-fast）</td><td>官方 5000 行表格 / 20 万行编辑器 / Dock 已成套；接受锁版本与自行处理 IME</td></tr>
+<tr><td>同时要手机 + 桌面 + Web，且强依赖系统输入法、文本选择、无障碍</td><td><b>NSH</b></td><td>唯一把 8 个后端统一到一个组件模型的方案；接受像素不一致与早期生态</td></tr>
+<tr><td>已有 GPUI 应用，想扩展移动端或动态下发界面</td><td><b>NSH 嵌入 GPUI</b></td><td>官方 <code>AppView</code> 支持；同一 bundle 跨端，签名包可运行时加载</td></tr>
+<tr><td>面向用户的商业桌面产品，团队有前端、要最低风险</td><td><b>Tauri 2</b></td><td>插件/打包/权限/社区最成熟；务必实测 Linux WebKitGTK</td></tr>
+<tr><td>内部工具、调试面板、可视化</td><td><b>egui</b></td><td>零状态同步、最快出窗口；注意空闲重绘节流</td></tr>
+<tr><td>只想写 Rust、做结构化桌面应用</td><td><b>iced</b> 或 <b>Dioxus</b></td><td>iced 架构稳但慢且 a11y 有缺口；Dioxus 快但破坏性变更多</td></tr>
+<tr><td>嵌入式 HMI / 车机 / 仪器面板</td><td><b>Slint</b></td><td>唯一 1.x 稳定线与真实 MCU 出货；先核清授权条款</td></tr>
+<tr><td>要求三端像素完全一致 / 今天就要大量第三方包</td><td><b>Flutter / Qt / React Native</b></td><td>NSH 官方 comparison 自己把这两类场景让给了它们</td></tr>
+<tr><td>研究「Agent 写界面并自验」</td><td><b>Rune</b> 或 <b>NSH 的签名包链路</b></td><td>前者偏实验框架，后者偏工程闭环；都不建议生产</td></tr>
+</tbody>
+</table>
+
+<h2 id="s9">9. 上手路径（可直接执行）</h2>
+<h4>NSH：最快看到 8 个后端</h4>
+<pre><code>curl -fsSL https://nsh.dev/install.sh | sh        # macOS / Linux；Windows 用 install.ps1
+nsh init my-app --template ts                     # 另有 rust / mixed
+cd my-app
+nsh run my-app --target macos                     # 也可 ios / android / windows / linux / gpui / tui / web
+nsh check my-app                                  # TypeScript 7 原生 tsc
+nsh test my-app --trace                           # headless，观察 ops / mount items
+nsh package my-app --target windows               # 打包</code></pre>
+<h4>GPUI Kit：一个依赖起一个桌面应用</h4>
+<pre><code>[dependencies]
+gpui-kit = { version = "0.9", features = ["gpui-fast"] }   # gpui-fast 可选
+</code>
+<code>fn main() {
+    gpui_kit::application().run(move |cx| {
+        gpui_kit::init(cx);
+        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| HelloWorld))
+            .expect("Failed to open window");
+    });
+}</code></pre>
+<h4>纯 GPUI（贴近 Zed 上游）</h4>
+<pre><code>[dependencies]
+gpui = { version = "*" }
+gpui_platform = { version = "*", features = ["font-kit", "wayland", "x11"] }
+</code></pre>
+<p class="small">注意：下游项目常用 <code>gpui = { package = "gpui-pre", version = "=0.3.11" }</code> 锁快照；Linux 需要 Wayland/X11 与 Vulkan，macOS 需要 Xcode + Metal Toolchain。GPUI Fast 需 alias：<code>gpui = { package = "gpui-fast", version = "0.1.0" }</code>。</p>
+<h4>评估清单（无论选哪个，先跑这五项）</h4>
+<ol>
+<li>目标硬件上的 release 冷启动、空闲 CPU、内存基线、包体。</li>
+<li>中文输入法：组字、删除后重输、候选窗口定位、Emoji、复制粘贴菜单。</li>
+<li>无障碍：至少用一款系统屏幕阅读器走一遍主流程；查 AccessKit 角色/名称/状态。</li>
+<li>Windows 与 Wayland 专项：输入事件丢失、驱动差异、Vulkan/GL 渲染器选择。</li>
+<li>升级演练：把依赖升一个小版本，看编译与运行时行为，评估未来 TCO。</li>
+</ol>
+<p>架构上还有一个通用建议：<b>把 UI 层隔离在 trait 边界后</b>。即时模式 / Elm 式保留模式 / 声明式 DSL 之间的切换是重写而非重构，提前隔离能把选错的代价关在边界内。</p>
+
+<h2 id="s10">10. 我的判断</h2>
+<ol>
+<li><b>真正的新闻不是「又出了两个 Rust GUI 框架」，而是 GPUI 从「Zed 专用件」变成了有外部背书的桌面渲染栈。</b> 2025 年上 crates.io、2026 年周快照 + gpui.rs 官网 + 长桥三件套 + Discord 采用，这条链条比任何单个 benchmark 都重要。它第一次让「不选 WebView 也能做商业级桌面应用」变得可讨论。</li>
+<li><b>NSH 最有价值的不是跨端，而是两个架构判断：</b>① 在输入法/无障碍/系统交互越来越复杂的年代，用平台原生视图可能比自绘更省总账；② 「行为与外观分层」是从 fork 血泪史里换来的，比任何组件数量都值钱。它把 React Native 的路线用 Rust 引擎重做了一遍，并补上了运行时签名下发 —— 定位更接近「可嵌入、可热更新的跨端 UI 运行时」，而不是又一个 GUI 库。</li>
+<li><b>「AI 生成 UI」是这波项目共同的隐藏主线。</b> NSH 的签名包 + 沙箱 + llms.txt + skills，Rune 的无头 PNG/元素树自验，GPUI Kit 的 Agent 技能包，都在解决「模型写完界面无法自证」。这条线值得持续跟踪，但今天仍是叙事大于落地。</li>
+<li><b>短期最理性的姿势是「预研 + 隔离」，不是「迁移」。</b> 用 NSH/GPUI 做一个内部小工具或性能原型，把 UI 层关在 trait 后面；等三件事出现再考虑生产：第一个 tagged 稳定版、独立第三方性能/无障碍复现、以及至少一个非母体团队的长期维护者。</li>
+<li><b>看中文资料要格外小心。</b> 这一波中文报道里 AI 生成的横评非常多，数字和版本错得离谱；本报告所有关键数字都已回到官方仓库/文档/API 核对。要决策，请以一手来源为准。</li>
+</ol>
+
+<h2 id="s11">11. 参考来源</h2>
+<h3>一手来源（本报告主要依据）</h3>
+<ul class="src">
+<li>Native Shell 官方仓库 README：<a href="https://github.com/longbridge/nsh">github.com/longbridge/nsh</a>（原 <code>native-shell</code> 重定向）</li>
+<li>NSH 官网与文档：<a href="https://nsh.dev">nsh.dev</a> · <a href="https://nsh.dev/docs/goals">Goals</a> · <a href="https://nsh.dev/docs/architecture">Architecture</a> · <a href="https://nsh.dev/docs/comparison">Comparing approaches</a> · <a href="https://nsh.dev/docs/performance">Performance</a> · <a href="https://nsh.dev/docs/performance-report">Performance report</a> · <a href="https://nsh.dev/docs/gpui">GPUI backend</a> · <a href="https://nsh.dev/docs/compatibility">Backward compatibility</a> · <a href="https://nsh.dev/llms.txt">llms.txt</a></li>
+<li><a href="https://github.com/longbridge/gpui-kit">longbridge/gpui-kit README</a> · <a href="https://gpui-kit.com/docs/comparison">GPUI Kit 官方 comparison</a> · <a href="https://github.com/longbridge/gpui-fast">longbridge/gpui-fast README（含 gpui_perf 基准）</a></li>
+<li><a href="https://gpui.rs">gpui.rs</a> · <a href="https://github.com/zed-industries/zed/blob/main/crates/gpui/README.md">Zed crates/gpui README</a></li>
+<li>crates.io API：<code>gpui</code>、<code>gpui-pre</code>、<code>gpui-kit</code>、<code>iced</code>、<code>dioxus</code>、<code>tauri</code>；GitHub REST API：<code>longbridge/nsh</code>、<code>longbridge/gpui-kit</code>、<code>anomalyco/rune</code></li>
+<li><a href="https://github.com/anomalyco/rune">anomalyco/rune README</a>；Hacker News 讨论（2026-11-06，约 155 分 / 112 评论）</li>
+</ul>
+<h3>二手来源（仅作线索，关键结论均已回一手核对）</h3>
+<ul class="src">
+<li>Discord Rust + GPUI 重写：<a href="https://post.smzdm.com/p/avgd29q4/">什么值得买《290MB 内存的真实口径》</a>、IT之家 / 百度百家号 / 微博转述（均引自 2026-11-05 CTO 的 X 发帖；未检索到英文一手公告）</li>
+<li>中文横评：<a href="https://blog.csdn.net/hoolooday/article/details/169236935">CSDN《NSH：Rust 版的 React Native》</a>、<a href="https://zhuanlan.zhihu.com/p/2101372594503020891">知乎《NSH、GPUI 与 Tauri 横评》</a>（含若干不准确之处，见第 7 节）</li>
+<li><a href="https://daily.dev/posts/a-2026-survey-of-rust-gui-libraries-e93cfc0b7">A 2026 Survey of Rust GUI Libraries</a>（46 框架实测，IME / a11y 结论）</li>
+<li><a href="https://decebaldobrica.com/blog/2026-08-26-rust-frontend-enterprise-maturity">Rust frontend frameworks and enterprise maturity</a>、<a href="https://arewegameyet.rs/ecosystem/ui/">arewegameyet UI crate 快照</a>、<a href="https://www.pistack.xyz/posts/2026-08-25-rust-gui-frameworks-egui-iced-slint-comparison">egui / iced / Slint 2026 横评</a></li>
+</ul>
+
+<footer>
+本报告为技术调研与选型分析，数据快照时间为 2026-11-09；星数、下载量、版本号会随时间变化。所有性能数字均标注了出处与口径，跨框架不可直接横比。
+</footer>
+
+</div>
+</body>
+</html>

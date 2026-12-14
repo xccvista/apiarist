@@ -1,0 +1,81 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 MC3",
+      "id": "MC3",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "T1 第一步：edit_file 匹配纯函数层（精确梯 + 批量逆序应用 + 行号前缀剥离重试），9 例单测锁定",
+      "goal": "新建 tools/fs/edit/ 目录模块，落地 edit_file 的**纯函数匹配层**：单条匹配梯（精确唯一命中 / 多匹配报候选行号 / 空 old_string / 未命中 + 行号前缀剥离重试一次）与批量语义（全部对原始内容匹配、任一失败整次拒绝、全过按 span 位置逆序应用）。**不含**模糊回退梯与保真/膨胀守卫（那是 MC4）、**不含**任何 IO、**不注册**工具定义与分发（主体是后续卡）。测试文件内容已给定（块⑤⑥逐字），你只实现 matcher.rs 使其全部通过。",
+      "facts": [
+        "已核实：`tools` 在 lib.rs 是 `pub mod`。本卡把 `tools/mod.rs` 的 `mod fs;` 升为 `pub mod fs;`、`fs/mod.rs` 加 `pub mod edit;`——pub 可达性豁免 dead_code（先例：state/knowledge_provenance 在 W1 波以「本波无生产调用方」落地）。edit_file 主体接上 dispatch 后由后续卡收窄回 pub(crate)。",
+        "已核实：测试文件内容已定稿（块⑤⑥逐字给出），**不得改动**；你的 matcher.rs 实现必须让 9 个用例全过。用例即规格：行为有疑问时以测试断言为准。",
+        "匹配梯规则（本卡只有精确梯）：① old_string 为空 → EmptyOld；② 精确 find：唯一命中 → EditOk；多处命中 → Ambiguous { count, lines }（lines = 前 3 处命中的行号，1 起，行号 = content[..start] 里 '\\n' 的个数 + 1）；③ 未命中且 old_string **每一行**都呈 `^\\d+→` 形态 → 剥前缀（前缀 + 其后可选一个空格）重试**一次**，剥离后按 ①② 同规则判定；只重试一次，不放大错误；④ 剥离后结果为空串 → 按 EmptyOld 处理（fail-closed）。replace_all=true 时多处命中**不算错**，EditOk 带全部 spans。",
+        "批量规则（整次原子）：edits 先逐条对**原始 content** 匹配；任一条失败 → Err(ApplyError { index: 失败条目下标, fail: 该条的失败 })，零改动；全部通过 → 把所有 spans 按 (start, end) **逆序**逐个替换回原文（逆序保偏移稳定），返回最终 String。",
+        "API 签名与类型定义**逐字照抄**下面的签名块（名字只能抄不能造）；枚举与结构体都要 #[derive(Debug)]（测试 panic 消息用 {other:?}）。",
+        "matcher.rs 是纯函数层：无 IO、无 async、无新依赖、无 unwrap/expect/panic；单文件 < 300 行。",
+        "设计契约出处：docs/design/edit-file-tool-surface-design.md §5.2（两级匹配中的精确梯与批量语义）、§6.1（文件组织：fs/edit/ 目录模块，纯函数层独立可测）。"
+      ],
+      "where": "六个文件：① `crates/apiarist-core/src/tools/mod.rs`（`mod fs;` 升 pub + 注释）；② `crates/apiarist-core/src/tools/fs/mod.rs`（加 `pub mod edit;`）；③ 新建 `crates/apiarist-core/src/tools/fs/edit/mod.rs`；④ 新建 `crates/apiarist-core/src/tools/fs/edit/matcher.rs`（**你实现**）；⑤ 新建 `crates/apiarist-core/src/tools/fs/edit/tests/mod.rs`；⑥ 新建 `crates/apiarist-core/src/tools/fs/edit/tests/matcher.rs`（内容给定）。",
+      "blocks_hint": [
+        "块①（tools/mod.rs 可见性）：SEARCH 写 `mod fs;\nmod mcp;` 两行（逐字）；REPLACE 写：",
+        "// `pub`：fs/edit 纯函数层尚未接工具分发（edit_file 主体为后续卡），\n// pub 可达性豁免 dead_code（先例 state/knowledge_provenance）；主体落地后收窄回 pub(crate)。\npub mod fs;\nmod mcp;",
+        "块②（fs/mod.rs 登记）：SEARCH 写 `mod archive;\nmod gate;` 两行（逐字）；REPLACE 写 `mod archive;\npub mod edit;\nmod gate;`。",
+        "块③（matcher.rs，你实现）：SEARCH 只写一行 `(new file)`；REPLACE 写你的实现——必须包含下面签名块里的全部类型与函数（逐字名字），实现逻辑按 facts 的匹配梯与批量规则，使块⑥的 9 个测试全过：",
+        "/// 单条编辑请求（edit_file 入参的一对一映射）。\n#[derive(Debug, Clone)]\npub struct EditSpec<'a> {\n    pub old_string: &'a str,\n    pub new_string: &'a str,\n    pub replace_all: bool,\n}\n\n/// 单条匹配失败（对应设计文档 §5.4 失败场景；文案由调用方渲染，本层只给语义）。\n#[derive(Debug)]\npub enum EditFail {\n    EmptyOld,\n    NotFound,\n    Ambiguous { count: usize, lines: Vec<usize> },\n}\n\n/// 单条匹配成功。\n#[derive(Debug)]\npub struct EditOk {\n    /// 命中区间（字节偏移 start, end），升序；replace_all 时为全部出现。\n    pub spans: Vec<(usize, usize)>,\n    /// 替换次数（== spans.len()）。\n    pub replacement_count: usize,\n}\n\n/// 匹配梯（精确梯；模糊回退与保真/膨胀守卫是 MC4，本卡不实现、不留占位）。\npub fn match_edit(content: &str, spec: &EditSpec<'_>) -> Result<EditOk, EditFail> { …你的实现… }\n\n/// 批量应用失败：index 是失败条目在 edits 里的下标。\n#[derive(Debug)]\npub struct ApplyError {\n    pub index: usize,\n    pub fail: EditFail,\n}\n\n/// 批量语义（整次原子）：先全部对原始 content 匹配，任一失败零改动；\n/// 全过后按 span 位置逆序应用保偏移稳定。\npub fn apply_all_edits(content: &str, edits: &[EditSpec<'_>]) -> Result<String, ApplyError> { …你的实现… }",
+        "块④（edit/mod.rs 新建）：SEARCH 只写一行 `(new file)`；REPLACE 写：",
+        "//! edit_file 编辑内核的纯函数层（T1 第一步 / MC3）：匹配梯与批量语义，无 IO。\n//! 工具主体（gate_fs / 原子写 / 审计 / 文案矩阵）由后续卡接入。\n\npub mod matcher;\n\n#[cfg(test)]\nmod tests;",
+        "块⑤（edit/tests/mod.rs 新建）：SEARCH 只写一行 `(new file)`；REPLACE 写：",
+        "//! edit 匹配层单元测试。\n\nmod matcher;",
+        "块⑥（edit/tests/matcher.rs 新建，内容已定稿，逐字照抄不得改动）：SEARCH 只写一行 `(new file)`；REPLACE 写：",
+        "//! edit_file 匹配纯函数层单元测试（MC3 / T1 第一步）。\n\nuse super::super::matcher::{apply_all_edits, match_edit, EditFail, EditOk, EditSpec};\n\n#[test]\nfn exact_unique_match_replaces_once() {\n    let content = \"aaa\\nbbb\\nccc\";\n    let m = match_edit(\n        content,\n        &EditSpec {\n            old_string: \"bbb\",\n            new_string: \"B\",\n            replace_all: false,\n        },\n    );\n    match m {\n        EditOk {\n            spans,\n            replacement_count,\n        } => {\n            assert_eq!(spans, vec![(4, 7)]);\n            assert_eq!(replacement_count, 1);\n        }\n        other => panic!(\"应唯一命中，实际 {other:?}\"),\n    }\n}\n\n#[test]\nfn multiple_matches_report_first_three_candidate_lines() {\n    let content = \"x\\nx\\nx\\nx\";\n    let m = match_edit(\n        content,\n        &EditSpec {\n            old_string: \"x\",\n            new_string: \"y\",\n            replace_all: false,\n        },\n    );\n    match m {\n        EditFail::Ambiguous { count, lines } => {\n            assert_eq!(count, 4);\n            assert_eq!(lines, vec![1, 2, 3]);\n        }\n        other => panic!(\"应多匹配，实际 {other:?}\"),\n    }\n}\n\n#[test]\nfn empty_old_string_is_rejected() {\n    let m = match_edit(\n        \"abc\",\n        &EditSpec {\n            old_string: \"\",\n            new_string: \"x\",\n            replace_all: false,\n        },\n    );\n    assert!(matches!(m, EditFail::EmptyOld));\n}\n\n#[test]\nfn missing_old_string_reports_not_found() {\n    let m = match_edit(\n        \"abc\",\n        &EditSpec {\n            old_string: \"zzz\",\n            new_string: \"x\",\n            replace_all: false,\n        },\n    );\n    assert!(matches!(m, EditFail::NotFound));\n}\n\n#[test]\nfn prefix_stripped_old_string_matches_once() {\n    let content = \"alpha\\nbeta\\ngamma\";\n    let m = match_edit(\n        content,\n        &EditSpec {\n            old_string: \"2→ beta\",\n            new_string: \"B\",\n            replace_all: false,\n        },\n    );\n    match m {\n        EditOk {\n            spans,\n            replacement_count,\n        } => {\n            assert_eq!(spans, vec![(6, 10)]);\n            assert_eq!(replacement_count, 1);\n        }\n        other => panic!(\"应剥前缀后命中，实际 {other:?}\"),\n    }\n}\n\n#[test]\nfn mixed_prefix_shape_does_not_retry() {\n    let content = \"alpha\\nbeta\";\n    let m = match_edit(\n        content,\n        &EditSpec {\n            old_string: \"1→ alpha\\nbeta\",\n            new_string: \"x\",\n            replace_all: false,\n        },\n    );\n    assert!(matches!(m, EditFail::NotFound));\n}\n\n#[test]\nfn replace_all_counts_every_occurrence() {\n    let content = \"a\\na\\na\";\n    let m = match_edit(\n        content,\n        &EditSpec {\n            old_string: \"a\",\n            new_string: \"b\",\n            replace_all: true,\n        },\n    );\n    match m {\n        EditOk {\n            spans,\n            replacement_count,\n        } => {\n            assert_eq!(spans.len(), 3);\n            assert_eq!(replacement_count, 3);\n        }\n        other => panic!(\"应 replace_all 命中全部 3 处，实际 {other:?}\"),\n    }\n}\n\n#[test]\nfn batch_edits_apply_in_reverse_without_offset_shift() {\n    let content = \"one\\ntwo\\nthree\";\n    let edits = vec![\n        EditSpec {\n            old_string: \"one\",\n            new_string: \"1\",\n            replace_all: false,\n        },\n        EditSpec {\n            old_string: \"three\",\n            new_string: \"3\",\n            replace_all: false,\n        },\n    ];\n    let out = apply_all_edits(content, &edits).expect(\"全部编辑应命中\");\n    assert_eq!(out, \"1\\ntwo\\n3\");\n}\n\n#[test]\nfn batch_failure_returns_index_and_writes_nothing() {\n    let content = \"one\\ntwo\";\n    let edits = vec![\n        EditSpec {\n            old_string: \"one\",\n            new_string: \"1\",\n            replace_all: false,\n        },\n        EditSpec {\n            old_string: \"missing\",\n            new_string: \"2\",\n            replace_all: false,\n        },\n    ];\n    let e = apply_all_edits(content, &edits).expect_err(\"第二条编辑应失败\");\n    assert_eq!(e.index, 1);\n    assert!(matches!(e.fail, EditFail::NotFound));\n    assert_eq!(content, \"one\\ntwo\");\n}"
+      ],
+      "forbid": [
+        "禁止在 defs.rs / tools/mod.rs 的 execute 分发注册 edit_file（工具在主体卡落地前不得对外可见）。",
+        "禁止改动块⑤⑥给定的测试文件内容；禁止改除块①②点名的两个既有文件以外的任何既有文件。",
+        "禁止实现模糊回退梯、归一化、保真/膨胀守卫、IO、async、文案渲染——本卡只有精确梯与批量语义。",
+        "禁止新增依赖、禁止 #[allow]、matcher.rs 禁止 unwrap/expect/panic!（测试文件内的 unwrap/expect 跟夹具惯例，允许）。",
+        "禁止创建块③④⑤⑥之外的新文件；禁止重排既有文件的 use 或格式。",
+        "名字只能抄不能造：EditSpec/EditFail/EditOk/ApplyError/match_edit/apply_all_edits/EmptyOld/NotFound/Ambiguous/spans/replacement_count/index/fail 一律逐字照签名块。"
+      ],
+      "must_contain": [
+        "pub mod fs;",
+        "pub mod edit;",
+        "pub struct EditSpec",
+        "pub enum EditFail",
+        "pub struct EditOk",
+        "pub struct ApplyError",
+        "pub fn match_edit(",
+        "pub fn apply_all_edits(",
+        "mod matcher;"
+      ],
+      "max_blocks": 6,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/mod.rs",
+        "crates/apiarist-core/src/tools/fs/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/matcher.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/matcher.rs"
+      ],
+      "anchors": [
+        "mod fs;",
+        "mod archive;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/tools/mod.rs",
+          "anchor": "mod fs;",
+          "before": 8,
+          "after": 8
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/fs/mod.rs",
+          "anchor": "mod archive;",
+          "before": 3,
+          "after": 12
+        }
+      ]
+    }
+  ]
+}

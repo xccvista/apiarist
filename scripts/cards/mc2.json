@@ -1,0 +1,72 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 MC2",
+      "id": "MC2",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "T0b：read_file 文本输出加行号前缀 `N→ `（空行只出 `N→`），新增文本格式单测",
+      "goal": "read_file 的文本通道给每行加实际行号前缀：非空行输出 `N→ 内容`，空行输出 `N→`（无尾随空格），N 为文件内实际行号（1 起，offset 分段读也保持真实行号）。尾注「（共 N 行…）」逻辑一字不改；图片/PDF 通道与 list_dir 不碰。同时新增一个测试文件锁定该格式。这是 Q6 裁定的配套行为变更，只影响工具结果文本，不进存储与审计。",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/tools/fs/read.rs` 里 `let body = lines[start..end].join(\"\\n\");` 全文件唯一命中；`start = (offset - 1).min(total)` 是 0 基切片起点，所以第 i 个元素的实际行号 = start + i + 1。",
+        "已核实：紧随其后的 note 两分支（`…（共 {total} 行，显示第 {}–{} 行）` / `（共 {total} 行）`）保持原样，不改。",
+        "已核实：图片分支（`mime_from_path` 命中即提前 return）在本改动点之前，天然不受影响。",
+        "已核实：全仓没有其他生产代码解析 read_file 的文本输出（只有 tools/mod.rs 的分发）；apiarist-view 只断言图像元数据，不断言正文。",
+        "已核实：测试夹具参照 `crates/apiarist-core/src/tools/fs/tests/read_image.rs`——temp_root()/temp_store() 来自 tests/common.rs，Broker/ToolEnv/Sandbox/execute/json!/mpsc/watch 都经 `use super::common::*; use super::*;` 引入（tests/mod.rs 已 import）。",
+        "已核实：`crates/apiarist-core/src/tools/fs/tests/mod.rs` 按字母序登记子模块，新文件 `read_text.rs` 必须插在 `mod read_image;` 与 `mod write;` 之间，否则测试不会被编译。"
+      ],
+      "where": "三个文件：① `crates/apiarist-core/src/tools/fs/read.rs` 的 `let body = ...join(\"\\n\");` 一行；② 新建 `crates/apiarist-core/src/tools/fs/tests/read_text.rs`；③ `crates/apiarist-core/src/tools/fs/tests/mod.rs` 加一行模块登记。",
+      "blocks_hint": [
+        "块①（read.rs，行号前缀）：SEARCH 写 `    let body = lines[start..end].join(\"\\n\");` 整行（含行首 4 空格）；REPLACE 写（逐字，注意缩进 4 空格）：",
+        "    // T0b：每行加实际行号前缀 `N→ `（空行只出 `N→`）；前缀只进工具结果文本，不进存储/审计。\n    let body = lines[start..end]\n        .iter()\n        .enumerate()\n        .map(|(i, line)| {\n            let no = start + i + 1;\n            if line.is_empty() {\n                format!(\"{no}→\")\n            } else {\n                format!(\"{no}→ {line}\")\n            }\n        })\n        .collect::<Vec<_>>()\n        .join(\"\\n\");",
+        "块②（新建 tests/read_text.rs）：SEARCH 只写一行 `(new file)`；REPLACE 写下面全文（逐字）：",
+        "//! fs 工具测试：read_file 文本输出带行号前缀（T0b / Q6 裁定）。\n\nuse super::common::*;\nuse super::*;\n\n#[tokio::test]\nasync fn read_file_text_lines_carry_number_prefix() {\n    let root = temp_root();\n    let wd = root.join(\"wd\");\n    std::fs::create_dir_all(&wd).unwrap();\n    std::fs::write(wd.join(\"a.txt\"), \"alpha\\n\\nbeta\").unwrap();\n\n    let broker = Broker::new();\n    let store = temp_store(&root);\n    let (out_tx, _out_rx) = mpsc::channel::<String>(4);\n    let (_cancel_tx, mut cancel_rx) = watch::channel(false);\n    let env = ToolEnv {\n        session_id: \"s1\",\n        working_dir: wd.clone(),\n        sandbox: Sandbox {\n            workspaces_root: root.join(\"workspaces\"),\n            session_dirs: vec![wd.clone()],\n            trash_root: root.join(\"trash\"),\n        },\n        broker: &broker,\n        out_tx: &out_tx,\n        mcp: None,\n        store: &store,\n        audit_only: false,\n        orch_task_id: None,\n        orch_scope_id: None,\n    };\n\n    let out = execute(&env, &mut cancel_rx, \"read_file\", &json!({ \"path\": \"a.txt\" })).await;\n\n    assert!(out.ok, \"{}\", out.output);\n    assert!(out.output.contains(\"1→ alpha\"), \"第 1 行应带前缀：{}\", out.output);\n    assert!(out.output.contains(\"\\n2→\\n\"), \"空行只出行号、无尾随空格：{}\", out.output);\n    assert!(out.output.contains(\"3→ beta\"), \"第 3 行应带前缀：{}\", out.output);\n    assert!(out.output.contains(\"（共 3 行）\"), \"尾注不变：{}\", out.output);\n    let _ = std::fs::remove_dir_all(&root);\n}\n\n#[tokio::test]\nasync fn read_file_with_offset_keeps_actual_line_numbers() {\n    let root = temp_root();\n    let wd = root.join(\"wd\");\n    std::fs::create_dir_all(&wd).unwrap();\n    std::fs::write(wd.join(\"a.txt\"), \"alpha\\n\\nbeta\").unwrap();\n\n    let broker = Broker::new();\n    let store = temp_store(&root);\n    let (out_tx, _out_rx) = mpsc::channel::<String>(4);\n    let (_cancel_tx, mut cancel_rx) = watch::channel(false);\n    let env = ToolEnv {\n        session_id: \"s1\",\n        working_dir: wd.clone(),\n        sandbox: Sandbox {\n            workspaces_root: root.join(\"workspaces\"),\n            session_dirs: vec![wd.clone()],\n            trash_root: root.join(\"trash\"),\n        },\n        broker: &broker,\n        out_tx: &out_tx,\n        mcp: None,\n        store: &store,\n        audit_only: false,\n        orch_task_id: None,\n        orch_scope_id: None,\n    };\n\n    let out = execute(&env, &mut cancel_rx, \"read_file\", &json!({ \"path\": \"a.txt\", \"offset\": 2 })).await;\n\n    assert!(out.ok, \"{}\", out.output);\n    assert!(!out.output.contains(\"alpha\"), \"offset 之前的内容不应出现：{}\", out.output);\n    assert!(out.output.contains(\"3→ beta\"), \"行号应是实际行号：{}\", out.output);\n    assert!(out.output.contains(\"共 3 行，显示第 2–3 行\"), \"尾注不变：{}\", out.output);\n    let _ = std::fs::remove_dir_all(&root);\n}",
+        "块③（tests/mod.rs 登记）：SEARCH 写 `mod read_image;\nmod write;` 两行（逐字，含行首无缩进）；REPLACE 写 `mod read_image;\nmod read_text;\nmod write;`。"
+      ],
+      "forbid": [
+        "禁止改动 note 的两行 format!（尾注文案与分支条件一字不动）。",
+        "禁止改动图片分支、offset/limit 参数解析、list_dir、gate 相关代码。",
+        "read.rs 生产代码禁止 unwrap()/expect()/panic!（测试文件内 unwrap 跟夹具惯例，允许）。",
+        "禁止新增依赖、禁止重排 use、禁止改除这三个文件以外的任何文件。",
+        "禁止把测试写进 read_image.rs 或新建别的文件名；文件名必须是 tests/read_text.rs。"
+      ],
+      "must_contain": [
+        "let no = start + i + 1;",
+        "format!(\"{no}→ {line}\")",
+        "mod read_text;",
+        "read_file_text_lines_carry_number_prefix",
+        "read_file_with_offset_keeps_actual_line_numbers"
+      ],
+      "max_blocks": 3,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/fs/read.rs",
+        "crates/apiarist-core/src/tools/fs/tests/read_text.rs",
+        "crates/apiarist-core/src/tools/fs/tests/mod.rs"
+      ],
+      "anchors": [
+        "let body = lines[start..end].join(\"\\n\");",
+        "mod read_image;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/tools/fs/read.rs",
+          "anchor": "let body = lines[start..end].join(\"\\n\");",
+          "before": 16,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/fs/tests/read_image.rs",
+          "anchor": "async fn read_file_returns_image_part_for_png",
+          "before": 3,
+          "after": 42
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/fs/tests/mod.rs",
+          "anchor": "mod read_image;",
+          "before": 6,
+          "after": 5
+        }
+      ]
+    }
+  ]
+}

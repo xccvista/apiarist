@@ -1,0 +1,33 @@
+{
+  "name": "end-session-cancel-then-confirm",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "session-s1" },
+    { "op": "assert_selector", "selector": "apiarist-end-session", "present": true },
+
+    { "op": "assert_inside", "container": "apiarist-session-scroll", "selector": "session-end-s1" },
+    { "op": "assert_inside", "container": "apiarist-session-scroll", "selector": "session-s1" },
+
+    { "op": "click", "selector": "session-end-s1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "modal-card", "present": true },
+    { "op": "assert_no_rpc", "method": "session/close" },
+
+    { "op": "click", "selector": "end-session-cancel" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "modal-card", "present": false },
+    { "op": "assert_no_rpc", "method": "session/close" },
+
+    { "op": "click", "selector": "apiarist-end-session" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "modal-card", "present": true },
+    { "op": "click", "selector": "end-session-confirm" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "session/close", "params": { "sessionId": "s1" } },
+    { "op": "assert_no_rpc", "method": "session/delete" },
+    { "op": "assert_selector", "selector": "modal-card", "present": false },
+    { "op": "assert_rpc", "method": "session/list" },
+    { "op": "dump", "label": "17-after-end-session" }
+  ]
+}

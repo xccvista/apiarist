@@ -1,0 +1,18 @@
+[package]
+name = "apiarist-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "apiarist"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+apiarist-core = { path = "../apiarist-core" }
+jsonschema = { version = "0.65.0", default-features = false }
+serde_json.workspace = true
+# cli 只用 `#[tokio::main]`；runtime / time 等特性经 apiarist-core 的传递依赖即可用
+tokio.workspace = true

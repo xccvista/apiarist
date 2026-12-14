@@ -1,0 +1,34 @@
+{
+  "name": "knowledge-tabs-pending",
+  "scene": "rail_only",
+  "replies": {
+    "knowledge/source/list": {
+      "sources": [ { "id": "k1", "project_id": "p1", "title": "行业资料", "kind": "note" } ]
+    },
+    "knowledge/pending/list": {
+      "pending": [ { "id": "q1", "project_id": "p1", "title": "待确认口径" } ]
+    },
+    "knowledge/spec/list": {
+      "specs": [ { "id": "sp1", "project_id": "p1", "title": "Spec 一", "revision": 2 } ]
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-knowledge" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "kn-tab-overview", "present": true },
+    { "op": "assert_selector", "selector": "kn-tab-spec", "present": true },
+
+    { "op": "click", "selector": "kn-tab-spec" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "kn_tab", "equals": "spec" },
+    { "op": "assert_selector", "selector": "kn-tab-overview", "present": true },
+
+    { "op": "click", "selector": "kn-tab-overview" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "kn_tab", "equals": "overview" },
+    { "op": "assert_selector", "selector": "kn-tab-spec", "present": true },
+    { "op": "dump", "label": "13-knowledge-back-to-overview" }
+  ]
+}

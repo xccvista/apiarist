@@ -1,0 +1,59 @@
+{
+  "batch": "W16",
+  "note": "会话 Tab W16：#124 多会话流式累积。本卡只写纯数据结构与自由函数 + 单测；ApiaristView 字段与事件接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J47",
+      "crate": "apiarist-view",
+      "title": "#124 后台会话流式累积 StreamAccum + stash/restore 纯函数 + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/bg_stream.rs"
+      ],
+      "anchors": [
+        "非当前会话的流式增量累积"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/app/bg_stream.rs 里，模块文档注释之下依次新增：`use std::collections::HashMap;`、`pub(crate) struct StreamAccum`（带 `impl` 的三个方法）、两个**模块级自由函数** `stash_stream` 与 `restore_stream`（必须在文件顶层、任何 `impl` 块之外），最后追加 `#[cfg(test)] mod tests`（恰好 6 个单测）。模块文档注释那一行必须**原样保留**。",
+      "facts": [
+        "本文件的唯一现有内容是模块文档注释 `//! 非当前会话的流式增量累积（#124）：切走的会话继续攒预览，切回时原样回填。`，没有任何 `use` 或代码。",
+        "`StreamAccum` 是单个会话的后台流式缓冲：两个 `String` 字段 `pub(crate) text: String`（助手正文）与 `pub(crate) reasoning: String`（思考过程），派生 `#[derive(Default, Debug, Clone)]`。",
+        "`impl StreamAccum` 恰好三个方法：`pub(crate) fn push_text(&mut self, delta: &str)` 把增量追加到 `text`；`pub(crate) fn push_reasoning(&mut self, delta: &str)` 把增量追加到 `reasoning`；`pub(crate) fn is_empty(&self) -> bool` 当且仅当两个字段都为空串时为 `true`。三者都不返回 `Result`、不 panic。",
+        "`pub(crate) fn stash_stream(map: &mut HashMap<String, StreamAccum>, session_id: &str, text: Option<String>, reasoning: Option<String>)`：把一条会话的流式缓冲存回/清出 map。语义——两个 `Option` 各用 `unwrap_or_default()` 取字符串；**只要有一个非空**就 `map.insert(session_id.to_string(), StreamAccum { text, reasoning })`；**两者都为空**则 `map.remove(session_id)`（不留下空壳条目）。`None` 与 `Some(\"\")` 一律视为空。",
+        "`pub(crate) fn restore_stream(map: &mut HashMap<String, StreamAccum>, session_id: &str) -> (Option<String>, Option<String>)`：把缓冲取回并**从 map 中移除**（`remove`）。map 里没有该会话时返回 `(None, None)`；命中时把 `text` / `reasoning` 各自**空串转成 `None`、非空串转成 `Some(原串)`** 后返回，内容必须与存入时逐字一致（不做 trim、不改大小写、不拼接）。",
+        "两个函数都是纯的：不碰 `self` / `cx`、不打日志、不读文件，禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`。",
+        "`#[cfg(test)] mod tests` 用 `use super::{restore_stream, stash_stream, StreamAccum};` 与 `use std::collections::HashMap;`（**不要** `use super::*`），**恰好 6 个** `#[test]`：\n1. `push_text_accumulates_deltas`：新建 `StreamAccum::default()` 先 `is_empty()` 为真，依次 `push_text(\"你\")`、`push_text(\"好\")` 后 `text == \"你好\"` 且 `is_empty()` 为假；\n2. `push_reasoning_is_separate_from_text`：`push_reasoning(\"思\")`、`push_reasoning(\"考\")` 只改 `reasoning`（`== \"思考\"`），`text` 仍是空串；\n3. `stash_then_restore_roundtrip`：空 map，`stash_stream(&mut map, \"s1\", Some(\"正文\".into()), Some(\"思考\".into()))` 后 map 长度为 1；`restore_stream(&mut map, \"s1\")` 返回 `(Some(\"正文\"), Some(\"思考\"))`；\n4. `stash_tolerates_missing_half`：`stash_stream(&mut map, \"s2\", Some(\"只有正文\".into()), None)` 后 `restore_stream(&mut map, \"s2\") == (Some(\"只有正文\".to_string()), None)`；\n5. `stash_drops_empty_entry`：对空 map `stash_stream(&mut map, \"s3\", None, Some(\"\".into()))` 后 map 长度为 0；先存入 `Some(\"x\".into())` 再 `stash_stream(&mut map, \"s4\", None, None)`，map 里 `s4` 条目消失（长度为 0）；\n6. `restore_removes_entry_and_unknown_is_none`：存入 `s5` 后 `restore_stream` 第一次返回 `Some`，第二次返回 `(None, None)` 且 map 长度为 0；对不存在的 `\"ghost\"` 调用 `restore_stream` 也返回 `(None, None)`。"
+      ],
+      "where": "一个编辑块：锚定文件里唯一的模块文档注释行 `//! 非当前会话的流式增量累积（#124）：切走的会话继续攒预览，切回时原样回填。`，REPLACE 里先原样重复该行，再依次写空行、`use std::collections::HashMap;`、空行、结构体、空行、`impl StreamAccum { ... }`、空行、`stash_stream`、空行、`restore_stream`、空行、`#[cfg(test)] mod tests { ... }`。",
+      "blocks_hint": [
+        "block 1：SEARCH 就是那一行模块文档注释（逐字复制，含行首 `//!`）；REPLACE = 同原行 + 空行 + `use std::collections::HashMap;` + 空行 + 结构体 + 空行 + impl + 空行 + stash_stream + 空行 + restore_stream + 空行 + 测试模块。",
+        "形状提示：`pub(crate) struct StreamAccum { pub(crate) text: String, pub(crate) reasoning: String }`；`pub(crate) fn stash_stream(map: &mut HashMap<String, StreamAccum>, session_id: &str, text: Option<String>, reasoning: Option<String>) { let text = text.unwrap_or_default(); let reasoning = reasoning.unwrap_or_default(); if text.is_empty() && reasoning.is_empty() { map.remove(session_id); } else { map.insert(session_id.to_string(), StreamAccum { text, reasoning }); } }`；`pub(crate) fn restore_stream(map: &mut HashMap<String, StreamAccum>, session_id: &str) -> (Option<String>, Option<String>) { match map.remove(session_id) { Some(acc) => ( (!acc.text.is_empty()).then_some(acc.text), (!acc.reasoning.is_empty()).then_some(acc.reasoning), ), None => (None, None), } }`。",
+        "每个 `pub(crate)` 项上面写一行 `///` 文档注释（一句话说清职责即可）。"
+      ],
+      "forbid": [
+        "禁止把 `stash_stream` / `restore_stream` 写进任何 `impl` 块——它们必须是文件顶层自由函数。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`，禁止 `unsafe`。",
+        "禁止在 `stash_stream` 里插入空壳条目（两个字段都空时必须 `remove`）。",
+        "禁止在 `restore_stream` 里用 `get` 代替 `remove`（取回即出栈）。",
+        "禁止新增依赖；除 `use std::collections::HashMap;` 与测试里的 `use` 之外不新增 `use`。",
+        "禁止给任何项加 `#[allow(...)]`。",
+        "禁止改本文件以外的任何文件（`mod` 声明与 ApiaristView 字段接线由编排者处理）。",
+        "禁止改变结构体名、字段名、函数名、签名或把 `pub(crate)` 改成 `pub`。"
+      ],
+      "must_contain": [
+        "pub(crate) struct StreamAccum",
+        "pub(crate) fn stash_stream",
+        "pub(crate) fn restore_stream",
+        "fn stash_drops_empty_entry"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/bg_stream.rs",
+          "anchor": "非当前会话的流式增量累积",
+          "before": 0,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

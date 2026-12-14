@@ -1,0 +1,233 @@
+{
+  "name": "audit-list-filter-export",
+  "scene": "rail_only",
+  "replies": {
+    "audit/list": {
+      "events": [
+        {
+          "id": "e1",
+          "action": "file.write",
+          "at": "12:00",
+          "session_id": "s1",
+          "path": "/tmp/a1.md"
+        },
+        {
+          "id": "e2",
+          "action": "permission.approval",
+          "at": "12:01",
+          "session_id": "s1",
+          "path": "/tmp"
+        },
+        {
+          "id": "e3",
+          "action": "asset.register",
+          "at": "12:02",
+          "session_id": "s2",
+          "path": "/tmp/a2.md"
+        }
+      ],
+      "total": 3
+    },
+    "audit/export": {
+      "path": "/tmp/audit.jsonl"
+    },
+    "audit/verify": {
+      "ok": true,
+      "checked": 3,
+      "brokenAt": null
+    }
+  },
+  "replies_when": [
+    {
+      "method": "audit/list",
+      "when": {
+        "action": "write"
+      },
+      "value": {
+        "events": [
+          {
+            "id": "e1",
+            "action": "file.write",
+            "at": "12:00",
+            "session_id": "s1",
+            "path": "/tmp/a1.md"
+          }
+        ],
+        "total": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "op": "emit_ready"
+    },
+    {
+      "op": "click",
+      "selector": "rail-audit"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "audit/list"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e2",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e3",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-filter-write",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-filter-permission",
+      "present": true
+    },
+    {
+      "op": "dump",
+      "label": "08-audit-all",
+      "selectors": [
+        "view-audit",
+        "audit-scroll",
+        "audit-e1",
+        "audit-e2",
+        "audit-e3",
+        "audit-filter-all",
+        "audit-filter-write",
+        "audit-filter-permission",
+        "audit-export",
+        "audit-verify",
+        "audit-filter-asset",
+        "audit-filter-knowledge",
+        "audit-filter-industry",
+        "audit-filter-inbox",
+        "audit-filter-mcp"
+      ]
+    },
+    {
+      "op": "click",
+      "selector": "audit-filter-write"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "audit/list",
+      "params": {
+        "action": "write"
+      }
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e1",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e2",
+      "present": false
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e3",
+      "present": false
+    },
+    {
+      "op": "dump",
+      "label": "08-audit-filter-write",
+      "selectors": [
+        "view-audit",
+        "audit-scroll",
+        "audit-e1",
+        "audit-e2",
+        "audit-e3",
+        "audit-filter-all",
+        "audit-filter-write",
+        "audit-filter-permission",
+        "audit-export",
+        "audit-verify",
+        "audit-filter-asset",
+        "audit-filter-knowledge",
+        "audit-filter-industry",
+        "audit-filter-inbox",
+        "audit-filter-mcp"
+      ]
+    },
+    {
+      "op": "click",
+      "selector": "audit-filter-all"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-e2",
+      "present": true
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-export",
+      "present": true
+    },
+    {
+      "op": "click",
+      "selector": "audit-export"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "assert_rpc",
+      "method": "audit/export"
+    },
+    {
+      "op": "assert_selector",
+      "selector": "audit-verify",
+      "present": true
+    },
+    {
+      "op": "click",
+      "selector": "audit-verify"
+    },
+    {
+      "op": "park"
+    },
+    {
+      "op": "dump",
+      "label": "08-audit-after-verify",
+      "selectors": [
+        "view-audit",
+        "audit-scroll",
+        "audit-e1",
+        "audit-e2",
+        "audit-e3",
+        "audit-filter-all",
+        "audit-filter-write",
+        "audit-filter-permission",
+        "audit-export",
+        "audit-verify",
+        "audit-filter-asset",
+        "audit-filter-knowledge",
+        "audit-filter-industry",
+        "audit-filter-inbox",
+        "audit-filter-mcp"
+      ]
+    }
+  ]
+}

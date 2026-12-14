@@ -1,0 +1,97 @@
+{
+  "cards": [
+    {
+      "card": "编排 C7a",
+      "id": "OCS7A",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "新增 Store::list_task_events_filtered（按 category 过滤）+ RPC event/list 接受可选 category",
+      "goal": "编排页事件日志现在只能前端从 200 条快照里筛，导致「只看终态」时超出的部分看不见。补一个**服务端**过滤方法，并让 RPC 接受可选 `category`。**既有 15 个 `list_task_events` 调用点一个都不改**——本卡只新增，不改签名。",
+      "facts": [
+        "已核实：`list_task_events` 定义在 `crates/apiarist-core/src/state/orchestration_task_lifecycle.rs` 第 226-251 行。SQL 是 `SELECT seq, project_id, scope_id, task_id, type, category, message, payload_json, at FROM task_events WHERE project_id = ?1 ORDER BY seq DESC LIMIT ?2`，`limit.max(1)` 夹紧，末尾 `rows.reverse()` 让结果按 seq 升序返回。",
+        "已核实：`list_task_events` 有 15 个调用点（`schedule/tests/tick.rs` ×2、`schedule/tests/common.rs`、`chaos.rs`、`state/test_orchestration.rs`、`endpoint/dispatch/orchestration_status.rs` ×3、`orchestrator/tests/task_flow.rs` ×3、`orchestrator/tests/window.rs` ×4）。**本卡一律不动它们。**",
+        "已核实：category 白名单常量 `EVENT_CATEGORIES` 在 `crates/apiarist-core/src/state/types_core.rs` 第 233 行：`pub const EVENT_CATEGORIES: &[&str] = &[\"terminal\", \"control\", \"suspect\", \"fence\", \"scheduler\"];`。",
+        "已核实：`append_task_event`（同文件第 154-224 行）已经在用这条白名单做校验，写法是 `anyhow::ensure!(EVENT_CATEGORIES.contains(&category), \"非法事件分类: {category}\");` —— **本卡的错误文案必须与它逐字一致**。",
+        "已核实：`orchestration_task_lifecycle.rs` 现 252 行，行数门禁上限 300 —— 本卡净增必须控制在 45 行以内。**若会超，把过滤方法的实现委托给一个复用点**：最省行的写法是新方法内部先按 category 组一条 SQL 常量、再复用既有 `rows.reverse()` 之后的收口。请优先选择「把既有函数的行映射闭包抽成一个私有 `fn map_event_row(r: &rusqlite::Row) -> rusqlite::Result<TaskEventRow>`，两个查询函数共用它」——这样净增约 20 行而不是 50 行。",
+        "已核实：RPC 分支 `orchestration/event/list` 在 `crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs` 第 78-88 行（⚠️ 方法名是**单数** `event`，不是 `events`）。第 83 行 `let limit = params.get(\"limit\")…unwrap_or(200);`，第 84 行 `match app.store.list_task_events(&pid, limit)`，第 85 行 `result_frame(id, json!({ \"projectId\": pid, \"events\": events }))`。",
+        "已核实：`orchestration_status.rs` 的其它分支（`orchestration/export` 第 90-130 行也在调 `list_task_events`）**不得改动**。",
+        "已核实：`TaskEventRow` 有 9 个字段：seq / project_id / scope_id / task_id / kind / category / message / payload / at；`payload` 是 `Option<Value>`，由 `payload_json: Option<String>` 经 `serde_json::from_str(...).ok()` 得到。",
+        "已核实：`orchestration_status.rs` 顶部已有 `use super::super::*;` 与 `use serde_json::{json, Value};`；错误风格 `error_frame(id, &e.to_string())`。"
+      ],
+      "where": "三个文件：① `crates/apiarist-core/src/state/orchestration_task_lifecycle.rs`（抽行映射 + 新增 filtered 方法）；② `crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs`（`orchestration/event/list` 分支接受可选 category）；③ `crates/apiarist-core/src/state/test_orchestration.rs`（追加单测）。",
+      "blocks_hint": [
+        "块①（`orchestration_task_lifecycle.rs`，抽行映射）：把 `list_task_events` 里那段 `|r| { Ok(TaskEventRow { … }) }` 闭包体抽成同文件私有函数 `fn map_event_row(r: &rusqlite::Row) -> rusqlite::Result<TaskEventRow> { … }`（放在 `impl Store` 块之外、文件末尾即可），字段映射逐字照搬不得改；然后 `list_task_events` 内部改成 `.query_map(params![project_id, limit.max(1)], map_event_row)?`。",
+        "块②（`orchestration_task_lifecycle.rs`，新增方法）：在 `list_task_events` 之后新增 `pub fn list_task_events_filtered(&self, project_id: &str, limit: i64, category: Option<&str>) -> Result<Vec<TaskEventRow>>`。要求：① `category` 为 `Some(c)` 时先 `anyhow::ensure!(EVENT_CATEGORIES.contains(&c), \"非法事件分类: {c}\");`（文案与 `append_task_event` 逐字一致）；② SQL 在 WHERE 里加 `AND category = ?3`（仅 Some 时），**ORDER BY seq DESC LIMIT** 与 `limit.max(1)` 与 `rows.reverse()` 三处行为与既有方法**完全一致**；③ 行映射复用块①的 `map_event_row`；④ `category` 为 `None` 时行为必须与 `list_task_events(project_id, limit)` 逐字节等价（可以直接 `return self.list_task_events(project_id, limit)`，这是最省行且最不会错的做法 —— **推荐这么做**）。",
+        "块③（`orchestration_status.rs`，RPC 接受 category）：把 `orchestration/event/list` 分支第 83-87 行改写为：先读 `let category = params.get(\"category\").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty());`，然后按 category 有无分派到 `list_task_events_filtered(&pid, limit, category)` 或既有 `list_task_events(&pid, limit)`（**注意**：若块②选择了「None 时直接委托既有方法」，则这里可以无条件调 filtered，两条路径等价；二选一，不要写两套）。响应结构 `{ \"projectId\": pid, \"events\": events }` **不得改动**，错误走 `error_frame(id, &e.to_string())`。",
+        "块④（`test_orchestration.rs`，追加单测）：在文件末尾（`mod tests` 内、最后一个 `}` 之前）追加一个 `#[test] fn list_task_events_filtered_by_category()`：① 用本文件既有的 `temp_dir()` 与 `Store::open` 与 `ensure_default_project()` 建库；② 用既有 `append_task_event(TaskEventInput { … })` 写法落三条事件，category 分别是 `\"terminal\"` / `\"control\"` / `\"scheduler\"`（`kind` 用 `\"task.verified\"` / `\"scope.created\"` / `\"tick\"` 之类既有取值，`scope_id` / `task_id` 传 `None`，`payload` 传 `None`，`dedupe_key` 传 `None`）；③ 断言 `list_task_events_filtered(\"default\", 100, Some(\"terminal\"))` 长度 1 且该行 category == \"terminal\"；④ 断言 `Some(\"control\")` 长度 1；⑤ 断言 `None` 长度 3（与 `list_task_events(\"default\", 100)` 结果长度一致）；⑥ 断言 `Some(\"nope\")` 返回 `is_err()` 且错误文案含「非法事件分类」。",
+        "块⑤：**不需要**改 `Cargo.toml`、**不需要**改 `mod` 声明。若输出了这类块会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动 `list_task_events` 的**签名与既有行为**（15 个调用点不得受影响）。",
+        "禁止改动 `append_task_event`（同事务写 outbox 的逻辑一个字都不许动）。",
+        "禁止改动 `orchestration/export` 分支（同文件其它分支一律不碰）。",
+        "禁止改动 RPC 方法名 `orchestration/event/list` 与响应结构 `{ \"projectId\", \"events\" }`。",
+        "禁止新增第二个 category 白名单常量（必须复用 `EVENT_CATEGORIES`）。",
+        "禁止改动 `EVENT_CATEGORIES` 的内容。",
+        "禁止改动 `TaskEventRow` 的字段。",
+        "禁止引入依赖、新增 `#[allow(...)]`、重排 `use`、格式化无关代码。",
+        "禁止用 `unwrap()` / `expect()` / `panic!()`（测试文件内允许 `.unwrap()`，沿用本文件既有风格）。",
+        "禁止改动本卡三个文件之外的任何文件。"
+      ],
+      "must_contain": [
+        "pub fn list_task_events_filtered(",
+        "map_event_row"
+      ],
+      "max_blocks": 5,
+      "files_allow": [
+        "crates/apiarist-core/src/state/orchestration_task_lifecycle.rs",
+        "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs",
+        "crates/apiarist-core/src/state/test_orchestration.rs"
+      ],
+      "anchors": [
+        "pub fn list_task_events(&self, project_id: &str, limit: i64) -> Result<Vec<TaskEventRow>> {",
+        "\"orchestration/event/list\" => {",
+        "orchestration/export\" => {",
+        "pub const EVENT_CATEGORIES: &[&str]"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state/orchestration_task_lifecycle.rs",
+          "anchor": "pub fn list_task_events(&self, project_id: &str, limit: i64) -> Result<Vec<TaskEventRow>> {",
+          "before": 4,
+          "after": 28
+        },
+        {
+          "path": "crates/apiarist-core/src/state/orchestration_task_lifecycle.rs",
+          "anchor": "非法事件分类",
+          "before": 8,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint/dispatch/orchestration_status.rs",
+          "anchor": "\"orchestration/event/list\" => {",
+          "before": 6,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-core/src/state/types_core.rs",
+          "anchor": "pub const EVENT_CATEGORIES: &[&str]",
+          "before": 4,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-core/src/state/test_orchestration.rs",
+          "anchor": "list_task_events(\"default\", 100)",
+          "before": 14,
+          "after": 10
+        },
+        {
+          "path": "crates/apiarist-core/src/state/orchestration_task_lifecycle.rs",
+          "anchor": "pub fn append_task_event(&self, event: TaskEventInput<'_>) -> Result<Option<i64>> {",
+          "before": 2,
+          "after": 20
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 MC5a",
+      "id": "MC5a",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "MC5a：edit_file 失败文案矩阵 messages.rs（纯函数，文案逐字给定，零读取任务）",
+      "goal": "新建 tools/fs/edit/messages.rs：把设计文档 §5.4 失败文案矩阵落为纯函数（语义枚举 → 中文可行动文案），配齐单元测试。本卡不需要读任何既有实现文件——所有文案、签名、测试断言都在卡里逐字给定，照抄组装即可。",
+      "facts": [
+        "输入类型已存在（勿改动）：crate 内 tools::fs::edit::matcher::EditFail，变体：EmptyOld / NotFound / Ambiguous { count: usize, lines: Vec<usize> } / Unfaithful / Disproportionate { span_lines: usize, max_lines: usize, span_chars: usize, max_chars: usize }。",
+        "文案原则（§5.4）：每条失败必须带下一步动作；统一中文面向用户；行号渲染成 L12、L48、L103 形态。",
+        "dead_code 豁免：本卡函数暂无生产调用方（tool.rs 是后续卡），按 MC3 先例用 pub 可达性豁免，勿加 #[allow]。"
+      ],
+      "where": "四个文件：① 新建 crates/apiarist-core/src/tools/fs/edit/messages.rs；② 新建 crates/apiarist-core/src/tools/fs/edit/tests/messages.rs；③ 修改 crates/apiarist-core/src/tools/fs/edit/mod.rs（只加一行 `mod messages;`，放在 pub mod matcher; 之后，其余行逐字不动）；④ 修改 crates/apiarist-core/src/tools/fs/edit/tests/mod.rs（只加一行 `mod messages;`，按字母序插入，其余行逐字不动——**不加这行测试文件不会被编译**）。",
+      "spec": {
+        "messages_rs": "新建 messages.rs，内容按下面签名与文案逐字落地（函数体只做字符串组装，无 IO 无 async）：\n\nuse super::matcher::EditFail;\n\n/// §5.4：单条失败 → 可行动中文文案（不带批量上下文）。\npub fn fail_message(fail: &EditFail) -> String { … }\n/// §5.4：批量中某条失败 → 「第 i/N 条替换失败（原因）；整次未落盘，修正后重发全部」。index 是 0 起下标，渲染时 +1。\npub fn batch_fail_message(index: usize, total: usize, fail: &EditFail) -> String { … }\n/// §5.5 第 5 条：成功回显（替换计数自计数，不信模型自述）；stripped_prefix=true 时追加「（已忽略行号前缀匹配）」。\npub fn success_message(path: &str, replacement_count: usize, stripped_prefix: bool) -> String { … }\n\n文案逐字（match 各分支）：\n- EmptyOld → 「old_string 不能为空；如需删除内容，请用包含上下文的多行 old_string」\n- NotFound → 「未找到匹配。先用 read_file 重读该文件再重试（编辑不会隐式刷新你的上下文）」\n- Ambiguous → 「找到 {count} 处匹配，必须唯一。候选行号：{lines 渲染为 L12、L48、L103，最多 3 个}。请扩上下文使其唯一，或显式 replace_all」\n- Unfaithful → 「匹配区域含无法保真还原的字符（归一化后不可复现），已拒绝。请用文件中的原文片段」\n- Disproportionate → 「模糊匹配跨度过大（{span_lines} 行 vs 期望 ≤{max_lines} 行；{span_chars} 字符 vs 期望 ≤{max_chars}），已拒绝以免误改。请提供更精确的 old_string」\n- batch_fail_message → 「第 {index+1}/{total} 条替换失败（{fail_message(fail)}）；整次未落盘，修正后重发全部」\n- success_message → 「已替换 {replacement_count} 处 → {path}」+ stripped_prefix 时追加「（已忽略行号前缀匹配）」",
+        "tests": "tests/messages.rs 按仓测试规范（裸描述句命名、AAA、断言带消息、matches! 区分变体）：每个 EditFail 变体至少 1 例（断言文案包含关键子串，如 EmptyOld 含「不能为空」、Ambiguous 含「L12、L48」与「replace_all」、Disproportionate 含行数与字符数两维数值）；batch_fail_message 1 例（断言含「第 2/3 条」「整次未落盘」）；success_message 2 例（普通回显含计数与路径；stripped_prefix=true 含「已忽略行号前缀」）。约 8-10 例。"
+      },
+      "selfcheck": [
+        "CARGO_TARGET_DIR=<repo-root>/target cargo test -p apiarist-core --lib tools::fs::edit —— 既有 43 例 + 本卡新增全过。",
+        "CARGO_TARGET_DIR=<repo-root>/target cargo clippy -p apiarist-core --all-targets -- -D warnings —— exit 0（manifest 级 regex/ignore unused 警告是存量债，不影响 exit code，勿动 Cargo.toml）。",
+        "cargo fmt -p apiarist-core && CARGO_TARGET_DIR=<repo-root>/target bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate —— 全绿。"
+      ],
+      "forbid": [
+        "禁止改 messages.rs / tests/messages.rs / mod.rs 登记行以外的任何文件；禁止改 matcher.rs 等纯函数层。",
+        "禁止读实现文件后「顺手改进」——本卡是照抄组装卡，文案以卡面逐字为准。",
+        "禁止改 Cargo.toml / Cargo.lock；禁止执行 git 操作；禁止 unwrap/expect/panic!（测试按夹具惯例允许）；禁止新增 #[allow]；单文件 < 300 行。"
+      ],
+      "must_contain": [
+        "pub fn fail_message(",
+        "pub fn batch_fail_message(",
+        "pub fn success_message(",
+        "mod messages;"
+      ],
+      "max_blocks": 3,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/fs/edit/messages.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/messages.rs",
+        "crates/apiarist-core/src/tools/fs/edit/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs"
+      ],
+      "read": [
+        { "path": "crates/apiarist-core/src/tools/fs/edit/mod.rs", "note": "只看模块登记现状（加一行用），其余内容卡面已给定" },
+        { "path": "crates/apiarist-core/src/tools/fs/edit/matcher.rs", "note": "只看 EditFail 枚举定义（前 60 行），确认变体字段名" }
+      ]
+    }
+  ]
+}

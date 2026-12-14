@@ -1,0 +1,20 @@
+{
+  "name": "slash-menu-open-pick",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "session-s1" },
+    { "op": "assert_selector", "selector": "slash-menu", "present": false },
+
+    { "op": "type_text", "selector": "composer-input", "text": "/" },
+    { "op": "assert_selector", "selector": "slash-menu", "present": true },
+    { "op": "assert_selector", "selector": "slash-item-new", "present": true },
+    { "op": "assert_selector", "selector": "slash-item-help", "present": true },
+    { "op": "dump", "label": "15-slash-open" },
+
+    { "op": "click", "selector": "slash-item-compact" },
+    { "op": "assert_state", "field": "composer_value", "equals": "/compact " },
+    { "op": "assert_selector", "selector": "slash-menu", "present": false },
+    { "op": "assert_no_rpc", "method": "session/prompt" }
+  ]
+}

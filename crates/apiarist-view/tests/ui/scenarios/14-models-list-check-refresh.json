@@ -1,0 +1,48 @@
+{
+  "name": "models-list-check-refresh",
+  "scene": "rail_only",
+  "replies": {
+    "_apiarist/model/list": {
+      "current": "ep1",
+      "endpoints": [
+        { "id": "ep1", "name": "本地", "base_url": "http://127.0.0.1:8080/v1", "is_default": true, "model": "qwen" },
+        { "id": "ep2", "name": "在线", "base_url": "https://example.com/v1", "is_default": false, "model": "gpt" }
+      ]
+    },
+    "_apiarist/model/check": { "online": true, "latencyMs": 12 }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "assert_state", "field": "current_endpoint", "equals": "ep1" },
+
+    { "op": "click", "selector": "rail-models" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "model-row-ep1", "present": true },
+    { "op": "assert_selector", "selector": "model-row-ep2", "present": true },
+    { "op": "assert_selector", "selector": "model-check-ep1", "present": true },
+    { "op": "assert_selector", "selector": "apiarist-models-refresh", "present": true },
+    { "op": "dump", "label": "14-models-initial", "selectors": [
+      "view-models", "model-row-ep1", "model-row-ep2",
+      "model-check-ep1", "model-check-ep2", "apiarist-models-refresh"
+    ] },
+
+    { "op": "click", "selector": "model-check-ep2" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "_apiarist/model/check", "params": { "endpointId": "ep2" } },
+    { "op": "dump", "label": "14-models-after-check", "selectors": [
+      "view-models", "model-row-ep1", "model-row-ep2",
+      "model-check-ep1", "model-check-ep2", "apiarist-models-refresh"
+    ] },
+
+    { "op": "click", "selector": "model-row-ep2" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "current_endpoint", "equals": "ep1" },
+
+    { "op": "click", "selector": "apiarist-models-refresh" },
+    { "op": "park" },
+    { "op": "dump", "label": "14-models-after-refresh", "selectors": [
+      "view-models", "model-row-ep1", "model-row-ep2",
+      "model-check-ep1", "model-check-ep2", "apiarist-models-refresh"
+    ] }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J5（清单 #46/#47，根因 B）：内核把工具元数据写在 messages.tool_json 里，视图 parse_messages 只读 content，导致工具卡退回标签「工具」、状态硬编码 done、ARGS 显示的是截断正文。纯函数模块 crates/apiarist-view/src/ui/parse_tool.rs 已由编排者手写落地，本卡只做接线：登记模块、在 parse_messages 里让 tool_json 优先、补 4 个单测。",
+  "cards": [
+    {
+      "id": "J5",
+      "crate": "apiarist-view",
+      "title": "工具卡负载：把内核 tool_json 接到 MessageItem.payload",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/helpers_parse.rs",
+        "crates/apiarist-view/src/ui/mod.rs",
+        "crates/apiarist-view/src/ui/tests_parse.rs"
+      ],
+      "anchors": [
+        "pub(crate) mod helpers_parse;",
+        "                    let payload = if matches!(",
+        "use crate::ui::helpers_parse::parse_messages;"
+      ],
+      "goal": "把已建好的工具 payload 投影模块接到解析链上：在 ui/mod.rs 登记 `pub(crate) mod parse_tool;`；在 helpers_parse.rs 的 parse_messages 里让 `tool_json` 优先于正文 JSON 决定 `MessageItem.payload`；并在 ui/tests_parse.rs 补 4 个单测覆盖 `tool_row_payload` / `tool_event_payload` 与 parse_messages 的接线。",
+      "facts": [
+        "crates/apiarist-view/src/ui/parse_tool.rs **已经存在**（编排者手写），本卡**不要**改它、不要重写它。它导出两个纯函数，逐字签名是 `pub(crate) fn tool_row_payload(tool_json: Option<&Value>, content: &str) -> Option<Value>` 与 `pub(crate) fn tool_event_payload(params: &Value) -> Option<Value>`。",
+        "内核 tool 行落库的 tool_json 逐字是 `{\"toolCallId\": call.id, \"name\": call.function.name, \"arguments\": call.function.arguments, \"ok\": ok}`（crates/apiarist-core/src/endpoint/tools.rs 的 record_tool_result），role 是 `\"tool\"`、kind 是 `\"text\"`。",
+        "session/load 回包直接序列化 MessageRow（crates/apiarist-core/src/state/types_records.rs），`tool_json` 是 `Option<serde_json::Value>` 字段，所以视图侧 `m.get(\"tool_json\")` 拿得到（没有时是 JSON null，`tool_row_payload` 会返回 None）。",
+        "helpers_parse.rs 现在 **295 行**，单文件门禁是 < 300 行。**绝对不要**往这个文件里加函数或 tests 模块，只允许在 parse_messages 里净增 3 行。",
+        "parse_messages 里现有那一大段 `let payload = if matches!(role.as_str(), …) || matches!(kind.unwrap_or(\"\"), …) { serde_json::from_str::<Value>(raw).ok().filter(|v| v.is_object()) } else { None };` 一个字都不要改，也不要重新缩进——新代码是**在它之后**再写一个 `let payload = …` 遮蔽绑定。",
+        "实时 tool/update 事件的参数键逐字是 `sessionId` / `phase` / `callId` / `name` / `arguments` / `ok` / `output`（crates/apiarist-core/src/endpoint/tools.rs 的 notify_tool），`phase` 取 `\"start\"` 或其它（结束）；`ok` 只在结束时有值。",
+        "ui/tests_parse.rs 现在 34 行，顶部已有 `use crate::ui::helpers_parse::parse_messages;` 与 `use serde_json::json;`。新测试要用 `use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};`。",
+        "ui/mod.rs 里模块声明区逐字是 `pub(crate) mod helpers_parse;`（第 11 行），新模块声明写成 `pub(crate) mod parse_tool;` 放在它下一行。",
+        "单测里断言一律用 `.as_str()` / `.is_none()` / `.is_some()`，**不要**写 `assert_eq!(v[\"k\"], json!(…))` 这种 Value 索引直比（`&Value` 与 `Value` 的 PartialEq 组合不一定存在）。",
+        "测试里 `tool_row_payload(Some(&tj), …)` 的第二个参数是**未截断的正文**（投影函数把正文当 RESULT 全文）。"
+      ],
+      "where": "三个文件：crates/apiarist-view/src/ui/mod.rs 加一行模块声明；crates/apiarist-view/src/ui/helpers_parse.rs 在 parse_messages 的既有 `let payload = …;` 之后加 3 行；crates/apiarist-view/src/ui/tests_parse.rs 加一行 import 并追加 4 个单测。",
+      "blocks_hint": [
+        "块 1 → crates/apiarist-view/src/ui/mod.rs：SEARCH 逐字复制这一行（文件里唯一）：\npub(crate) mod helpers_parse;\nREPLACE 逐字改成：\npub(crate) mod helpers_parse;\npub(crate) mod parse_tool;",
+        "块 2 → crates/apiarist-view/src/ui/helpers_parse.rs：SEARCH 逐字复制这 5 行（文件里唯一，是既有 payload 门控的收尾 + MessageItem 构造开头）：\n                    } else {\n                        None\n                    };\n                    MessageItem {\nREPLACE 逐字改成（在 `};` 之后插入 3 行，再原样接 MessageItem）：\n                    } else {\n                        None\n                    };\n                    // 根因 B：内核把工具元数据（name/arguments/ok）放在 tool_json，\n                    // 正文只是工具输出。tool_json 优先，正文 JSON 兜底。\n                    let tool_meta =\n                        crate::ui::parse_tool::tool_row_payload(m.get(\"tool_json\"), raw);\n                    let payload = tool_meta.or(payload);\n                    MessageItem {",
+        "块 3 → crates/apiarist-view/src/ui/tests_parse.rs：SEARCH 逐字复制这一行（文件里唯一）：\nuse crate::ui::helpers_parse::parse_messages;\nREPLACE 逐字改成：\nuse crate::ui::helpers_parse::parse_messages;\nuse crate::ui::parse_tool::{tool_event_payload, tool_row_payload};",
+        "块 4 → crates/apiarist-view/src/ui/tests_parse.rs：SEARCH 逐字复制这 4 行（文件结尾，唯一）：\n    let items = parse_messages(&v);\n    assert!(items[0].payload.is_some());\n}\nREPLACE 逐字改成（原样保留这 3 行，再在文件末尾追加 4 个测试）：\n    let items = parse_messages(&v);\n    assert!(items[0].payload.is_some());\n}\n\n/// 内核 tool 行的 tool_json 必须投影出工具名 / 状态 / 参数 / 结果。\n#[test]\nfn tool_row_payload_maps_kernel_tool_json() {\n    let tj = json!({\n        \"toolCallId\": \"c1\",\n        \"name\": \"write_file\",\n        \"arguments\": \"{\\\"path\\\":\\\"a.rs\\\"}\",\n        \"ok\": true\n    });\n    let p = tool_row_payload(Some(&tj), \"写入了 3 行\").expect(\"应投影出 payload\");\n    assert_eq!(p[\"tool\"][\"name\"].as_str(), Some(\"write_file\"));\n    assert_eq!(p[\"tool\"][\"callId\"].as_str(), Some(\"c1\"));\n    assert_eq!(p[\"status\"].as_str(), Some(\"done\"));\n    assert_eq!(p[\"arguments\"].as_str(), Some(\"{\\\"path\\\":\\\"a.rs\\\"}\"));\n    assert_eq!(p[\"result\"].as_str(), Some(\"写入了 3 行\"));\n}\n\n/// 失败的工具调用状态是 failed；没有 tool_json / 没有名字时返回 None。\n#[test]\nfn tool_row_payload_reports_failure_and_rejects_blank() {\n    let tj = json!({ \"name\": \"run\", \"ok\": false });\n    let p = tool_row_payload(Some(&tj), \"退出码 1\").expect(\"应投影出 payload\");\n    assert_eq!(p[\"status\"].as_str(), Some(\"failed\"));\n    assert!(p.get(\"arguments\").is_none(), \"空参数不写进 payload\");\n    assert!(tool_row_payload(None, \"x\").is_none());\n    assert!(tool_row_payload(Some(&json!({ \"name\": \"\" })), \"x\").is_none());\n}\n\n/// parse_messages 走 session/load 回包时，tool_json 要盖过正文（正文只是工具输出）。\n#[test]\nfn parse_messages_prefers_tool_json_over_content() {\n    let v = json!({\n        \"messages\": [{\n            \"id\": 7,\n            \"role\": \"tool\",\n            \"kind\": \"text\",\n            \"content\": \"写入了 3 行\",\n            \"tool_json\": { \"toolCallId\": \"c1\", \"name\": \"write_file\", \"arguments\": \"{}\", \"ok\": true }\n        }]\n    });\n    let items = parse_messages(&v);\n    let p = items[0].payload.as_ref().expect(\"应从 tool_json 拿到 payload\");\n    assert_eq!(p[\"tool\"][\"name\"].as_str(), Some(\"write_file\"));\n    assert_eq!(p[\"status\"].as_str(), Some(\"done\"));\n}\n\n/// 实时 tool/update：start 阶段状态是 running 且没有 result，结束阶段才有结果。\n#[test]\nfn tool_event_payload_tracks_phase() {\n    let start = json!({\n        \"sessionId\": \"s1\", \"phase\": \"start\", \"callId\": \"c1\",\n        \"name\": \"write_file\", \"arguments\": \"{\\\"path\\\":\\\"a.rs\\\"}\",\n        \"ok\": null, \"output\": null\n    });\n    let p = tool_event_payload(&start).expect(\"start 也应投影出 payload\");\n    assert_eq!(p[\"status\"].as_str(), Some(\"running\"));\n    assert!(p.get(\"result\").is_none());\n\n    let end = json!({\n        \"sessionId\": \"s1\", \"phase\": \"end\", \"callId\": \"c1\",\n        \"name\": \"write_file\", \"arguments\": \"{\\\"path\\\":\\\"a.rs\\\"}\",\n        \"ok\": false, \"output\": \"退出码 1\"\n    });\n    let p = tool_event_payload(&end).expect(\"end 应投影出 payload\");\n    assert_eq!(p[\"status\"].as_str(), Some(\"failed\"));\n    assert_eq!(p[\"result\"].as_str(), Some(\"退出码 1\"));\n}"
+      ],
+      "forbid": [
+        "不要改 crates/apiarist-view/src/ui/parse_tool.rs（已手写完成，不在白名单里）",
+        "不要改 helpers_parse.rs 里既有的 payload 门控那段 matches! 逻辑，也不要重新缩进它",
+        "不要往 helpers_parse.rs 里加新函数或 tests 模块（295 行，加了会顶破 300 行门禁）",
+        "不要改 message_card_simple.rs / message_cards.rs（渲染侧字段名已固定）",
+        "不要改内核（crates/apiarist-core）",
+        "不要新增依赖（serde_json 已是 apiarist-view 依赖）",
+        "生产代码不要 unwrap()/expect()/panic!()（测试里允许）",
+        "不要发明字段名：payload 里只有 tool / tool.name / tool.callId / status / arguments / result",
+        "不要删掉 tests_parse.rs 里已有的两个测试（payload_gate_accepts_kind_only / payload_gate_still_accepts_role）",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) mod parse_tool;",
+        "let tool_meta =",
+        "let payload = tool_meta.or(payload);",
+        "use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};"
+      ],
+      "max_blocks": 4,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_parse.rs",
+          "anchor": "                    let payload = if matches!(",
+          "before": 36,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/mod.rs",
+          "anchor": "pub(crate) mod helpers_parse;",
+          "before": 10,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/tests_parse.rs",
+          "anchor": "use crate::ui::helpers_parse::parse_messages;",
+          "before": 6,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/parse_tool.rs",
+          "anchor": "pub(crate) fn tool_row_payload(tool_json: Option<&Value>, content: &str) -> Option<Value> {",
+          "before": 30,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_card_simple.rs",
+          "anchor": "    fn tool_card_body(",
+          "before": 6,
+          "after": 30
+        }
+      ]
+    }
+  ]
+}

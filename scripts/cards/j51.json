@@ -1,0 +1,71 @@
+{
+  "batch": "W20",
+  "note": "会话 Tab W20（approval 生产者）视图侧收尾：`ui/approval_settle.rs`（纯函数结算）、`ui/mod.rs` 注册与 re-export、`ui/app/settings.rs::reply_permission` 接线均由编排者手写并通过编译。本卡只在既有测试文件上追加 4 个用例。",
+  "cards": [
+    {
+      "id": "J51",
+      "crate": "apiarist-view",
+      "title": "tests_approval_settle 追加 4 个用例（决策档位表与非命中路径）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_approval_settle.rs"
+      ],
+      "anchors": [
+        "mod tests"
+      ],
+      "goal": "在已有的 approval 卡结算测试文件里追加 4 个 #[test] 用例，覆盖决策→档位映射与非命中/异常输入。既有 helper 与已通过用例必须原样保留。",
+      "facts": [
+        "文件里已有 `fn card(request_id: &str, status: &str) -> MessageItem`（造一张 kind=\"approval\"、payload 带 requestId/status/summary/scope 的卡）、`fn status_of(m: &MessageItem) -> String`（读 payload 的 status，缺失返回空串）与 1 个通过的用例 `settle_rewrites_matching_card_only`；照它们的写法续写，不要新造 helper。",
+        "`settle_approval_card(messages: &mut [MessageItem], request_id: &str, status: &str) -> usize`：只改写 `kind == \"approval\"` 且 `payload.requestId` 相等的行的 `payload.status`，返回改写条数。`request_id` 为空串时**直接返回 0**；`payload` 为 `None` 或不是 JSON 对象时跳过该行。",
+        "`approval_status_of_decision(decision: &str) -> &'static str`：`\"allow_once\" -> \"once\"`、`\"allow_session\" -> \"session\"`、其它一律 `\"denied\"`。视图渲染层 `approval_card_body` 认 `pending`/`once`/`session`/`timeout` 四个字面量，其余显示「已拒绝」。",
+        "`MessageItem` 没有 `Default`，需要非常规卡片时（payload 为 None、payload 不是对象、kind 不是 approval）请在用例里用结构体字面量现造：字段依次是 `key, role, kind, content, raw_content, reasoning, reasoning_open, tool_open, created_at, payload`（`kind: Option<String>`、`payload: Option<serde_json::Value>`、两个 `bool` 传 `false`、其余 `String` 用 `String::new()` 或 `\"x\".into()`）。",
+        "断言一律简体中文，只用 `assert_eq!` / `assert!`；不要用 `unwrap()` / `expect()`。"
+      ],
+      "goal_constraints": [
+        "只追加，不修改既有 helper 与已通过用例的任何字符。",
+        "不新增依赖、不加 #[allow]、不动其它文件、不改 mod 声明。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-view/src/ui/tests_approval_settle.rs（在 `mod tests` 末尾、其闭合大括号之前追加 4 个用例）",
+      "blocks_hint": [
+        "第一个用例 `decision_maps_to_card_status_vocabulary`：对 `approval_status_of_decision` 断言四个输入——`\"allow_once\"` 得 `\"once\"`、`\"allow_session\"` 得 `\"session\"`、`\"deny\"` 得 `\"denied\"`、`\"garbage\"` 得 `\"denied\"`；并断言这三个返回值都不会等于 `\"pending\"`（点了就该离开等待态）。",
+        "第二个用例 `settle_leaves_other_kinds_and_missing_payload_alone`：构造三条消息——一条 `card(\"r-9\", \"pending\")`、一条 `kind` 为 `None` 但 payload 里 requestId 同为 `\"r-9\"` 的消息、一条 `kind` 为 `Some(\"approval\")` 而 `payload: None` 的消息；`settle_approval_card(&mut msgs, \"r-9\", \"denied\")` 必须只返回 1，且第一条的 `status_of` 变 `\"denied\"`、第二条的 `payload` 里 `status` 仍是原值。",
+        "第三个用例 `settle_skips_non_object_payload`：一条 `kind` 为 `Some(\"approval\")`、`payload: Some(json!(\"半截字符串\"))` 的消息，调用结算返回 0，且它的 `payload` 读回仍是原来那个非对象值（不许被改写成对象）。",
+        "第四个用例 `settle_with_empty_request_id_is_noop`：两条 `card(\"\", \"pending\")` 与 `card(\"r-0\", \"pending\")` 混在一起，用空串 `\"\"` 调用必须返回 0 且两条卡的 status 都仍是 `\"pending\"`（空 requestId 不得误伤）。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "expect(",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "decision_maps_to_card_status_vocabulary",
+        "settle_leaves_other_kinds_and_missing_payload_alone",
+        "settle_skips_non_object_payload",
+        "settle_with_empty_request_id_is_noop",
+        "approval_status_of_decision",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/tests_approval_settle.rs",
+          "anchor": "fn card",
+          "before": 4,
+          "after": 45
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/approval_settle.rs",
+          "anchor": "pub(crate) fn settle_approval_card",
+          "before": 8,
+          "after": 36
+        }
+      ]
+    }
+  ]
+}

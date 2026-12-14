@@ -1,0 +1,96 @@
+{
+  "cards": [
+    {
+      "card": "视图 J65",
+      "id": "J65",
+      "title": "清理 inspector_data.rs 的死数据与假判据：删 inspector.spec、删 spec_bound() 文案前缀判据",
+      "goal": "两件事，同一个文件为主：① `InspectorData.spec` 字段被 `knowledge/spec/list` 写入后**全仓无人读取**（死数据，每次切到「能力」页签白跑一次 RPC）——删字段、删这次 RPC 与它的错误分支；② `spec_bound(status: &str)` 靠 `status.starts_with(\"Spec 进度\")` 这个**显示文案前缀**判断「当前会话是否绑定 Spec」，而同一份事实早有权威来源 `overlay.spec_bound`（真实 specId，由 `chain/session_progress` 维护）——两个调用点改用权威来源，并把这个文案判据函数删掉。",
+      "facts": [
+        "已核实：`inspector.spec` 的**唯一写入点**是 `crates/apiarist-view/src/ui/app/inspector_data.rs` 里 `load_inspector_caps` 内的 `this.inspector.spec = v[\"specs\"]...`；全仓（含测试）**没有任何读取点**。`grep -rn \"inspector\\.spec\" crates/apiarist-view/src` 只命中这一行赋值。",
+        "已核实：`InspectorData` 由 `#[derive(Default)]` 构造，两个构造点都是 `InspectorData::default()`（`init_state.rs:72`、`session_messages.rs:44`），**没有逐字段初始化**，所以删字段不需要改这两处。",
+        "已核实：`kn_spec_list`（知识页的 Spec 列表）由 `knowledge_spec.rs` 独立加载，与 `inspector.spec` 无关；「能力」页显示绑定 Spec 名称用的就是 `kn_spec_list`（`inspector_caps_page.rs:69` 附近），所以删掉 `inspector.spec` 不丢任何界面信息。",
+        "已核实：`spec_bound()` 只有两个调用点——`inspector_render.rs:125`（能力页签角标）与 `inspector_caps_page.rs:54`（`let bound = ...`）。两个文件都用**显式 import** `use super::inspector_data::{cap_mount_count, spec_bound};`（inspector_render.rs 还多一个 `INSPECTOR_TABS`），删函数必须同步改这两行 import，否则编译报 unresolved import。",
+        "已核实等价性：`overlay.spec_bound` 与 `ind_import_status` 在 `session_lifecycle.rs::load_session_progress` 里**总是成对写入**——绑定成功时 `overlay.spec_bound = spec_id` 且 `ind_import_status = \"Spec 进度 x/y\"`；未绑定或请求失败时 `overlay.spec_bound.clear()` 且 `ind_import_status = \"未关联需求\"`。所以 `!self.overlay.spec_bound.is_empty()` 与 `spec_bound(&self.ind_import_status)` **恒等**，本卡是纯口径替换，不改任何界面行为。",
+        "已核实：`session_render.rs:129` 的头部 Spec pill 高亮判据用的就是 `!self.overlay.spec_bound.is_empty()`，本卡让检查器与它同源。",
+        "本仓门禁：`cargo clippy --workspace --all-targets -- -D warnings` 零警告。删掉 `spec_bound()` 后若还有调用点残留会直接编译失败；删掉字段后若还有读取点也会失败——两处都必须删干净，不许留 `#[allow(dead_code)]`。"
+      ],
+      "where": "三个文件：`crates/apiarist-view/src/ui/app/inspector_data.rs`（删字段、删 RPC、删函数）、`crates/apiarist-view/src/ui/app/inspector_render.rs`（import + 调用点）、`crates/apiarist-view/src/ui/app/inspector_caps_page.rs`（import + 调用点）。",
+      "blocks_hint": [
+        "块①（inspector_data.rs）：删掉结构体里的 `    pub(crate) spec: Vec<Value>,` 这一行（含其前后行原样保留）。",
+        "块②（inspector_data.rs）：把 `load_inspector_caps` 整个函数体重写——去掉 `let project = self.active_project.clone();`、去掉 `let mut params = json!({});` 那三行、去掉 `let spec = client.call(\"knowledge/spec/list\", params).await;`、去掉 `match spec { ... }` 整段（含中文错误文案「加载 Spec 清单失败」）。保留 `capability/list` 与 `_apiarist/mcp/list` 两次调用、保留它们各自的 `match`、保留末尾 `cx.notify();` 与那条讲 MCP pill 的中文注释、保留结尾的 `.ok();` 与 `.detach();`。函数签名与 `let client = self.client.clone();` 不动。",
+        "块③（inspector_data.rs）：删掉 `spec_bound` 函数连同它上面那一行中文文档注释（`/// 头部进度条文案由 ... 唯一可靠标志。`）与函数体，前后空行保持一个。",
+        "块④（inspector_render.rs）：import 行改成 `use super::inspector_data::{cap_mount_count, INSPECTOR_TABS};`（去掉 `spec_bound`，其余原样）。",
+        "块⑤（inspector_render.rs）：`spec_bound(&self.ind_import_status),` 改成 `!self.overlay.spec_bound.is_empty(),`（它在 `cap_mount_count(...)` 的第二个实参位置，缩进照抄）。",
+        "块⑥（inspector_caps_page.rs）：import 行改成 `use super::inspector_data::cap_mount_count;`（去掉花括号与 `spec_bound`）。",
+        "块⑦（inspector_caps_page.rs）：`let bound = spec_bound(&self.ind_import_status);` 改成 `let bound = !self.overlay.spec_bound.is_empty();`。变量名 `bound` 与它下面所有用法一律不动。"
+      ],
+      "forbid": [
+        "禁止改动 `load_inspector_assets` / `load_inspector_grants` / `split_assets` / `cap_mount_count` / `grant_label` 与文件底部 `#[cfg(test)] mod tests`——一个字都不许动。",
+        "禁止改 `kn_spec_list`、`overlay.spec_bound`、`ind_import_status` 的写入逻辑（`session_lifecycle.rs` 不在授权文件里，碰都不要碰）。",
+        "禁止新增 `#[allow(...)]`、禁止新增依赖、禁止重排 use、禁止改格式。",
+        "禁止把 `spec_bound` 改成另一个签名的函数（本卡是**删除**，不是改写）。",
+        "禁止改动任何界面文案、tooltip、颜色。"
+      ],
+      "must_contain": [
+        "!self.overlay.spec_bound.is_empty()"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_data.rs",
+          "anchor": "pub(crate) spec: Vec<Value>,",
+          "before": 8,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_data.rs",
+          "anchor": "fn load_inspector_caps",
+          "before": 2,
+          "after": 40
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_data.rs",
+          "anchor": "pub(crate) fn spec_bound",
+          "before": 4,
+          "after": 5
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_render.rs",
+          "anchor": "use super::inspector_data::",
+          "before": 2,
+          "after": 2
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_render.rs",
+          "anchor": "spec_bound(&self.ind_import_status)",
+          "before": 8,
+          "after": 5
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_caps_page.rs",
+          "anchor": "use super::inspector_data::",
+          "before": 2,
+          "after": 2
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/inspector_caps_page.rs",
+          "anchor": "let bound = spec_bound",
+          "before": 4,
+          "after": 6
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/inspector_data.rs",
+        "crates/apiarist-view/src/ui/app/inspector_render.rs",
+        "crates/apiarist-view/src/ui/app/inspector_caps_page.rs"
+      ],
+      "anchors": [
+        "pub(crate) spec: Vec<Value>,",
+        "let bound = spec_bound(&self.ind_import_status);",
+        "knowledge/spec/list"
+      ],
+      "crate": "apiarist-view",
+      "max_blocks": 7,
+      "mode": "patch"
+    }
+  ]
+}

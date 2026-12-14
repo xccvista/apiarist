@@ -1,0 +1,55 @@
+{
+  "batch": "W13",
+  "note": "会话 Tab W13：#91 文档 tab 正文加行号（原型 4625 逐行 `no` + `lc`）。本卡只写行数切分纯函数与单测（含限流），渲染接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J43",
+      "crate": "apiarist-view",
+      "title": "#91 文档正文逐行切分 doc_line_rows() + 单测（带行数上限）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/doc_view_state.rs"
+      ],
+      "anchors": [
+        "pub(crate) fn render_doc_body"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/app/doc_view_state.rs 里新增**模块级**（不在 `impl ApiaristView` 内）纯函数 `pub(crate) fn doc_line_rows(text: &str, limit: usize) -> (Vec<(usize, String)>, bool)`，放在 `pub(crate) fn render_doc_body` 所在的 `impl` 块**之前**；并在文件末尾追加 `#[cfg(test)] mod tests`（4 个单测）。不改动 `render_doc_body` 的现有实现（渲染接线由编排者做）。",
+      "facts": [
+        "用途：文档 tab 原来把整个文件塞进一个 div（`render_doc_body` 里 `.child(SharedString::from(content))`），无行号；原型 `docs/design/apiarist-ui-prototype.html:4625` 是逐行渲染 `行号 + 行内容`。本函数负责把正文切成「行号 + 行文本」。",
+        "签名固定：`pub(crate) fn doc_line_rows(text: &str, limit: usize) -> (Vec<(usize, String)>, bool)`，返回 `(行列表, 是否被截断)`。行号从 **1** 开始。",
+        "切分口径：用 `text.lines()`（按 `\\n` 与 `\\r\\n` 切，**末尾换行不产生多余的空白行**）。这与原型 `content.split(\"\\n\")` 略有差别（原型会多出一个末尾空行），本仓取更合理的 `lines()` 口径，**照此实现，不要改成 split**。\n空白行要保留为 `String::new()`（行号必须连续，不能因为空行就跳号）。\n`text` 为空串时返回**空 vec**（不画一行空行号），截断标志 `false`。",
+        "`limit` 是**渲染保护**：GUI 里画几万行 div 会卡死。`limit == 0` 视为不限制；否则只取前 `limit` 行，且当总行数 > `limit` 时把第二个返回值置 `true`。",
+        "函数必须是纯的：不碰 `self` / `cx`，不读文件，不 `unwrap` / `expect` / `panic`。",
+        "给函数写**三行** `///` 文档注释，内容分别是：「把文档正文切成 `(行号, 行文本)`，行号从 1 起（#91）。」「空行保留以维持行号连续；空正文返回空列表。」「`limit` 非 0 时截断并置 `true`——GUI 不能画无上限的行数。」**不要**写更多注释。",
+        "`#[cfg(test)] mod tests` 用 `use super::*;`，**恰好 4 个** `#[test]`，函数名与断言口径：\n1. `empty_text_yields_no_rows`：`doc_line_rows(\"\", 0)` 返回空 vec 且截断标志为 false；\n2. `row_numbers_start_at_one_and_keep_blank_lines`：输入 `\"a\\n\\nc\\n\"` 得到 3 行，行号依次 1/2/3，第 2 行文本为空串，第 3 行文本为 `\"c\"`（验证末尾换行不产生第 4 行）；\n3. `limit_truncates_and_flags`：输入 5 行（`\"1\\n2\\n3\\n4\\n5\"`）、`limit = 2`，得到 2 行、截断标志 true、第二行文本是 `\"2\"`；\n4. `limit_zero_means_unlimited`：输入 3 行、`limit = 0`，得到 3 行且截断标志 false。"
+      ],
+      "where": "两处 SEARCH/REPLACE：① 在 `impl ApiaristView` 之前（文件里 `impl ApiaristView {` 这一行的**前面**）插入新函数；② 锚文件最后一行追加 `#[cfg(test)] mod tests`。",
+      "blocks_hint": [
+        "block 1：锚定 `impl ApiaristView {` 所在行（连同其上方紧邻的一行注释或空行，确保在文件里唯一命中），在其**前面**插入 `doc_line_rows` 函数。",
+        "block 2：锚定文件**最后**的 `impl` 收尾 `}`（取文件末尾连续的最后两行作为锚，确保唯一），在其后追加 `#[cfg(test)] mod tests { ... }`。"
+      ],
+      "forbid": [
+        "禁止修改 `render_doc_body` 或文件里任何既有函数。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()`，禁止 `unsafe`。",
+        "禁止新增依赖、禁止新增 `use`（`#[cfg(test)] mod tests` 里允许 `use super::*;`）。",
+        "禁止在函数里读文件、起线程或调用 gpui 的 `cx`。",
+        "禁止把切分改成 `split('\\n')` / `split_terminator` 等会产生末尾空行的写法。",
+        "禁止新建文件，禁止改其它文件。"
+      ],
+      "must_contain": [
+        "pub(crate) fn doc_line_rows",
+        "fn row_numbers_start_at_one_and_keep_blank_lines",
+        "fn limit_truncates_and_flags"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/doc_view_state.rs",
+          "anchor": "pub(crate) fn render_doc_body",
+          "before": 20,
+          "after": 10
+        }
+      ]
+    }
+  ]
+}

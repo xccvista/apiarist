@@ -1,0 +1,49 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 MC5b",
+      "id": "MC5b",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "MC5b：edit_file 原子写 helper atomic.rs（temp+fsync+rename+目录 fsync，自包含零读取）",
+      "goal": "新建 tools/fs/edit/atomic.rs：同目录 temp 写入 → file fsync → rename 覆写 → 父目录 fsync 的原子写 helper（设计文档 §5.5 第 3 条，反超 mcode 裸 fsWriteFile 的关键一步），配齐单元测试。本卡自包含，不需要读任何既有实现——骨架与测试要点都在卡里给定。",
+      "facts": [
+        "现状：write_file 落盘是裸 std::fs::write（write.rs:134）；本卡新建 helper 供后续 tool.rs 使用，**不改 write.rs**（统一改造是后续卡）。",
+        "仓规：生产代码零 unwrap/expect/panic；可容忍的次要失败用 .ignore_with_log(\"中文短句\")（crate::logging::LogErr trait）；主流程错误用 anyhow::Result + ? 显式返回。",
+        "dead_code 豁免：本卡函数暂无生产调用方（tool.rs 是后续卡），按 MC3 先例用 pub 可达性豁免，勿加 #[allow]。",
+        "不引新依赖：temp 文件名唯一性用 std::time::SystemTime 纳秒时间戳 + pid（std::process::id()），不用 uuid。"
+      ],
+      "where": "四个文件：① 新建 crates/apiarist-core/src/tools/fs/edit/atomic.rs；② 新建 crates/apiarist-core/src/tools/fs/edit/tests/atomic.rs；③ 修改 crates/apiarist-core/src/tools/fs/edit/mod.rs（只加一行 `pub mod atomic;`，按字母序放在 pub mod apply; 之后，其余行逐字不动）；④ 修改 crates/apiarist-core/src/tools/fs/edit/tests/mod.rs（只加一行 `mod atomic;`，按字母序插入，其余行逐字不动——**不加这行测试文件不会被编译**）。",
+      "spec": {
+        "atomic_rs": "新建 atomic.rs，签名与流程：\n\nuse anyhow::{Context, Result};\nuse std::fs;\nuse std::path::Path;\nuse std::time::{SystemTime, UNIX_EPOCH};\n\n/// 原子写（设计文档 §5.5 第 3 条）：同目录 temp 文件写入 → sync_all → rename 覆写目标 → 父目录 sync_all。\n/// 任何一步失败：尽力清理 temp（ignore_with_log），返回显式错误，目标文件保持原状。\npub fn atomic_write(path: &Path, content: &[u8]) -> Result<()> { … }\n\n实现要点：\n1. temp 路径 = 同目录（path.parent()，空则 \".\"）下 `{文件名}.tmp-{纳秒}-{pid}`——同目录是 rename 原子性的前提（跨目录 rename 可能 EXDEV）。\n2. fs::write(temp, content) 失败 → 直接返回（此时还没必要清理？——已写出部分字节，要清理：remove_file ignore_with_log）；错误文案「写入临时文件 {temp} 失败：{e}」。\n3. 打开 temp 做 sync_all；失败同上清理并返回「临时文件刷盘失败：{e}」。\n4. fs::rename(temp, path)；失败 → 清理 temp 并返回「覆写 {path} 失败：{e}」。\n5. 父目录 File::open(parent) + sync_all：目录 fsync 失败**可容忍**——数据已在文件里，目录项持久化失败只影响崩溃后可见性，用 .ignore_with_log(\"目录 fsync 失败（数据已落盘，仅影响崩溃后可见性）\")。\n6. 全程零 unwrap/expect/panic；错误一律 anyhow + 中文文案带路径。",
+        "tests": "tests/atomic.rs 用 std::env::temp_dir + 唯一命名夹具（uuid 夹具惯例见仓内既有测试；若不便引 uuid 就用纳秒时间戳命名），用例：① 新建文件：atomic_write 后内容逐字节一致；② 覆写已有文件：旧内容被完整替换、无残留；③ temp 清理：写完后目标同目录无 *.tmp-* 残留（读目录断言）；④ 失败路径：对不存在父目录的路径写入 → 返回 Err 且错误文案含「失败」（ anyhow 文案断言用 to_string().contains）。约 4-5 例。"
+      },
+      "selfcheck": [
+        "CARGO_TARGET_DIR=<repo-root>/target cargo test -p apiarist-core --lib tools::fs::edit —— 既有 43 例 + 本卡新增全过。",
+        "CARGO_TARGET_DIR=<repo-root>/target cargo clippy -p apiarist-core --all-targets -- -D warnings —— exit 0（manifest 级 regex/ignore unused 警告是存量债，勿动 Cargo.toml）。",
+        "cargo fmt -p apiarist-core && CARGO_TARGET_DIR=<repo-root>/target bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate —— 全绿。"
+      ],
+      "forbid": [
+        "禁止改 atomic.rs / tests/atomic.rs / mod.rs 登记行以外的任何文件；**禁止改 write.rs**（裸写改原子是后续卡）。",
+        "禁止引新依赖（uuid/filetime 等一律不用）；禁止改 Cargo.toml / Cargo.lock。",
+        "禁止执行 git 操作；禁止生产代码 unwrap/expect/panic!（测试按夹具惯例允许）；禁止新增 #[allow]；单文件 < 300 行。"
+      ],
+      "must_contain": [
+        "pub fn atomic_write(",
+        "pub mod atomic;",
+        "sync_all()",
+        "rename("
+      ],
+      "max_blocks": 3,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/fs/edit/atomic.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/atomic.rs",
+        "crates/apiarist-core/src/tools/fs/edit/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs"
+      ],
+      "read": [
+        { "path": "crates/apiarist-core/src/tools/fs/edit/mod.rs", "note": "只看模块登记现状（加一行用）" }
+      ]
+    }
+  ]
+}

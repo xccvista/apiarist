@@ -1,0 +1,299 @@
+{
+  "batch": "F",
+  "note": "内核变更批：审计事件带项目归属（B5）。必须串行，全部落在 apiarist-core/apiarist-view。",
+  "cards": [
+    {
+      "id": "F1",
+      "crate": "apiarist-core",
+      "title": "schema v19：audit_events 加 project_id 列并回填",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state.rs"
+      ],
+      "anchors": [
+        "pub const SCHEMA_VERSION: i64 = 18;",
+        "const MIGRATION_V18: &str =",
+        "(18, MIGRATION_V18),"
+      ],
+      "goal": "把库版本从 18 升到 19，新增 MIGRATION_V19：给 audit_events 加 project_id 列、按 sessions.project_id 回填历史行、建索引；在 init_schema 里在 v18 之后执行它，并把它注册进 record_migrations 的版本数组。",
+      "facts": [
+        "audit_events 上装了两个 append-only 触发器：`audit_events_no_update`（BEFORE UPDATE 直接 RAISE(ABORT)）与 `audit_events_no_delete`。**回填的 UPDATE 会被 audit_events_no_update 直接中断**，所以 V19 里必须先 `DROP TRIGGER IF EXISTS audit_events_no_update;`，回填完立刻用**同样的 SQL**把触发器装回去，整段在同一个事务里，失败会一起回滚。",
+        "V19 的 SQL 含单引号，必须用 Rust 原始字符串 `r#\"…\"#` 包住，不要写成普通字符串。",
+        "已有的迁移都带 `has_column` 兜底（例如 `if !has_column(&tx, \"scopes\", \"control_mode\")?`），V19 也照这个写法：`if !has_column(&tx, \"audit_events\", \"project_id\")?`。",
+        "BASE_SCHEMA 里的 audit_events 定义**不要改**（新库也会从 v1 一路跑迁移，改 BASE_SCHEMA 会让 ALTER 重复加列）。",
+        "record_migrations 里是一个 `for (version, sql) in [ (1, MIGRATION_V1), … (18, MIGRATION_V18) ]` 数组，V19 加在最后。",
+        "SCHEMA_VERSION 改成 19 后，已有测试 `assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION)` 会自动跟上，不用改测试。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs 的四处：SCHEMA_VERSION 常量、MIGRATION_V18 常量之后、init_schema 的 v18 分支之后、record_migrations 的数组末尾。",
+      "blocks_hint": [
+        "`pub const SCHEMA_VERSION: i64 = 18;` 改为 `= 19;`",
+        "在 `MIGRATION_V18` 常量定义之后追加 `MIGRATION_V19` 常量：先 ALTER 加列，再 DROP 掉 no_update 触发器、按 sessions 回填、把触发器原样装回，最后 `CREATE INDEX IF NOT EXISTS idx_audit_events_project ON audit_events(project_id, at);`（含注释说明为什么摘触发器）",
+        "在 init_schema 的 v18 分支之后追加 v19 分支：`// ---- v19：审计事件带项目归属（B5）----` + `if current < 19 { if !has_column(&tx, \"audit_events\", \"project_id\")? { tx.execute_batch(MIGRATION_V19)?; } }`",
+        "record_migrations 的数组末尾把 `(18, MIGRATION_V18),` 改为 `(18, MIGRATION_V18),\n        (19, MIGRATION_V19),`"
+      ],
+      "forbid": [
+        "不要改 BASE_SCHEMA 里的 audit_events 建表语句",
+        "不要删 audit_events_no_delete 触发器（只摘 no_update、回填后装回）",
+        "不要改其它表",
+        "不要把 MIGRATION_V19 写成普通字符串（SQL 里有单引号）"
+      ],
+      "must_contain": [
+        "SCHEMA_VERSION: i64 = 19",
+        "MIGRATION_V19",
+        "(19, MIGRATION_V19),",
+        "idx_audit_events_project"
+      ],
+      "max_blocks": 4,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub const SCHEMA_VERSION: i64 = 18;",
+          "before": 2,
+          "after": 3
+        },
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "const MIGRATION_V18: &str =",
+          "before": 12,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "// ---- v18：编排接管模式（auto / human）----",
+          "before": 3,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "(18, MIGRATION_V18),",
+          "before": 22,
+          "after": 4
+        }
+      ]
+    },
+    {
+      "id": "F2a",
+      "crate": "apiarist-core",
+      "title": "list_audit_events 支持按项目过滤（保留原签名）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state.rs"
+      ],
+      "anchors": [
+        "pub fn list_audit_events("
+      ],
+      "goal": "让审计查询能按项目过滤，同时**不破坏现有 6 个调用点**：把现有实现改名为 `list_audit_events_scoped(&self, filter, project_id: Option<&str>)`，SQL 里加一条 `AND (?6 IS NULL OR project_id = ?6)`，参数补第 6 个 `project_id`；然后在它后面加一个薄包装 `list_audit_events(filter)` 转调 `(_scoped)(filter, None)`。",
+      "facts": [
+        "`AuditFilter` 结构体**不要改**（它有 6 处构造点，加字段会全线编译失败）。项目过滤通过新增的函数参数传入。",
+        "F1 已经给 audit_events 加了 `project_id` 列，本卡直接用它。",
+        "现有 SQL 的参数是 ?1 会话、?2 动作、?3 模糊查询、?4 limit、?5 offset，新条件是 ?6。",
+        "`params![…]` 里第 6 个参数就是函数参数 `project_id`。",
+        "包装函数要放在 `count_audit_events` 之前，这样原文件里的调用点一行都不用改。",
+        "缩进必须逐字复制：这行 `AND (?6 …)` 前面是 **15 个空格**（与 `AND (?1 IS NULL OR session_id = ?1)` 对齐），`ORDER BY at DESC` 前面是 **13 个空格**。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs 的 list_audit_events 一个函数（改名 + SQL + 参数），并在其后新增一个薄包装。",
+      "blocks_hint": [
+        "函数签名 `pub fn list_audit_events(&self, filter: &AuditFilter<'_>) -> Result<Vec<AuditRow>> {` 改为多行签名 `pub fn list_audit_events_scoped(&self, filter: &AuditFilter<'_>, project_id: Option<&str>) -> Result<Vec<AuditRow>> {`，上面补一行文档注释",
+        "不要复制 `AND (?3 IS NULL …)` 那一整组（缩进容易差一格）。改成锚定唯一的一行 `ORDER BY at DESC, id DESC LIMIT ?4 OFFSET ?5\"`，在它**前面**插入一行 `               AND (?6 IS NULL OR project_id = ?6)`，其余行原样保留。",
+        "`params![` 里的 `filter.offset` 之后补一行 `project_id,`（注意末尾不要多余逗号错误）",
+        "在该函数结束、`pub fn count_audit_events(` 之前插入包装：`/// 不按项目限制的审计查询（原调用点保持不动）。\\npub fn list_audit_events(&self, filter: &AuditFilter<'_>) -> Result<Vec<AuditRow>> {\\n    self.list_audit_events_scoped(filter, None)\\n}`"
+      ],
+      "forbid": [
+        "不要改 AuditFilter 结构体",
+        "不要改 count_audit_events（下一张卡）",
+        "不要改 audit_from_row 与 AuditRow",
+        "不要改其它 5 个调用点"
+      ],
+      "must_contain": [
+        "pub fn list_audit_events_scoped(",
+        "AND (?6 IS NULL OR project_id = ?6)",
+        "self.list_audit_events_scoped(filter, None)"
+      ],
+      "max_blocks": 4,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn list_audit_events(",
+          "before": 3,
+          "after": 32
+        }
+      ]
+    },
+    {
+      "id": "F2b",
+      "crate": "apiarist-core",
+      "title": "count_audit_events 支持按项目过滤（保留原签名）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state.rs"
+      ],
+      "anchors": [
+        "pub fn count_audit_events("
+      ],
+      "goal": "同 F2a，但对象是计数函数：改名 `count_audit_events_scoped(&self, filter, project_id: Option<&str>)`，SQL 加 `AND (?4 IS NULL OR project_id = ?4)`，参数补 `project_id`，再加薄包装 `count_audit_events(filter)` 转调 `(_scoped)(filter, None)`。",
+      "facts": [
+        "count 的 SQL 参数是 ?1 会话、?2 动作、?3 模糊查询，新条件是 ?4。",
+        "F2a 已经加了 `list_audit_events_scoped`，本卡照它的形状写，命名一致。",
+        "count 的包装函数放在它自己后面即可（它是这一段最后一个审计查询函数，后面是 `// ---------- 能力账本（v13）----------`）。",
+        "`AuditFilter` 结构体不要改。",
+        "count 的 SQL 末行是 `                    OR action LIKE '%' || ?3 || '%')\",`（20 空格缩进、以 `)\",` 收尾）；新增的 `AND (?4 …)` 前是 **15 个空格**，且必须放在结束引号 `\"` 之前。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs 的 count_audit_events。",
+      "blocks_hint": [
+        "签名改为 `pub fn count_audit_events_scoped(&self, filter: &AuditFilter<'_>, project_id: Option<&str>) -> Result<i64> {`",
+        "不要复制整段 ?3 条件组。锚定 count 的 SQL 最后一行 `                    OR action LIKE '%' || ?3 || '%')\",`（注意结尾是 `)\",`，与 list 那行不同），把它替换成「原行 + 换行 + `               AND (?4 IS NULL OR project_id = ?4)\",`」",
+        "`params![filter.session_id, filter.action, filter.query]` 改为 `params![filter.session_id, filter.action, filter.query, project_id]`",
+        "函数结束后插入包装 `pub fn count_audit_events(&self, filter: &AuditFilter<'_>) -> Result<i64> { self.count_audit_events_scoped(filter, None) }`"
+      ],
+      "forbid": [
+        "不要改 AuditFilter 结构体",
+        "不要改 list_audit_events_scoped（上一张卡已定稿）",
+        "不要动 audit/list 端点"
+      ],
+      "must_contain": [
+        "pub fn count_audit_events_scoped(",
+        "AND (?4 IS NULL OR project_id = ?4)",
+        "self.count_audit_events_scoped(filter, None)"
+      ],
+      "max_blocks": 4,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn count_audit_events(",
+          "before": 4,
+          "after": 20
+        }
+      ]
+    },
+    {
+      "id": "F2c",
+      "crate": "apiarist-core",
+      "title": "新审计事件写入时带上 project_id",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/state.rs"
+      ],
+      "anchors": [
+        "pub fn append_audit_event("
+      ],
+      "goal": "append_audit_event 插入时顺带写上 project_id：从 sessions 表按 session_id 查出该会话所属项目。这样新产生的事件能被审计页按项目过滤到。",
+      "facts": [
+        "audit_events 已经有 project_id 列（F1 加的），且该列允许 NULL。",
+        "sessions 表有 id 与 project_id 两列，会话可能已不存在（历史事件）——子查询查不到就返回 NULL，这是正确行为。",
+        "现有 INSERT 是两条紧邻的字符串行：列名一行、VALUES 一行；参数是 ?1..?9，其中 ?3 是 session_id。",
+        "注意 `?3` 在参数里是 `ev.session_id`，它是 `Option<String>`，直接用在子查询里即 `WHERE id = ?3`。",
+        "**不要**把 project_id 加进 AuditEvent 结构体（那会波及所有构造点）；这里纯 SQL 推导。"
+      ],
+      "where": "只改 crates/apiarist-core/src/state.rs 的 append_audit_event。",
+      "blocks_hint": [
+        "把 INSERT 的列名行末尾加 `, project_id`；把 `VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)` 改为 `VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT project_id FROM sessions WHERE id = ?3))`。注意 ?9 仍然是 detail_json，**不要**把它换掉。"
+      ],
+      "forbid": [
+        "不要改 AuditEvent 结构体",
+        "不要改 audit.rs",
+        "不要给插入加事务或错误分支"
+      ],
+      "must_contain": [
+        "(SELECT project_id FROM sessions WHERE id = ?3)"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/state.rs",
+          "anchor": "pub fn append_audit_event(",
+          "before": 3,
+          "after": 22
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "crate": "apiarist-core",
+      "title": "audit/list 与 audit/export 接受 projectId",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-core/src/endpoint.rs"
+      ],
+      "anchors": [
+        "\"audit/list\" => {",
+        "\"audit/export\" => {"
+      ],
+      "goal": "两个审计端点都读 `params.projectId`，并把两个存储调用换成 `_scoped` 版本，把 projectId 传下去。缺省（不传）时行为与现在完全一致。",
+      "facts": [
+        "F2a/F2b 已提供 `list_audit_events_scoped(&filter, project_id)` 与 `count_audit_events_scoped(&filter, project_id)`；旧的 `list_audit_events` / `count_audit_events` 仍在，但这里要换成 scoped。",
+        "`params.get(\"projectId\").and_then(|v| v.as_str())` 得到 `Option<&str>`，与 scoped 的第二参数类型一致。",
+        "audit/list 的 limit 取自参数（默认 200）；audit/export 的 limit 固定 100_000。两处 `match (…)` 的形状完全相同。"
+      ],
+      "where": "只改 crates/apiarist-core/src/endpoint.rs 的 audit/list 与 audit/export 两个分支。",
+      "blocks_hint": [
+        "audit/list：在 `};` 结束 AuditFilter 之后加 `let project_id = params.get(\"projectId\").and_then(|v| v.as_str());`，并把 `app.store.list_audit_events(&filter)` / `app.store.count_audit_events(&filter)` 改为带 `, project_id` 的 scoped 版本",
+        "audit/export：同样加一行 project_id 并换成 scoped 两个调用"
+      ],
+      "forbid": [
+        "不要改审计导出返回的字段（events / total / 链校验字段都保持）",
+        "不要给 AuditFilter 加字段",
+        "不要改其它端点"
+      ],
+      "must_contain": [
+        "list_audit_events_scoped(&filter, project_id)",
+        "count_audit_events_scoped(&filter, project_id)"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"audit/list\" => {",
+          "before": 3,
+          "after": 22
+        },
+        {
+          "path": "crates/apiarist-core/src/endpoint.rs",
+          "anchor": "\"audit/export\" => {",
+          "before": 3,
+          "after": 16
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "crate": "apiarist-view",
+      "title": "审计页按当前项目查询",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/main.rs"
+      ],
+      "anchors": [
+        "fn refresh_audit("
+      ],
+      "goal": "refresh_audit 把当前项目 id 作为 projectId 传给 audit/list，让审计页只显示当前项目的动作。",
+      "facts": [
+        "F3 已让 audit/list 认 `projectId`。",
+        "当前项目字段叫 `self.active_project: String`，在 `cx.spawn` 之前 clone 出来传进闭包。",
+        "现有闭包形状：`let client = self.client.clone(); let action = self.audit_action.clone(); cx.spawn(async move |this, cx| { let mut params = json!({ \"limit\": 300 }); if action != \"all\" { params[\"action\"] = json!(action); } … })`。",
+        "`active_project` 是 String（不是 Option），直接 `params[\"projectId\"] = json!(project);`。"
+      ],
+      "where": "只改 crates/apiarist-view/src/main.rs 的 refresh_audit。",
+      "blocks_hint": [
+        "`let action = self.audit_action.clone();` 之后加 `let project = self.active_project.clone();`",
+        "`if action != \"all\" { params[\"action\"] = json!(action); }` 之后加 `params[\"projectId\"] = json!(project);`"
+      ],
+      "forbid": [
+        "不要改 render_audit",
+        "不要改 set_audit_action",
+        "不要在前端再过滤一遍"
+      ],
+      "must_contain": [
+        "params[\"projectId\"] = json!(project);"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/main.rs",
+          "anchor": "fn refresh_audit(",
+          "before": 2,
+          "after": 30
+        }
+      ]
+    }
+  ]
+}

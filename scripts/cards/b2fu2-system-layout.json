@@ -1,0 +1,41 @@
+{
+  "cards": [
+    {
+      "id": "B2FU2",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "B2FU2：system 布局不变量——命令贡献点移至末位，稳定前缀跨轮字节级不变（B2 后续项②，+2 例，零读取组装卡）",
+      "goal": "把主会话 system 组装（endpoint/intent/mod.rs compose_turn_system）里每消息可变的「命令贡献点」（Skill / 插件经斜杠命令注入的 extra）从第 2 位移到末位：新序为 编排摘要 → 行业包摘要 → 意图机制段 → 命令贡献点。这样稳定前缀跨轮字节级不变，推理端前缀缓存（vLLM automatic prefix caching）可命中；旧序里 extra 在第二位，一次斜杠命令就作废其后全部前缀。同步更新测试基线复算（tests/common.rs 两个 helper）、prompt/mod.rs 一处注释，并新增 2 个单测（共 2 例，逐字给定）。零读取组装卡：全部代码、插入位置、测试都在卡里逐字给定，照抄组装即可。编排者已在分支 verify/b2fu2-prep 预验证：pre-commit 五条门禁全绿（含 cargo test --workspace 全量回归与性能预算门禁；定向 endpoint::intent 16 passed / 0 failed）。交付后编排者将逐字节比对预验证口径。",
+      "facts": [
+        "裁定依据（勿偏离）：mcode-absorption-spec.md B2 落地记录「未覆盖（登记为后续项）② system 内可变段的整段重排（布局不变量的另一半）」。B2 机制精华：缓存命中前缀字节级不变。",
+        "易变性排序（本卡的排序依据）：编排摘要（append_orch_summary，静态文本）与意图机制段（静态文本）常驻稳定；行业包摘要会话内稳定；命令贡献点（extra）每消息可变——所以 extra 恒在末位，其余段相对顺序不动（最小语义漂移）。",
+        "worker 侧不在本卡范围：worker/prompts.rs exec_system 每任务拼装一次、system 不跨任务复用，前缀重排无收益，一律不动。",
+        "行为影响面：只改 system 段序，不改任何段落内容；落库的用户消息、意图判定旁路（recognize_once 及其后的落盘/投影/审计）逻辑逐字不动。",
+        "既有 3 个 compose 用例语义不变：disabled_switch_keeps_system_prompt_byte_identical 等用例本体不动，仅 tests/common.rs 的基线复算 helper 按新序更新（这正是「关闭态逐字节等值」契约的新基准）。",
+        "红线：生产代码零 unwrap/expect/panic、零 unsafe、零新依赖、不改 RPC / JSON 字段；测试裸描述句命名（无 test_ 前缀）。"
+      ],
+      "where": "四个文件：① crates/apiarist-core/src/endpoint/intent/mod.rs——文档注释与组装顺序两处（块①②③）；② crates/apiarist-core/src/endpoint/intent/tests/common.rs——两个基线 helper（块④）；③ crates/apiarist-core/src/endpoint/intent/tests/compose.rs——文件中部追加两个用例（块⑤）；④ crates/apiarist-core/src/endpoint/prompt/mod.rs——一处注释（块⑥）。除这些给定点外其余行逐字不动。",
+      "blocks_hint": [
+        "块①（intent/mod.rs 文档注释）：把下面旧行替换为新块（旧行在文件中唯一）：\n旧行：\n```rust\n/// 组装本轮 system：命令贡献点 → 编排摘要 → 意图机制段 →（按需）一次旁路判定。\n```\n新块：\n```rust\n/// 组装本轮 system：编排摘要 → 行业包摘要 → 意图机制段 → 命令贡献点（末位）\n/// →（按需）一次旁路判定。\n///\n/// **布局不变量（B2FU2）**：段按「易变性升序」拼装——常驻稳定段在前、每消息可变的\n/// 命令贡献点恒在末位。这样稳定前缀跨轮字节级不变，推理端的前缀缓存\n/// （vLLM automatic prefix caching）才能命中；把可变段放前面会一次作废整段前缀。\n```",
+        "块②（intent/mod.rs 组装重排）：把 compose_turn_system 函数体开头下面旧块整段替换为新块（旧块在文件中唯一）：\n旧块：\n```rust\n    // 命令贡献点注入本轮 system；不改写落库的用户消息。\n    let mut system_prompt = match extra {\n        Some(extra) => format!(\"{}\\n\\n{extra}\", app.config.system_prompt),\n        None => app.config.system_prompt.clone(),\n    };\n    // 编排 skill 摘要常驻注入（何时该编排、如何拆分），逻辑在 capability::append_orch_summary。\n    system_prompt = crate::capability::append_orch_summary(system_prompt);\n```\n新块：\n```rust\n    // 编排 skill 摘要常驻注入（何时该编排、如何拆分），逻辑在 capability::append_orch_summary。\n    let mut system_prompt =\n        crate::capability::append_orch_summary(app.config.system_prompt.clone());\n```",
+        "块③（intent/mod.rs 末位插入）：在意图机制段的 `if enabled { ... }` 块收尾 `}` 之后、`let session_id = sess.id.as_str();` 之前插入（保持前后各一个空行的现状形态）：\n```rust\n    // 命令贡献点（Skill / 插件）注入本轮 system，**恒在末位**（布局不变量，见上）。\n    // 不改写落库的用户消息。\n    if let Some(extra) = extra {\n        system_prompt = format!(\"{system_prompt}\\n\\n{extra}\");\n    }\n\n```",
+        "块④（tests/common.rs 两个基线 helper）：把下面旧块整段替换为新块（旧块在文件中唯一）：\n旧块：\n```rust\n/// 关闭态 / 短路时的**期望值**：接入前 prompt.rs 里那两步拼装，原样复算。\npub(super) fn legacy_system(app: &App, extra: Option<&str>) -> String {\n    let base = match extra {\n        Some(x) => format!(\"{}\\n\\n{x}\", app.config.system_prompt),\n        None => app.config.system_prompt.clone(),\n    };\n    crate::capability::append_orch_summary(base)\n}\n\n/// 能力开启时的**期望值**：接入前基线 + 常驻机制段（不含任何判定结论）。\npub(super) fn enabled_system(app: &App, extra: Option<&str>) -> String {\n    mechanism::append_mechanism(legacy_system(app, extra))\n}\n```\n新块：\n```rust\n/// 关闭态 / 短路时的**期望值**：按布局不变量（B2FU2）复算——编排摘要在前，\n/// 命令贡献点恒在末位（行业包摘要在测试夹具里取不到包，原样透传不计）。\npub(super) fn legacy_system(app: &App, extra: Option<&str>) -> String {\n    let base = crate::capability::append_orch_summary(app.config.system_prompt.clone());\n    match extra {\n        Some(x) => format!(\"{base}\\n\\n{x}\"),\n        None => base,\n    }\n}\n\n/// 能力开启时的**期望值**：基线 + 常驻机制段（不含任何判定结论）；\n/// 机制段在命令贡献点**之前**——可变段不得挤到稳定段前面。\npub(super) fn enabled_system(app: &App, extra: Option<&str>) -> String {\n    let base = mechanism::append_mechanism(crate::capability::append_orch_summary(\n        app.config.system_prompt.clone(),\n    ));\n    match extra {\n        Some(x) => format!(\"{base}\\n\\n{x}\"),\n        None => base,\n    }\n}\n```",
+        "块⑤（tests/compose.rs 新增 2 例）：在 `#[tokio::test]\\nasync fn non_first_turn_and_cancelled_turn_skip_the_model_call() {` 之前插入：\n```rust\n#[tokio::test]\nasync fn command_contribution_lands_last_and_stable_prefix_stays_byte_identical() {\n    // 布局不变量（B2FU2）：命令贡献点是每消息可变段，必须在 system 末位——\n    // 带贡献点的版本去掉尾部贡献点后，应与无贡献点版本逐字节相等（前缀缓存可命中）。\n    let (store, _dir) = setup();\n    let app = test_app(&store);\n    let sess = store\n        .create_session(\"s\", None, None, None, None, \"main\")\n        .unwrap();\n    register_intent(&store).unwrap();\n\n    let (out_tx, mut out_rx) = mpsc::channel(16);\n    let (_ct, mut cancel_rx) = watch::channel(false);\n    const MARKER: &str = \"命令贡献点恒定标记\";\n    let without =\n        compose_turn_system(&app, &sess, SUBSTANTIVE, None, &out_tx, &mut cancel_rx).await;\n    let with = compose_turn_system(\n        &app,\n        &sess,\n        SUBSTANTIVE,\n        Some(MARKER.to_string()),\n        &out_tx,\n        &mut cancel_rx,\n    )\n    .await;\n\n    assert!(with.ends_with(MARKER), \"命令贡献点必须在 system 末位\");\n    let prefix = with\n        .strip_suffix(MARKER)\n        .and_then(|p| p.strip_suffix(\"\\n\\n\"))\n        .expect(\"末位贡献点前应保留空行分隔\");\n    assert_eq!(prefix, without, \"贡献点在场与否，稳定前缀必须逐字节一致\");\n    drain(&mut out_rx);\n}\n\n#[tokio::test]\nasync fn stable_prefix_survives_between_different_command_contributions() {\n    // 前缀缓存的直接收益面：两轮贡献点内容不同，稳定前缀仍必须逐字节一致。\n    let (store, _dir) = setup();\n    let app = test_app(&store);\n    let sess = store\n        .create_session(\"s\", None, None, None, None, \"main\")\n        .unwrap();\n    register_intent(&store).unwrap();\n\n    let (out_tx, mut out_rx) = mpsc::channel(16);\n    let (_ct, mut cancel_rx) = watch::channel(false);\n    let with_a = compose_turn_system(\n        &app,\n        &sess,\n        SUBSTANTIVE,\n        Some(\"贡献点甲\".to_string()),\n        &out_tx,\n        &mut cancel_rx,\n    )\n    .await;\n    let with_b = compose_turn_system(\n        &app,\n        &sess,\n        SUBSTANTIVE,\n        Some(\"贡献点乙\".to_string()),\n        &out_tx,\n        &mut cancel_rx,\n    )\n    .await;\n\n    let prefix_a = with_a\n        .strip_suffix(\"贡献点甲\")\n        .and_then(|p| p.strip_suffix(\"\\n\\n\"));\n    let prefix_b = with_b\n        .strip_suffix(\"贡献点乙\")\n        .and_then(|p| p.strip_suffix(\"\\n\\n\"));\n    assert_eq!(prefix_a, prefix_b, \"不同贡献点之间稳定前缀必须逐字节一致\");\n    drain(&mut out_rx);\n}\n\n```",
+        "块⑥（prompt/mod.rs 注释）：把下面旧块替换为新块（旧块在文件中唯一）：\n旧块：\n```rust\n    // system 组装（命令贡献点 → 编排摘要 → 意图机制段）。三者都不改写落库的用户消息，\n```\n新块：\n```rust\n    // system 组装（编排摘要 → 行业包摘要 → 意图机制段 → 命令贡献点恒在末位，\n    // 布局不变量见 intent::compose_turn_system）。都不改写落库的用户消息，\n```"
+      ],
+      "forbid": [
+        "禁止改动四个文件之外的任何文件；禁止改动块①–⑥给定内容以外的任何行（包括注释、空行、既有断言文案）。",
+        "禁止改 worker/prompts.rs 与 exec_system / task_card（worker 侧不在本卡范围）。",
+        "禁止改 recognize_once 调用及其后的落盘 / 投影 / 审计逻辑；禁止改 append_orch_summary / append_industry_brief / append_mechanism 的实现与段内容。",
+        "禁止改既有 3 个 compose 用例的断言本体（只允许经块④的 helper 更新基线）。",
+        "禁止新增依赖、禁止 #[allow]、禁止生产代码 unwrap/expect/panic、禁止 git 操作；验证命令不得跳过。"
+      ],
+      "verify": [
+        "cargo test -p apiarist-core --lib endpoint::intent   # 预期 16 passed; 0 failed（既有 14 + 新增 2）",
+        "cargo fmt --all -- --check",
+        "cargo clippy -p apiarist-core --all-targets -- -D warnings",
+        "bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate"
+      ]
+    }
+  ]
+}

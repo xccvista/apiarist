@@ -1,0 +1,68 @@
+{
+  "cards": [
+    {
+      "card": "视图 J61",
+      "id": "J61",
+      "title": "命令面板条目：Spec 直达与治理设置改名（#99 / #96）",
+      "goal": "给命令面板的内置条目表补单测，锁住两条新口径：「打开 Spec 实施上下文」条目存在且动作是 `OpenSpecContext`；「设置」这条已按原型改叫「治理设置」，旧标题不再存在但关键字仍能搜到。",
+      "facts": [
+        "被测的两个公开函数签名**逐字**是 `pub fn default_items() -> Vec<PaletteItem>` 与 `pub fn filter_items(query: &str, items: &[PaletteItem]) -> Vec<PaletteItem>`（`crates/apiarist-view/src/palette.rs`）。注意 `filter_items` 返回的是 **`Vec<PaletteItem>`（拥有所有权）**，不是引用切片；第二个参数传 `&items`（`items` 是 `Vec<PaletteItem>`）。",
+        "`pub struct PaletteItem { pub title: String, pub keywords: String, pub action: PaletteAction, pub source: String }`——字段全是 `pub`，直接 `.title` / `.action` 读。内置条目的 `source` 是「内置」。",
+        "`pub enum PaletteAction` 派生了 `Debug, Clone, PartialEq, Eq`，所以可以直接 `assert_eq!(item.action, PaletteAction::OpenSpecContext)`。新变体的名字**逐字**是 `OpenSpecContext`（无参数）。",
+        "`View` 在 palette.rs 顶部已经 `use crate::shell::View;`；测试模块里要用的话写 `use crate::shell::View;`（`View::Settings` 是设置一级页）。",
+        "本波刚落地的两个条目（照现在的源码读，别猜）：`PaletteItem::builtin(\"打开 Spec 实施上下文\", \"spec 需求 实施上下文 知识\", PaletteAction::OpenSpecContext)`；`PaletteItem::builtin(\"治理设置\", \"settings 治理 设置 阈值 归档\", PaletteAction::Open(View::Settings))`。**旧的 `\"设置\"` 标题已经不存在**，全表只有「治理设置」这一条指向 `View::Settings`。",
+        "过滤规则（`filter_items` 的实现）：`query` 去空白转小写后，`title` 或 `keywords` 包含它即命中；`query` 为空返回全部。所以搜「spec」应命中「打开 Spec 实施上下文」（命中的是标题里的小写 spec），搜「治理」与搜「settings」都应命中「治理设置」。",
+        "⚠️ 全表里有**两条**标题带「Spec」的条目：本波新增的「打开 Spec 实施上下文」（直达知识页 Spec 页签）与早就存在的「绑定 Spec 实施上下文」（关键字 `spec 需求 绑定 实施上下文`，动作是打开 Spec 选择器弹窗）。因此 `filter_items(\"spec\", &items)` 命中的是 **2 条**，谁要是断言成 1 条必挂。要区分二者就搜更长的串：`\"打开 spec\"` 只能命中前者（标题是 `打开 Spec 实施上下文`，小写后含 `打开 spec` 这个连续子串；后者标题以「绑定」开头，不含）。",
+        "目标测试文件已存在，顶部是 `use super::{default_items, filter_items, PaletteAction, PaletteItem};`，里面已有 3 个用例（Skills 直达、会话跳转两条）——**不要重复写这三条**，也不要动它们。"
+      ],
+      "where": "只在 `crates/apiarist-view/src/palette.rs` 的 `mod tests { ... }` 内新增测试函数（追加到模块末尾、收尾 `}` 之前），必要时补 `use`。",
+      "blocks_hint": [
+        "块：在 `mod tests` 末尾追加 3 个 `#[test]`，命名与断言口径如下：",
+        "  ① `spec_context_entry_opens_knowledge_spec_tab`：`let items = default_items();` 用 `items.iter().find(|it| it.title == \"打开 Spec 实施上下文\")` 取条目（用 `.expect(\"中文说明\")` 取到），断言它的 `action == PaletteAction::OpenSpecContext`，并断言 `source == \"内置\"`。",
+        "  ② `governance_settings_entry_replaces_plain_settings_label`：断言 `default_items()` 里**没有** `title == \"设置\"` 的条目（用 `.iter().any(...)` + `assert!(!...)`），且「治理设置」存在、其 `action == PaletteAction::Open(View::Settings)`。这一条同时锁住「不许再冒出第二条指向设置页的条目」：指向 `View::Settings` 的条目恰好 1 条（`.iter().filter(...).count() == 1`）。",
+        "  ③ `spec_and_governance_entries_are_searchable`：`let items = default_items();` 后按下面的**条数**断言（数字是卡的契约，别自己改）：`filter_items(\"spec\", &items)` 命中 **2 条**，且这两条的标题集合恰好是「打开 Spec 实施上下文」与「绑定 Spec 实施上下文」（锁住直达条目可搜到，同时如实记录面板里有两条 Spec 命令）；`filter_items(\"打开 spec\", &items)` 命中 **恰好 1 条**，标题是「打开 Spec 实施上下文」且其 `action == PaletteAction::OpenSpecContext`（用户打「打开 spec」时不会误选到「绑定」那条）；`filter_items(\"治理\", &items)` 与 `filter_items(\"settings\", &items)` 各命中 **恰好 1 条**，标题都是「治理设置」且 `action == PaletteAction::Open(View::Settings)`。",
+        "需要 `View` 时在测试模块顶部加 `use crate::shell::View;`。",
+        "断言一律带中文说明：`assert_eq!(实际, 期望, \"中文说明\")` / `assert!(条件, \"中文说明\")`。",
+        "自由函数**不得**写进 `impl` 块。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码：`default_items()`、`filter_items()`、`PaletteAction`、`PaletteItem` 全都不许改，本卡只加测试。",
+        "禁止改动或删除 `mod tests` 里已有的 3 个用例。",
+        "禁止新增依赖、禁止 `#[allow(...)]`、禁止改 `ui/app/palette.rs` 的分派逻辑。",
+        "禁止把条目标题改成卡面没写的写法（标题是**逐字**契约，包括「Spec」大写、「实施上下文」无空格）。"
+      ],
+      "must_contain": [
+        "fn spec_context_entry_opens_knowledge_spec_tab",
+        "fn governance_settings_entry_replaces_plain_settings_label",
+        "fn spec_and_governance_entries_are_searchable"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "pub enum PaletteAction",
+          "lines": 26
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "\"spec 需求 实施上下文 知识\",",
+          "lines": 26
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "\"settings 治理 设置 阈值 归档\",",
+          "lines": 16
+        },
+        {
+          "path": "crates/apiarist-view/src/palette.rs",
+          "anchor": "fn skills_direct_entry_carries_skill_filter",
+          "lines": 12
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-view/src/palette.rs"
+      ],
+      "crate": "apiarist-view",
+      "mode": "patch"
+    }
+  ]
+}

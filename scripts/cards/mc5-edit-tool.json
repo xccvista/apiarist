@@ -1,0 +1,61 @@
+{
+  "cards": [
+    {
+      "card": "mcode 吸收 MC5",
+      "id": "MC5",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "MC5：edit_file 工具主体——授权/读/匹配/原子写/快照/审计/文案矩阵（照 write_file 模板），不注册分发",
+      "goal": "在 tools/fs/edit/ 落地 edit_file 工具主体：参数解析与容错 → gate_fs 授权 → 读文件 → 调纯函数层匹配应用 → 原子写落盘 → 回收区快照 + change_set + 审计 + 资产登记 → §5.4 文案矩阵。纯函数匹配层（matcher/normalize/guard/apply）已落地且测试全绿，本卡只消费不改动。不注册 defs.rs / dispatch（编排者统一接线）。",
+      "facts": [
+        "已核实：纯函数层 API（tools/fs/edit/ 下，主线 bddb32d）：apply::apply_all_edits_with(content, &edits, &MatchOptions) -> Result<String, ApplyError>；matcher::{EditSpec{old_string,new_string,replace_all}, MatchOptions{fuzzy}(Default=fuzzy:true), EditFail::{EmptyOld,NotFound,Ambiguous{count,lines},Unfaithful,Disproportionate{span_lines,max_lines,span_chars,max_chars}}, EditOk{spans,replacement_count,stripped_prefix}}；apply::ApplyError{index,fail}。",
+        "已核实：write_file（tools/fs/write.rs）是本卡要照抄的完整模板：签名 pub(crate) async fn(env: &ToolEnv<'_>, cancel_rx: &mut watch::Receiver<bool>, args: &Value) -> Result<ToolOutcome>；授权链 = audit_only 硬限交付目录 → gate_fs(env, cancel_rx, &target, true, false) → Authz 三态；工作目录外共享路径先 claim_write_intent（Conflict 排队文案），成功后 commit、失败 abort；落盘前 archive_before_overwrite 快照 + overwrite_snapshot 审计；落盘后 record_change_set + append_client_event(\"session.changeset\") + audit_path(env,\"write\",...) + remember_as_asset；文案 ToolOutcome::ok(note)/err/cancelled。",
+        "已核实：设计契约 docs/design/edit-file-tool-surface-design.md §5.1（参数 schema 与描述文案）、§5.4（失败文案矩阵，逐行落地）、§5.5（写路径五步）、§5.6（零新授权语义）。§5.3 read-set 指纹**本卡不做**（后续卡），匹配失败用基础 NotFound 文案。",
+        "工具参数 schema（§5.1，snake_case）：{ \"path\": string, \"edits\": [ { \"old_string\": string, \"new_string\": string } ], \"replace_all\": boolean? }。replace_all 是**顶层**参数，应用到整批：构造每条 EditSpec 时注入同一值（默认 false）。输入容错（§5.1）：edits 被模型发成 JSON 字符串时 serde_json::from_str 解析一次再走数组路径。",
+        "原子写（§5.5 第 3 条，本卡新建 edit/atomic.rs）：同目录 temp 文件写入 → file.sync_all() → rename 覆写目标 → 打开父目录 dir.sync_all()。write.rs 的裸 std::fs::write **本卡不改**（统一改造是后续卡，避免扩大回归面）。",
+        "dead_code 豁免：edit 已是 pub mod（MC3 先例），本卡新增项保持 pub/pub(crate) 可达即可，不改 tools/mod.rs 与 defs.rs。"
+      ],
+      "where": "七个文件：① 新建 crates/apiarist-core/src/tools/fs/edit/tool.rs（入口，照 write.rs 模板）；② 新建 edit/messages.rs（§5.4 文案矩阵纯函数：EditFail→中文文案、批量失败文案、成功回显文案）；③ 新建 edit/atomic.rs（原子写 helper）；④ 修改 edit/mod.rs（登记三个新模块）；⑤ 新建 edit/tests/tool.rs（真 IO 测试：temp 目录跑通入口全链路）；⑥ 新建 edit/tests/messages.rs（文案纯函数测试）；⑦ 修改 edit/tests/mod.rs（登记测试模块）。",
+      "spec": {
+        "tool_entry": "pub(crate) async fn edit_file(env: &ToolEnv<'_>, cancel_rx: &mut watch::Receiver<bool>, args: &Value) -> Result<ToolOutcome>，流程照 write.rs：解析 path/edits/replace_all（缺 path 报「缺少 path」、缺 edits 报「缺少 edits」；edits 空数组报「edits 不能为空」）→ audit_only 硬限（照 write.rs 文案模式，动词换 edit）→ gate_path(resolve(...)) → gate_fs 写档 → 工作目录外 claim_write_intent → std::fs::read：非 UTF-8 报「文件不是合法 UTF-8，编辑工具拒绝处理；请用 run_script 或转码后重试」（§5.4）→ apply_all_edits_with → 成功后照 write.rs 尾段：快照（archive_before_overwrite 用**新内容** bytes）、overwrite_snapshot 审计、record_change_set(kind=\"modify\")、session.changeset 事件、audit_path(env,\"edit\",...) 事件名 edit_file、remember_as_asset。",
+        "messages_matrix": "§5.4 表逐行落为纯函数（输入语义枚举/数值，输出中文文案字符串）：EmptyOld→「old_string 不能为空；如需删除内容，请用包含上下文的多行 old_string」；NotFound→「未找到匹配。先用 read_file 重读该文件再重试（编辑不会隐式刷新你的上下文）」；Ambiguous→「找到 {count} 处匹配，必须唯一。候选行号：{L1、L48、L103（前 3 处）}。请扩上下文使其唯一，或显式 replace_all」；Disproportionate→「模糊匹配跨度过大（{span_lines} 行 vs 期望 ≤{max_lines} 行 / {span_chars} 字符 vs ≤{max_chars}），已拒绝以免误改。请提供更精确的 old_string」；Unfaithful→「匹配区域含无法保真还原的字符（归一化后不可复现），已拒绝。请用文件中的原文片段」；批量失败→「第 {index+1}/{total} 条替换失败（{原因}）；整次未落盘，修正后重发全部」；成功→「已替换 {replacement_count} 处 → {path}」+ stripped_prefix 时追加「（已忽略行号前缀匹配）」+ 有快照时追加快照/sha256 行（照 write.rs 尾段格式）。",
+        "atomic_write": "pub(crate) fn atomic_write(path: &Path, content: &[u8]) -> anyhow::Result<()>：同目录 create temp（文件名带 .tmp- 前缀+进程内唯一后缀即可，不需 uuid 依赖）→ write_all → sync_all → drop → rename → File::open(父目录) + sync_all（目录 fsync 失败可容忍则 .ignore_with_log，落盘失败不可容忍）。清理：rename 失败时尽力删 temp（ignore_with_log）。",
+        "tests": "tests/tool.rs 用 std::env::temp_dir + 唯一命名夹具：① 正常编辑落盘+返回文案含替换计数；② 未命中返回重读引导文案；③ 多匹配返回候选行号文案；④ 空 old_string 拒绝；⑤ 非 UTF-8 文件拒绝；⑥ CRLF 文件模糊编辑后写回仍 CRLF、BOM 保留；⑦ 批量第二条失败零落盘；⑧ 原子写 helper：正常落盘 + 目标已存在时覆写。ToolEnv 构造照仓内既有测试夹具惯例（先 grep ToolEnv 在测试里的构造先例；若没有先例，入口测试只测能纯函数化的部分并在交付说明注明哪些用例因夹具缺失降级）。tests/messages.rs：每个文案分支至少 1 例，断言文案包含关键子串。"
+      },
+      "selfcheck": [
+        "CARGO_TARGET_DIR=<repo-root>/target cargo test -p apiarist-core --lib tools::fs::edit —— 必须全过（既有 43 例 + 本卡新增）。",
+        "CARGO_TARGET_DIR=<repo-root>/target cargo clippy -p apiarist-core --all-targets -- -D warnings —— exit 0。注意：manifest 级「unused dependency regex/ignore」警告是 T2-DEPS 存量债，不影响 exit code，勿动 Cargo.toml。",
+        "cargo fmt -p apiarist-core && CARGO_TARGET_DIR=<repo-root>/target bash scripts/check_rs_lines.sh && python3 scripts/unwrap_scan.py --gate —— 全绿。"
+      ],
+      "forbid": [
+        "禁止改 defs.rs、tools/mod.rs、agent/tools.rs（注册接线由编排者做）。",
+        "禁止改纯函数层既有文件（matcher.rs/normalize.rs/guard.rs/apply.rs 及其测试）与 write.rs/read.rs/gate.rs/archive.rs。",
+        "禁止改 Cargo.toml / Cargo.lock（无新依赖；uuid 已可用但原子写 temp 名不需要）。",
+        "禁止实现 read-set 指纹（§5.3，后续卡）；禁止执行 git add/commit/merge；禁止 unwrap/expect/panic!（测试文件按夹具惯例允许）。",
+        "禁止新增 #[allow]；单文件 < 300 行；文案一律中文面向用户、每条失败带下一步动作。"
+      ],
+      "must_contain": [
+        "pub(crate) async fn edit_file(",
+        "pub mod atomic;",
+        "mod messages;",
+        "atomic_write("
+      ],
+      "max_blocks": 7,
+      "files_allow": [
+        "crates/apiarist-core/src/tools/fs/edit/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tool.rs",
+        "crates/apiarist-core/src/tools/fs/edit/messages.rs",
+        "crates/apiarist-core/src/tools/fs/edit/atomic.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/mod.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/tool.rs",
+        "crates/apiarist-core/src/tools/fs/edit/tests/messages.rs"
+      ],
+      "read": [
+        { "path": "crates/apiarist-core/src/tools/fs/write.rs", "note": "完整模板：授权/写意图/快照/审计/记账/文案全链路" },
+        { "path": "crates/apiarist-core/src/tools/mod.rs", "note": "ToolEnv/ToolOutcome/arg_str/execute 分发" },
+        { "path": "crates/apiarist-core/src/tools/fs/edit/mod.rs", "note": "纯函数层现状（只加模块登记，不改既有行）" },
+        { "path": "docs/design/edit-file-tool-surface-design.md", "note": "§5.1/§5.4/§5.5/§5.6" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+# apiarist 配置文件 —— 内核（apiarist serve）启动时读取并加载模型服务。
+#
+# 查找顺序：$APIARIST_CONFIG → 从当前目录逐级向上 → 从可执行文件目录逐级向上
+# → 数据目录 apiarist.toml（向上递归以兼容从 dist/、target/debug/ 等子目录启动）。
+# 每个 [[provider]] 块 = 一个模型服务端点；models 留空则启动时从
+# {base_url}/models 路由拉取清单。
+#
+# 自动压缩阈值（可选，全局，须写在任何 [表] 之前）：会话占用达到**所在端点模型窗口**的
+# 该百分比时，在发起本轮之前先压缩历史（等价于轮前的 /compact，会话流会留一条说明）。
+# 按百分比而不是固定条数：同样「最近 40 条」在 8K 模型上早越界、在 256K 模型上远没用完。
+# 缺省 80；压缩失败或被停止只记日志、照常发起本轮，不丢用户输入。
+# compact_threshold_pct = 80
+
+[[provider]]
+name = "main"                                # 端点 id（apiarist model use / providerRef 引用它）
+base_url = "http://localhost:8000/v1"      # OpenAI 兼容根路径
+api_key = "no-key"                           # 明文，或 env:VAR_NAME 引用环境变量
+default = true                               # 设为默认端点（新会话用它）
+# 工具调用契约档位：显式指定 = 跳过启动时的 /props 探测。当前 qwen4-35b 的 /props
+# 无 build、model_path 为空，自动探测本就判为 generic（标准 OpenAI 兼容）；这里显式
+# 锁定同一结果，省掉每次启动的探测往返。若后续 Strata 模板差异（reasoning_content
+# 回灌、并行工具结果名标签）出问题，可改试 "qwen3_strata"。详见 ADR 0008。
+tool_profile = "generic"
+# 模型上下文窗口（token）：显式配置 = 跳过 /props 窗口探测。取自 /v1/models 的
+# max_model_len=262144（qwen4-35b，/props 的 default_generation_settings.n_ctx 同值）。
+# 不配则探测——探测请求必须带 model，否则多模型网关 400、退兜底 8192 把占用率放大 30 倍。
+context_window = 262144
+# 视觉输入：显式 true = 跳过 /props modalities.vision 探测。端点确支持图片
+# （/v1/models capabilities.image=true、/props?model=… modalities.vision=true），
+# 但不同提供方的能力字段/路径各异，自动探测曾误判为「不支持、图片降级为占位」。
+# 静态锁定为 true，不再依赖探测。
+vision = true
+# models = ["radiance"]                     # 留空 → 自动从 /models 拉取
+
+# ---------------------------------------------------------------------------
+# 外部 MCP server（可选，ADR 0010）。整段注释掉 = 不接入，行为与接入前完全一致。
+# V1 只支持 stdio；工具名对外为 <name>__<tool>，调用前一律经授权面板确认，
+# 「本会话允许」只记住这一把工具（不按整个 server 记忆）。
+# 注意：MCP server 是独立进程，获批后可绕过会话工作目录的文件门控，
+# 所以请只接可信来源、并显式列 available_tools 白名单。
+#
+# [[mcp]]
+# name = "fs"                               # apiarist 侧 id（前缀 / 授权粒度都用它）
+# enabled = true
+# transport = "stdio"                      # V1 唯一取值；http 留待 P2
+# command = "npx"                          # Windows 下建议写绝对路径
+# args = ["-y", "@modelcontextprotocol/server-filesystem", "D:/work"]
+# env = { TOKEN = "env:MCP_FS_TOKEN" }     # 复用 provider 的 env: 规则
+# cwd = "D:/work"                          # 可选，缺省继承内核当前目录
+# available_tools = ["read_file", "list_directory"]  # 空 = 全部（不建议）
+# timeout_secs = 120                       # 单次 tools/call 超时，钳制 1..=600
+# protocol_version = "auto"               # auto（默认，双时代探测）/ 2026-07-28 / 2025-11-25
+#
+# 管理：apiarist mcp list | apiarist mcp reload [名称] | apiarist mcp enable <名称> [--disable]
+#       会话内 /mcp 查看当前可用工具；内核端点 _apiarist/mcp/list|reload|enable
+
+# ---------------------------------------------------------------------------
+# 浏览器扩展桥接（可选，默认关闭）。开启后内核自动注入 MCP 预设
+# `playwright`（npx -y @playwright/mcp@latest --extension），接管你**已登录**的
+# Chrome / Edge 标签页，复用 cookie 与登录态。需先装扩展、本机有 Node.js。
+# 工具对外为 playwright__browser_*，每次调用仍经授权面板确认。
+# 想换 --profile-dir-name 或接 CDP 端点（CloakBrowser / Steel / Lightpanda）时，
+# 不要开这个开关，直接写显式 [[mcp]]（见 README「联网与浏览器」）。
+#
+# [browser]
+# extension = true
+
+# ---------------------------------------------------------------------------
+# 浏览器轻量引擎（可选，opt-in）：内核注入 obscura 原生 MCP 预设（`obscura mcp`，
+# stdio），工具对外为 obscura__*，每次调用仍经授权面板确认。V8 渲染真 JS、
+# 毫秒级启动、**无登录态**——需要登录的页面用上面的扩展桥接（两个开关可同开）。
+# 前置：obscura 已安装并在 PATH；未安装时只标不可用，不阻断内核启动。
+# 详见 README「联网与浏览器」方式 A。
+[browser]
+engine = "obscura"

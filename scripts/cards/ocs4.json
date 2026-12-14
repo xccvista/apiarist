@@ -1,0 +1,80 @@
+{
+  "cards": [
+    {
+      "card": "编排 C4",
+      "id": "OCS4",
+      "crate": "apiarist-core",
+      "mode": "patch",
+      "title": "端到端测试：orch_create 工具建编排 → 子任务终态 → 父会话收到进度通知",
+      "goal": "补一条**端到端**回归：走真实 `orch_create` 工具路径创建编排（scope.source=session、子任务挂 parent_session_id），把子任务推到终态后由编排器 `drain_parent_notifications()` 把 `[编排进度]` 写回父会话。现有 notify 测试全部手搓 scope，没有覆盖「工具 → 通知」的衔接。**本卡只写测试，一行生产代码都不许改。**",
+      "facts": [
+        "已核实：`crates/apiarist-core/src/orchestrator/tests/mod.rs` 是测试共享夹具，提供 `pub(super) fn setup() -> (Arc<Store>, PathBuf)`（临时库 + `ensure_default_project`，项目 id 是 \"default\"），当前注册了 `mod task_flow;` 和 `mod window;` 两个子模块。你的新文件放在 `orchestrator/tests/` 下，用 `use super::setup;` 复用夹具。",
+        "已核实：`crates/apiarist-core/src/tools/orch/mod.rs` 第 118 行的分派函数**刚被编排者改成** `pub(crate) fn execute(env: &ToolEnv<'_>, name: &str, args: &Value) -> Option<Result<ToolOutcome>>`，且 `tools/mod.rs` 中 `orch` 模块**刚被编排者改成** `pub(crate) mod orch;` —— 你的测试文件可以直接 `crate::tools::orch::execute(&env, \"orch_create\", &args)` 调用。**它是同步函数，返回 `Option`（命中编排工具名时为 Some），不要用 `#[tokio::test]`，也不要 await。**",
+        "已核实：`ToolEnv` 构造方法照抄 `crates/apiarist-core/src/tools/orch/tests.rs` 的 `env_for`（只读那段）：字段依次为 `session_id`（&str）、`working_dir`（PathBuf）、`sandbox`（`crate::tools::Sandbox { workspaces_root: dir.join(\"ws\"), session_dirs: vec![], trash_root: dir.join(\"trash\") }`）、`broker`（`&crate::permission::Broker::new()`）、`out_tx`（`&tokio::sync::mpsc::channel(1).0` 即 `let (out_tx, _rx) = mpsc::channel(1);`）、`store`（&Store）、`mcp: None`。",
+        "已核实：`orch_create` 要求会话**绑定项目**，否则报「会话未绑定项目」。建会话用 `store.create_session(\"端到端会话\", None, None, None, Some(\"default\")).unwrap()`（第 5 参是 project_id）。工具的入参契约：`json!({\"name\": \"端到端编排\", \"tasks\": [\"写周报\"]})` —— tasks 是字符串数组，其余（mode/joinSemantics/maxTasks/concurrency/budgetMs）都有合法缺省。",
+        "已核实：`orch_create` 成功后（`tools/orch/create.rs`）：① scope 的 `source == \"session\"`；② 每个子任务 `parent_session_id == Some(会话 id)`；③ 往会话写一条 `kind == \"system\"`、内容含「已创建编排」的回显消息；④ `ToolOutcome.ok == true`（字段：`ok: bool` / `output: String`）。",
+        "已核实：通知机制（`orchestrator/notify.rs` 模块文档与实现）：`Orchestrator::new(store.clone())` 后游标初值 -1；**第一次 `drain_parent_notifications()` 只建立基线、不回补历史**——所以必须在追加终态事件**之前**先跑一次 drain，终态事件必须在两次 drain 之间追加，否则会被基线吞掉。第二次 drain 会给 `parent_session_id` 指向的会话写 `kind == \"system\"`、内容以 `[编排进度]` 开头的消息，含 scope 名、每个终态子任务的「标题：中文状态」明细（verified → 已验证）。",
+        "已核实：`drain_parent_notifications` 是 `pub(super)`（定义在 `orchestrator/notify.rs`，可见域 = `orchestrator` 模块及其**全部后代模块**）——你的文件是 `orchestrator::tests::notify_tool_e2e`，属于后代，**可以直接调**，不需要改可见性。",
+        "已核实：追加终态事件用 `store.append_task_event(TaskEventInput { project_id: \"default\", scope_id: Some(&scope_id), task_id: Some(&task_id), kind: \"task.verified\", category: \"terminal\", message: \"验证通过\", payload: None, dedupe_key: None })`（`TaskEventInput` 在 `crate::state`，字段全是借用，注意生命周期：先建局部变量再传引用）。终态落库用 `store.finish_task(&task_id, \"verified\", None)`；两者都要在第二次 drain 之前完成（消息明细读的是 drain 时刻的任务行状态）。",
+        "已核实：读会话消息用 `store.list_messages(&session_id, None).unwrap()`，元素有 `.kind`（String）与 `.content`（String）字段。回显消息与通知消息同为 system，断言通知要 `content.contains(\"编排进度\")` 过滤。",
+        "已核实：`Orchestrator` 的 import 路径照 `task_flow.rs`：`use crate::orchestrator::Orchestrator;`。新文件预计 100–140 行；`orchestrator/tests/mod.rs` 现 113 行——两个文件都远离 300 行门禁。"
+      ],
+      "where": "两个文件：① **新建** `crates/apiarist-core/src/orchestrator/tests/notify_tool_e2e.rs`（块①用 SEARCH=\"(new file)\"）；② `crates/apiarist-core/src/orchestrator/tests/mod.rs` 注册模块（块②）。",
+      "blocks_hint": [
+        "块①（新建 `notify_tool_e2e.rs`）：模块文档注释一行（说明这是 C4 的端到端回归：工具建编排→终态→父会话通知）。一个 `#[test] fn orch_create_tool_notifies_parent_session_end_to_end()`，步骤严格如下：(1) `let (store, dir) = setup();`；(2) `let session = store.create_session(\"端到端会话\", None, None, None, Some(\"default\")).unwrap();`；(3) `use` 并构造 `Broker::new()`、`mpsc::channel(1)`、`ToolEnv`（字段构造照 facts 第 2 条，store 传 `&store`、session_id 传 `&session.id`、dir 传 `&dir`）；(4) `let out = crate::tools::orch::execute(&env, \"orch_create\", &json!({\"name\":\"端到端编排\",\"tasks\":[\"写周报\"]})).expect(\"应命中编排工具分派\").expect(\"orch_create 应成功\");` 断言 `out.ok`；(5) 衔接断言：`store.list_scopes(\"default\", false).unwrap()` 恰 1 个且 `source == \"session\"`；`store.list_tasks(\"default\", Some(&scope.id)).unwrap()` 恰 1 个且 `parent_session_id == Some(session.id.as_str())`；(6) `let orch = Orchestrator::new(store.clone()); orch.drain_parent_notifications();`（建基线，**必须在追加事件之前**）；(7) `store.finish_task(&task.id, \"verified\", None).unwrap();` 然后 `store.append_task_event(...)`（kind=\"task.verified\"、category=\"terminal\"、字段照 facts 第 8 条）`.unwrap();`；(8) `orch.drain_parent_notifications();`；(9) 断言 `store.list_messages(&session.id, None).unwrap()` 中存在 `kind==\"system\" && content.contains(\"编排进度\")` 的消息，且该消息 content 同时 contains(\"端到端编排\")、contains(\"写周报\")、contains(\"已验证\")（失败时把消息列表 collect 进断言消息，照 notify.rs 测试的写法）；(10) `std::fs::remove_dir_all(&dir).ok();`。文件头 use 自行按用到的类型整理，别引未使用项（clippy -D warnings）。",
+        "块②（`orchestrator/tests/mod.rs`）：在 `mod window;` 这一行**之后**加一行 `mod notify_tool_e2e;`。SEARCH 用 `mod window;` 单行，REPLACE 为两行。除此以外该文件零改动。",
+        "块③：其它任何文件都不需要改。若你输出了第三块，会被拒绝。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码：`orchestrator/notify.rs`、`orchestrator/mod.rs`、`tools/orch/*`（含 mod.rs 的可见性，编排者已改好）、`state/*`、`endpoint/*`。",
+        "禁止改动 `orchestrator/tests/mod.rs` 里 `setup` / `scope` / `expire_window` / `expire_lease` / `store_path` / `FakeWorker` 的任何一行，也不要在测试文件里新建影子夹具——复用 `super::setup`。",
+        "禁止改动 `orchestrator/notify.rs` 既有的三个测试。",
+        "禁止 `#[tokio::test]` / `async` / `tokio::time::sleep`——`orch::execute` 与 `drain_parent_notifications` 都是同步的。",
+        "禁止给 `drain_parent_notifications` / `ToolEnv` 等放宽可见性（已够用）。",
+        "禁止新增依赖、新增 `#[allow(...)]`、格式化无关代码。",
+        "禁止在测试里用 `unwrap()` 之外的 panic 路径；unwrap/expect 在测试内允许，`expect` 文案用中文。",
+        "禁止调换第 (6)(7)(8) 步顺序——终态事件夹在两次 drain 之间是本测试成立的唯一时序，写反会静默失效。"
+      ],
+      "must_contain": [
+        "orch_create",
+        "drain_parent_notifications",
+        "编排进度",
+        "mod notify_tool_e2e;"
+      ],
+      "max_blocks": 3,
+      "files_allow": [
+        "crates/apiarist-core/src/orchestrator/tests/notify_tool_e2e.rs",
+        "crates/apiarist-core/src/orchestrator/tests/mod.rs"
+      ],
+      "anchors": [
+        "mod window;"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/orchestrator/tests/mod.rs",
+          "anchor": "mod window;",
+          "before": 16,
+          "after": 4
+        },
+        {
+          "path": "crates/apiarist-core/src/tools/orch/tests.rs",
+          "anchor": "fn env_for<'a>(",
+          "before": 20,
+          "after": 30
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/notify.rs",
+          "anchor": "fn terminal_event_notifies_parent_session()",
+          "before": 2,
+          "after": 56
+        },
+        {
+          "path": "crates/apiarist-core/src/orchestrator/tests/task_flow.rs",
+          "anchor": "use super::{scope, setup, FakeWorker};",
+          "before": 3,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

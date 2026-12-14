@@ -1,0 +1,71 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J6（清单 #46/#59，根因 B）：实时 tool/update 走 on_tool_update 直接构造纯文本 tool 消息，payload 是 None、created_at 是空串 —— 工具卡退化、页脚没有时钟。本卡只改 context_tool_status.rs 两个 MessageItem 构造，payload 复用 J5 新建的 parse_tool::tool_event_payload。",
+  "cards": [
+    {
+      "id": "J6",
+      "crate": "apiarist-view",
+      "title": "实时 tool/update 消息补 payload 与 created_at",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/context_tool_status.rs"
+      ],
+      "anchors": [
+        "            self.streaming = Some(String::new());",
+        "        self.status = if phase == \"start\" {"
+      ],
+      "goal": "让实时工具消息不再是纯文本：给 on_tool_update 里构造的两条 MessageItem（flush 出来的 assistant 消息、追加的 tool 消息）都填上 `created_at`（当前本地时间 RFC3339），并给 tool 消息填上 `payload`（复用 J5 新建的 `crate::ui::parse_tool::tool_event_payload(params)`）。",
+      "facts": [
+        "on_tool_update 在 crates/apiarist-view/src/ui/app/context_tool_status.rs 第 105-178 行，函数签名逐字是 `pub(crate) fn on_tool_update(&mut self, params: &Value, cx: &mut Context<Self>)`。",
+        "文件里有**两处** `created_at: String::new(),`（第 131 行 assistant flush 消息、第 168 行 tool 消息），所以 SEARCH 必须带上前后各一行上下文才能唯一命中——blocks_hint 已经给好逐字片段。",
+        "工具卡的 payload 投影函数已由 J5 建好：`crate::ui::parse_tool::tool_event_payload(params: &Value) -> Option<Value>`，参数就是 `on_tool_update` 的 `params`（键是 `phase` / `callId` / `name` / `arguments` / `ok` / `output`）。**不要**在本文件里重写一遍投影逻辑。",
+        "时间戳用 `chrono::Local::now().to_rfc3339()`：chrono 已经是 apiarist-view 的依赖（crates/apiarist-view/Cargo.toml 第 13 行 `chrono.workspace = true`），本仓已有同样用法（crates/apiarist-view/src/ui/lifecycle.rs 第 10 行）。**不要**新增依赖、不要引入 `std::time` 手算。",
+        "消息卡页脚的 `clock_text`（crates/apiarist-view/src/ui/app/message_cards.rs）按 `rsplit([' ', 'T'])` 取末段再按 `['+', 'Z']` 截断取前 8 字符，RFC3339 串（如 `2026-12-04T11:51:51.123+08:00`）正好得到 `11:51:51`，所以直接给 RFC3339 即可。",
+        "本文件 282 行，两处替换都是 1 行换 1 行，行数不变，仍 < 300 行门禁。**不要**在本文件里加 tests 模块。",
+        "`params` 在两处构造之间被 `let name = params.get(\"name\")…` 借用过，但那是 `&Value` 的临时借用；tool 消息的构造在 `let content = match phase { … };` 之后，`params` 仍然可用，直接在字段位置写 `crate::ui::parse_tool::tool_event_payload(params)` 即可。",
+        "本卡**没有新增单测**：`tool_event_payload` 的行为已由 J5 在 ui/tests_parse.rs 覆盖；on_tool_update 是 GPUI 的 `&mut self` + `Context<Self>` 方法，无法无头单测。验收靠人工核验 + 编译门禁。"
+      ],
+      "where": "只改一个文件 crates/apiarist-view/src/ui/app/context_tool_status.rs：on_tool_update 里两处 MessageItem 构造的 `created_at` 字段，以及 tool 消息那一处 `payload` 字段。",
+      "blocks_hint": [
+        "块 1（assistant flush 消息）：SEARCH 逐字复制这 6 行（文件里唯一）：\n                    tool_open: false,\n                    created_at: String::new(),\n                    payload: None,\n                });\n            }\n            self.streaming = Some(String::new());\nREPLACE 逐字改成（只把 `created_at` 那一行换掉，其余原样）：\n                    tool_open: false,\n                    created_at: chrono::Local::now().to_rfc3339(),\n                    payload: None,\n                });\n            }\n            self.streaming = Some(String::new());",
+        "块 2（tool 消息）：SEARCH 逐字复制这 6 行（文件里唯一）：\n            tool_open: false,\n            created_at: String::new(),\n            payload: None,\n        });\n        self.status = if phase == \"start\" {\nREPLACE 逐字改成（换掉 `created_at` 与 `payload` 两行，其余原样）：\n            tool_open: false,\n            created_at: chrono::Local::now().to_rfc3339(),\n            payload: crate::ui::parse_tool::tool_event_payload(params),\n        });\n        self.status = if phase == \"start\" {"
+      ],
+      "forbid": [
+        "不要重写工具 payload 的投影逻辑（必须复用 crate::ui::parse_tool::tool_event_payload）",
+        "不要改 on_tool_update 的会话归属判断、streaming flush 逻辑、content 拼装逻辑与 self.status 赋值",
+        "不要改 pending_session_count / needs_input_count / context_usage_text / context_layer_rows / reclaim_text_handles / copy_to_clipboard / next_local_key / note_gen_progress",
+        "不要动文件末尾的 #[cfg(test)] mod tests（两个 pending_session_count 测试保持不变）",
+        "不要新增依赖（chrono 已在依赖里）",
+        "生产代码不要 unwrap()/expect()/panic!()",
+        "不要给本卡加单测（见 facts）",
+        "不要新增 use 行（chrono:: 与 crate::ui::parse_tool:: 都用全路径写）",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "created_at: chrono::Local::now().to_rfc3339(),",
+        "payload: crate::ui::parse_tool::tool_event_payload(params),"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/context_tool_status.rs",
+          "anchor": "    pub(crate) fn on_tool_update(&mut self, params: &Value, cx: &mut Context<Self>) {",
+          "before": 4,
+          "after": 76
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_cards.rs",
+          "anchor": "pub(crate) fn clock_text(created_at: &str) -> String {",
+          "before": 4,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/lifecycle.rs",
+          "anchor": "        chrono::Local::now().to_rfc3339()",
+          "before": 8,
+          "after": 6
+        }
+      ]
+    }
+  ]
+}

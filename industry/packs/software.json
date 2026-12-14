@@ -1,0 +1,81 @@
+{
+  "id": "software",
+  "name": "软件开发治理",
+  "version": "1.0.0",
+  "industry": "软件",
+  "summary": "软件工程全流程治理：从立项调研到验收的七阶段只进不退阶段轴，24 份文档模板与统一 ID 键表，门禁与 RTM 追溯，claim 裁定语义。",
+  "entities": [
+    ["需求", ["id", "名称", "阶段", "状态", "负责人"]],
+    ["主张", ["id", "内容", "状态", "证据"]],
+    ["未知项", ["id", "问题", "范围", "状态"]],
+    ["决策", ["id", "背景", "选择", "状态"]],
+    ["术语", ["词", "定义"]]
+  ],
+  "lifecycle": [
+    ["research", "调研与构想文档", "立项登记、源文登记"],
+    ["brainstorm", "候选方案清单", "调研文档已登记"],
+    ["analyze", "软件需求规格（SRS）", "候选方案已有裁定记录"],
+    ["design", "概要/详细设计文档", "SRS 无未裁定未知项"],
+    ["impl", "源码与单元测试", "设计文档已过评审"],
+    ["test", "测试计划与测试报告", "实现完成且自测通过"],
+    ["accept", "验收报告与总结", "测试用例全部执行"]
+  ],
+  "flows": [
+    ["阶段门检查", "每次阶段推进", ["读取该阶段 gates 声明", "核对 unknown 与 conflict 卡", "产出门禁报告"], "门禁报告"],
+    ["需求追溯检查", "每迭代", ["生成 RTM 矩阵", "标记未覆盖需求"], "RTM 矩阵"],
+    ["待裁定汇总", "每日", ["扫描非 finalized 知识卡", "汇总进裁定队列"], "待裁定清单"]
+  ],
+  "artifact": {
+    "format": "md",
+    "sections": ["需求规格", "概要设计", "详细设计", "测试计划", "测试报告", "验收报告"],
+    "required": ["id", "状态", "阶段"],
+    "semantic": "阶段产物遵循统一 ID 键表（FR-/PR-/NFR-/IF-/UNIT-/TBL-/TC-/BUG-/CR-/U-/D-/C-/ADR-/V-），跨文档引用写 文档名#键号；L1-L8+MX 粒度阶梯与三锚点以 governance-doc 模板为准；模板资产见 industry/hamburger/templates/"
+  },
+  "evidence": [
+    ["测试报告", "exit=0 且用例全过", "机器"],
+    ["评审记录", "人工签署", "人工"],
+    ["门禁报告", "无硬阻断项", "机器"]
+  ],
+  "claims": [
+    ["主张", "未知项", "冲突", "RTM"]
+  ],
+  "gates": [
+    ["阶段产物已登记为资产", "阻断"],
+    ["该阶段无未裁定未知项", "阻断"],
+    ["测试用例已全部执行", "阻断"],
+    ["出现词表外术语", "提示"]
+  ],
+  "checkers": [
+    ["node --test", "治理脚本回归", "构建", "机械"],
+    ["doc-gate", "模板结构与 ID 键表合规", "生成后", "机械"]
+  ],
+  "toolgen": [
+    {
+      "id": "gov-doc-gate",
+      "name": "治理文档门禁检查",
+      "command": "node",
+      "args": ["industry/hamburger/scripts/gov-doc-gate.mjs", "{input}"],
+      "timeoutMs": 30000,
+      "network": false,
+      "produces": "exit_code"
+    }
+  ],
+  "actions": [
+    ["提交主张", "write-intent", "治理事件追加"],
+    ["推进阶段", "询问", "lifecycle 阶段"],
+    ["发起流程编排", "询问", "编排任务"]
+  ],
+  "sources": [
+    ["项目源码", "只读"],
+    ["治理账本", "受控"],
+    ["阶段产物", "write-intent"]
+  ],
+  "surfaces": [
+    ["治理概览", "governance-drawer", true],
+    ["待裁定队列", "inspector", false]
+  ],
+  "permissions": [
+    ["fs", "询问", true, false],
+    ["orchestration", "询问", true, false]
+  ]
+}

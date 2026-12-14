@@ -1,0 +1,54 @@
+{
+  "batch": "W15",
+  "note": "会话 Tab W15：#121 设置「恢复默认」。本卡只写纯函数与单测，按钮与提交接线由编排者手写。",
+  "cards": [
+    {
+      "id": "J46",
+      "crate": "apiarist-view",
+      "title": "#121 设置 schema 默认值转补丁纯函数 + 单测",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/settings_defaults.rs"
+      ],
+      "anchors": [
+        "恢复默认」投影"
+      ],
+      "goal": "在 crates/apiarist-view/src/ui/app/settings_defaults.rs 里，模块文档注释之下新增**一个模块级自由函数**（必须在文件顶层、`impl` 块之外）：`pub(crate) fn settings_default_patch(schema: &[Value]) -> serde_json::Map<String, Value>`，并在其后追加 `#[cfg(test)] mod tests`（恰好 4 个单测）。模块文档注释那一行必须**原样保留**。文件顶部补 `use serde_json::{Map, Value};`。",
+      "facts": [
+        "本文件的唯一现有内容是模块文档注释 `//! 设置的「恢复默认」投影（#121）：把内核 schema 的字符串默认值还原成可提交的补丁。`，没有任何 `use` 或代码。",
+        "输入是 `settings/get` 回执里的 `schema` 数组，每项形如 `{\"key\":\"assets.trashWindowDays\",\"kind\":\"int\",\"default\":\"7\",\"min\":1,\"max\":30,\"open\":false,\"note\":\"…\"}`；**重点是 `default` 是字符串**（内核 `settings.rs::schema()` 用 `s.default.to_string()`），不是数字/布尔。",
+        "输出是可直接提交给 `settings/update` 的补丁对象：`int` 项把 `default` 解析为 `i64` 后插入 `Value::from(n)`；`bool` 项把 `\"true\"` 解析为 `true`、`\"false\"` 解析为 `false` 后插入 `Value::Bool`。其余 `kind`（未知类型）、缺失 `key`、缺失 `default`、解析失败的条目**一律跳过**，不 panic、不猜值、不写默认 0/false。",
+        "空 schema 返回空 `Map`。函数是纯的：不碰 `self` / `cx`、不读文件、不打印，禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`。",
+        "`#[cfg(test)] mod tests` 用 `use super::settings_default_patch;` 与 `use serde_json::json;`（**不要** `use super::*`），**恰好 4 个** `#[test]`：\n1. `parses_int_and_bool_defaults`：schema = `[{\"key\":\"a\",\"kind\":\"int\",\"default\":\"7\"},{\"key\":\"b\",\"kind\":\"bool\",\"default\":\"false\"},{\"key\":\"c\",\"kind\":\"bool\",\"default\":\"true\"}]`，补丁长度 3，`patch[\"a\"] == json!(7)`，`patch[\"b\"] == json!(false)`，`patch[\"c\"] == json!(true)`；\n2. `skips_unknown_kind`：`[{\"key\":\"x\",\"kind\":\"text\",\"default\":\"hi\"},{\"key\":\"y\",\"kind\":\"int\",\"default\":\"3\"}]`，补丁只有 `y`；\n3. `skips_unparsable_default`：`[{\"key\":\"i\",\"kind\":\"int\",\"default\":\"abc\"},{\"key\":\"b\",\"kind\":\"bool\",\"default\":\"maybe\"},{\"key\":\"ok\",\"kind\":\"int\",\"default\":\"-1\"}]`，补丁只有 `ok` 且等于 `json!(-1)`；\n4. `skips_missing_key_or_default_and_empty_schema`：`[]` 为空补丁；`[{\"kind\":\"int\",\"default\":\"5\"},{\"key\":\"k\",\"kind\":\"int\"},{\"key\":\"j\",\"kind\":\"bool\"}]` 也为空补丁。"
+      ],
+      "where": "一个编辑块：锚定文件里唯一的模块文档注释行 `//! 设置的「恢复默认」投影（#121）：把内核 schema 的字符串默认值还原成可提交的补丁。`，REPLACE 里先原样重复该行，再依次写空行、`use serde_json::{Map, Value};`、空行、函数（带两行 `///` 文档注释）、空行、`#[cfg(test)] mod tests { ... }`。",
+      "blocks_hint": [
+        "block 1：SEARCH 就是那一行模块文档注释（逐字复制，含行首 `//!`）；REPLACE = 同原行 + 空行 + `use serde_json::{Map, Value};` + 空行 + 函数 + 空行 + 测试模块。",
+        "函数形状提示：`pub(crate) fn settings_default_patch(schema: &[Value]) -> Map<String, Value> { let mut patch = Map::new(); for item in schema { let Some(key) = item.get(\"key\").and_then(Value::as_str) else { continue }; let Some(kind) = item.get(\"kind\").and_then(Value::as_str) else { continue }; let Some(raw) = item.get(\"default\").and_then(Value::as_str) else { continue }; match kind { \"int\" => { if let Ok(n) = raw.parse::<i64>() { patch.insert(key.to_string(), Value::from(n)); } } \"bool\" => match raw { \"true\" => { patch.insert(key.to_string(), Value::Bool(true)); } \"false\" => { patch.insert(key.to_string(), Value::Bool(false)); } _ => {} }, _ => {} } } patch }`。"
+      ],
+      "forbid": [
+        "禁止把函数写进任何 `impl` 块——必须是文件顶层自由函数。",
+        "禁止 `unwrap()` / `expect()` / `panic!()` / `todo!()` / `unimplemented!()`，禁止 `unsafe`。",
+        "禁止给解析失败/未知类型补默认值（例如 int 解析失败写 0、bool 写 false）。",
+        "禁止新增依赖；除 `use serde_json::{Map, Value};` 与测试里的 `use` 之外不新增 `use`。",
+        "禁止给函数加 `#[allow(...)]`。",
+        "禁止改本文件以外的任何文件（`mod` 声明与按钮接线由编排者处理）。",
+        "禁止改变函数名、返回类型或把 `pub(crate)` 改成 `pub`。"
+      ],
+      "must_contain": [
+        "pub(crate) fn settings_default_patch",
+        "fn parses_int_and_bool_defaults",
+        "fn skips_unparsable_default"
+      ],
+      "max_blocks": 1,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/settings_defaults.rs",
+          "anchor": "恢复默认」投影",
+          "before": 0,
+          "after": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = ["crates/apiarist-core", "crates/apiarist-cli", "crates/apiarist-view"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+# 工具结果带图（C16）：图像块的 base64 编解码与长边降采样。
+# `image` 已在依赖图内（gpui 的图标/位图链路），这里只按需开启四种格式。
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+# grep/glob 检索工具（T2/A7 路线 A）：globset = glob 模式匹配，ignore = .gitignore 式
+# 忽略规则与目录遍历过滤。均纯 Rust、无 FFI、无平台面；版本对齐 Cargo.lock 既有
+# 传递依赖条目，升为直接依赖零 lock 变化。
+globset = "0.4"
+ignore = "0.4"
+keyring = { version = "3", default-features = false, features = ["vendored"] }
+log = { version = "0.4", features = ["std"] }
+# 会话页 markdown 排版（方案 B）：CommonMark 标准解析器，把模型返回的 markdown
+# 解析成事件流后渲染为 GPUI 元素。纯 Rust、无 FFI、无构建脚本；关掉 default
+# 特性以免拉入 CLI 用的 getopts。
+pulldown-cmark = { version = "0.13", default-features = false }
+# grep/glob 检索工具（T2/A7 路线 A）：regex = 正则引擎（精确梯与模糊梯共用）。
+# 纯 Rust（默认 perf 特性为 aho-corasick，无 C 代码），无 FFI、无平台面。
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+# 系统原生选目录 / 选文件对话框：Linux 走 xdg-desktop-portal（ashpd，gpui-base 已带入）
+# 或 Wayland，Windows 走 IFileOpenDialog，macOS 走 NSOpenPanel。显式关掉 default 再列回来，
+# 是为了让「拉了什么」在 manifest 里看得见；只用 async 入口，避免阻塞 gpui 主线程。
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+# MCP 官方协议 SDK：client-only + stdio 子进程传输，不拉入 server / HTTP / OAuth 依赖树
+rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-child-process"] }
+rusqlite = { version = "0", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# 按全 workspace 实际用到的 API 面列举（macros/rt 入口、time/sync、net/process/signal/io-util），
+# 不用 "full"，避免引入 fs / tracing 等无人使用的特性。
+tokio = { version = "1", features = [
+    "macros",
+    "rt-multi-thread",
+    "time",
+    "sync",
+    "net",
+    "process",
+    "signal",
+    "io-util",
+] }
+tokio-tungstenite = "0.24"
+toml = "0.8"
+# edit_file 模糊回退梯（MC4）：NFKC 归一化（比较视图契约，edit-file 设计 §5.2）。
+# 纯 Rust、无 FFI、无平台面、无构建脚本（归一化表内置于源码）。
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+# 发布构建：以体积小、启动快为先（CLI 与常驻内核都受益）。
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

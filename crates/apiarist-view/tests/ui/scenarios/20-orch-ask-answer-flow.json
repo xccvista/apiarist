@@ -1,0 +1,123 @@
+{
+  "name": "orch-ask-answer-flow",
+  "scene": "rail_only",
+  "note": "D8 主验收：awaiting_input human 节点 → 行内答题面板 → B5 前端拦截 → 选择+备注 → 确认 → answer RPC → 重拉后派生节点出现且既有行 append-only 不变。orchestration/status 按次序应答：前两次（emit_ready / 进编排页）回等待态，作答后的刷新耗尽次序表回落 replies 的作答后快照。",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "orchestration/status": {
+      "project": { "name": "P1" },
+      "openScopes": 1,
+      "runningTasks": 1,
+      "awaitingTasks": 0,
+      "verifiedTasks": 1,
+      "scopes": [
+        { "id": "sc1", "status": "running", "name": "Scope 一", "task_total": 3, "task_terminal": 1, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+      ],
+      "tasks": [
+        { "id": "t1", "status": "running", "epoch": 1, "title": "写报告", "kind": "llm", "watchdog": "normal" },
+        { "id": "th", "status": "verified", "epoch": 1, "title": "方案评审", "kind": "human",
+          "ask": { "question": "选哪个方案？", "options": ["方案A", "方案B", "其他"], "multi": false,
+                    "default_choice": "方案A", "human_timeout_ms": 60000,
+                    "branches": { "方案A": [ { "title": "做 A" } ], "方案B": [ { "title": "跑 B", "kind": "command", "command": "echo b" } ] } } },
+        { "id": "t-a1", "status": "pending", "epoch": 1, "title": "做 A", "kind": "llm", "watchdog": "normal" }
+      ],
+      "events": [
+        { "seq": 2, "type": "dag.derived", "category": "control", "message": "决策节点已作答，下游派生 1 个后续节点",
+          "payload": { "decision_task_id": "th", "choice": ["方案A"], "note": "按 A 走", "task_ids": ["t-a1"], "reason": "answer" } },
+        { "seq": 1, "type": "scope.opened", "category": "scope", "message": "Scope 一 打开" }
+      ],
+      "scheduler": { "state": "idle", "modelCalls": 0 }
+    },
+    "orchestration/schedule/list": { "schedules": [] },
+    "orchestration/task/answer": { "ok": true, "status": "verified", "taskIds": ["t-a1"] }
+  },
+  "reply_seqs": {
+    "orchestration/status": [
+      {
+        "project": { "name": "P1" },
+        "openScopes": 1,
+        "runningTasks": 1,
+        "awaitingTasks": 1,
+        "verifiedTasks": 0,
+        "scopes": [
+          { "id": "sc1", "status": "running", "name": "Scope 一", "task_total": 2, "task_terminal": 0, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+        ],
+        "tasks": [
+          { "id": "t1", "status": "running", "epoch": 1, "title": "写报告", "kind": "llm", "watchdog": "normal" },
+          { "id": "th", "status": "awaiting_input", "epoch": 1, "title": "方案评审", "kind": "human",
+            "ask": { "question": "选哪个方案？", "options": ["方案A", "方案B", "其他"], "multi": false,
+                      "default_choice": "方案A", "human_timeout_ms": 60000,
+                      "branches": { "方案A": [ { "title": "做 A" } ], "方案B": [ { "title": "跑 B", "kind": "command", "command": "echo b" } ] } } }
+        ],
+        "events": [],
+        "scheduler": { "state": "idle", "modelCalls": 0 }
+      },
+      {
+        "project": { "name": "P1" },
+        "openScopes": 1,
+        "runningTasks": 1,
+        "awaitingTasks": 1,
+        "verifiedTasks": 0,
+        "scopes": [
+          { "id": "sc1", "status": "running", "name": "Scope 一", "task_total": 2, "task_terminal": 0, "concurrency": 2, "join_semantics": "all", "mode": "parallel", "control_mode": "auto" }
+        ],
+        "tasks": [
+          { "id": "t1", "status": "running", "epoch": 1, "title": "写报告", "kind": "llm", "watchdog": "normal" },
+          { "id": "th", "status": "awaiting_input", "epoch": 1, "title": "方案评审", "kind": "human",
+            "ask": { "question": "选哪个方案？", "options": ["方案A", "方案B", "其他"], "multi": false,
+                      "default_choice": "方案A", "human_timeout_ms": 60000,
+                      "branches": { "方案A": [ { "title": "做 A" } ], "方案B": [ { "title": "跑 B", "kind": "command", "command": "echo b" } ] } } }
+        ],
+        "events": [],
+        "scheduler": { "state": "idle", "modelCalls": 0 }
+      }
+    ]
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-orchestration" },
+    { "op": "park" },
+
+    { "op": "assert_selector", "selector": "task-answer-th", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": false },
+
+    { "op": "click", "selector": "task-answer-th" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-question", "present": true },
+    { "op": "assert_selector", "selector": "task-answer-confirm", "present": true },
+
+    { "op": "assert_selector", "selector": "task-answer-hint", "present": true },
+    { "op": "click", "selector": "task-answer-confirm" },
+    { "op": "park" },
+    { "op": "assert_no_rpc", "method": "orchestration/task/answer" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": true },
+
+    { "op": "click", "selector": "task-answer-opt-0" },
+    { "op": "park" },
+    { "op": "assert_state", "field": "orch_ask_selected", "equals": ["方案A"] },
+    { "op": "assert_selector", "selector": "task-answer-hint", "present": false },
+
+    { "op": "type_text", "selector": "task-answer-note", "text": "按 A 走" },
+    { "op": "click", "selector": "task-answer-confirm" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/task/answer",
+      "params": { "taskId": "th", "choices": ["方案A"], "note": "按 A 走" } },
+
+    { "op": "assert_state", "field": "status", "equals": "已作答 · 派生 1 个节点" },
+    { "op": "assert_selector", "selector": "task-answer-panel", "present": false },
+    { "op": "assert_selector", "selector": "task-answer-th", "present": false },
+    { "op": "assert_selector", "selector": "task-terminal-th", "present": true },
+
+    { "op": "assert_selector", "selector": "task-cancel-t-a1", "present": true },
+    { "op": "assert_selector", "selector": "task-derived-t-a1", "present": true },
+
+    { "op": "assert_selector", "selector": "task-cancel-t1", "present": true },
+    { "op": "assert_selector", "selector": "task-retry-t1", "present": false },
+
+    { "op": "dump", "label": "20-after-answer" }
+  ]
+}

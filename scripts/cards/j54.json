@@ -1,0 +1,71 @@
+{
+  "batch": "W22",
+  "note": "会话 Tab W22（§26.1 降级裁定落地：skill / spec / dispatch / verify / summary 五张死卡删除）：生产代码全部由编排者手写并已编译通过——`ui/app/message_cards.rs` 的 `CardKind` 收敛为 7 个变体（删掉 Skill/Spec/Dispatch/Verify/Summary，随之删掉只有这些卡会用的 `list_field` / `stat_pairs`）、`ui/app/message_card_render.rs` 就地渲染 system 卡、删除 `ui/app/message_card_special.rs` 及其 mod 声明、`ui/helpers_parse.rs` 的 payload 门控词表收成 plan|tool|approval|system。本批只补测试：在编排者已经跑通的 `ui/tests_parse.rs` 末尾追加 3 个用例。",
+  "cards": [
+    {
+      "id": "J54",
+      "crate": "apiarist-view",
+      "title": "tests_parse 追加 3 个用例（降级 kind 不再解析 payload、结构化 kind 不回归、摘要正文原样保留）",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/tests_parse.rs"
+      ],
+      "anchors": [
+        "fn payload_gate_still_accepts_role"
+      ],
+      "goal": "在已有的 `ui/tests_parse.rs` 末尾追加 3 个 #[test] 用例，锁死「payload 门控词表已与 CardKind 对齐」这件事。既有 8 个用例与文件顶部的 `#![cfg(test)]`、4 条 use 语句必须原样保留，不修改一个字符。",
+      "facts": [
+        "被测函数是 `crate::ui::helpers_parse::parse_messages(&v) -> Vec<MessageItem>`（文件顶部已 `use crate::ui::helpers_parse::parse_messages;`，**以 import 形式使用**，不要写全路径），入参是一个 `serde_json::Value`，形如 `{\"messages\": [ {\"id\":1,\"role\":\"assistant\",\"kind\":\"approval\",\"content\":\"{\\\"requestId\\\":\\\"r1\\\"}\"} ]}`；照文件里 `payload_gate_accepts_kind_only` 的写法用 `serde_json::json!` 造入参。",
+        "`MessageItem` 的关键字段：`role: String`、`kind: Option<String>`、`content: String`、`raw_content: String`、`payload: Option<serde_json::Value>`。**没有 Default**，测试里只读它、不要手工构造。",
+        "W22 之后 payload 门控词表只剩 `plan` / `tool` / `approval` / `system`（role 与 kind **任一**命中即解析，正文还得能解析成 JSON **对象**才保留 payload）。`skill` / `spec` / `dispatch` / `verify` / `summary` 这五个 kind **已降级**，即使正文是合法 JSON 对象，`payload` 也必须是 `None`。",
+        "降级后这五个 kind 的正文一个字都不能丢：`content` 与 `raw_content` 都等于入参里的原始字符串。",
+        "内核 `/compact` 的摘要行长这样：`role = \"user\"`、`kind = \"summary\"`、`content` 是一段**纯文本**（不是 JSON），例如 `\"[前文摘要] 以下是本会话更早对话的压缩摘要：\\n第一段\\n第二段\"`。它必须原样出现在 `content` 与 `raw_content` 里，`payload` 为 `None`。",
+        "沿用文件既有写法：断言消息一律简体中文，`assert!` / `assert_eq!` 直接判定，**不需要**任何 helper。"
+      ],
+      "goal_constraints": [
+        "只追加 3 个用例，不修改既有用例、use 语句与 `#![cfg(test)]` 的任何字符。",
+        "不新增依赖、不加 #[allow]、不动 mod 声明、不改其它文件。",
+        "禁止 `unwrap()` / `expect()` / `panic!`；用例只做断言，不产生 Result。",
+        "文件总行数保持 < 300 行。"
+      ],
+      "where": "crates/apiarist-view/src/ui/tests_parse.rs（在文件末尾追加）",
+      "blocks_hint": [
+        "第一个用例 `payload_gate_drops_retired_kinds`：一条消息同时覆盖五种已降级 kind——造 5 个元素，`role` 都是 `\"assistant\"`，`kind` 分别是 `\"skill\"` / `\"spec\"` / `\"dispatch\"` / `\"verify\"` / `\"summary\"`，`id` 依次 1..=5，`content` 都是同一个 JSON 对象字符串 `{\"stage\":1}`。`parse_messages` 后断言 5 条的 `payload` 全是 `None`（写成一条带序号消息的断言，例如 `assert!(items[i].payload.is_none(), \"kind={kind} 已降级，不该解析 payload\")`）。",
+        "第二个用例 `payload_gate_keeps_structured_kinds`：造 4 条消息——`kind` 分别为 `\"approval\"`、`\"plan\"`、`\"system\"`（`role` 都是 `\"assistant\"`）和 `role` 为 `\"tool\"` 且 `kind` 为 `\"text\"`（role 兜底必须继续生效）；四条 `content` 都是 `{\"a\":1}` 这类 JSON 对象字符串。断言 4 条的 `payload` 全是 `Some`。再补一条 `kind` 为 `\"text\"`、`content` 为 `{\"a\":1}` 的普通文本消息，断言它的 `payload` 是 `None`。",
+        "第三个用例 `summary_row_keeps_plain_text_verbatim`：一条 `/compact` 摘要行（`role` 为 `\"user\"`、`kind` 为 `\"summary\"`、`content` 为含换行的纯文本，且**开头是** `[前文摘要]`）。断言 `payload` 是 `None`，并断言 `content` 与 `raw_content` 都等于那段原文（把原文存在一个 `let raw = ...` 里，再和两处比较）。"
+      ],
+      "forbid": [
+        "unwrap()",
+        "expect(",
+        "panic!",
+        "todo!",
+        "unimplemented!",
+        "unsafe",
+        "#[allow",
+        "let _ ="
+      ],
+      "must_contain": [
+        "payload_gate_drops_retired_kinds",
+        "payload_gate_keeps_structured_kinds",
+        "summary_row_keeps_plain_text_verbatim",
+        "parse_messages",
+        "#[test]"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/tests_parse.rs",
+          "anchor": "fn payload_gate_accepts_kind_only",
+          "before": 9,
+          "after": 28
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/helpers_parse.rs",
+          "anchor": "let structured = matches!",
+          "before": 6,
+          "after": 20
+        }
+      ]
+    }
+  ]
+}

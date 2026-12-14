@@ -1,0 +1,50 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J17（清单 #34/#40 的纯函数层）：composer 要加「工具 pill」，空会话要渲染三条可点建议。本卡只落三个可单测的纯函数（mcp_tool_stats / tool_pill_text / empty_session_suggestions）并补单测。composer 与空态的渲染接线、do_send 调用由编排者在 session_render.rs 手写，本卡不碰渲染文件。",
+  "cards": [
+    {
+      "id": "J17",
+      "crate": "apiarist-view",
+      "title": "composer 工具 pill 与空态建议的纯函数",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/helpers_view.rs", "crates/apiarist-view/src/ui/tests_session.rs"],
+      "anchors": ["pub(crate) fn dir_tail(dir: &str) -> String {"],
+      "goal": "在 crates/apiarist-view/src/ui/helpers_view.rs 新增三个纯函数 mcp_tool_stats、tool_pill_text、empty_session_suggestions，并在 crates/apiarist-view/src/ui/tests_session.rs 补三个单测。除此之外不改任何文件、不改任何既有函数、不碰渲染代码。",
+      "facts": [
+        "crates/apiarist-view/src/ui/helpers_view.rs:3 已有 `use serde_json::Value;`，函数签名里可以直接用 `&[Value]`，不要新增 use。",
+        "crates/apiarist-view/src/ui/helpers_view.rs:90 是 `/// 工作目录末段（会话项短名）；空串与纯分隔符返回空串。`，紧跟着第 91 行 `pub(crate) fn dir_tail(dir: &str) -> String {`。新函数插在这两行**上面**。",
+        "内核 `_apiarist/mcp/list` 的返回形态见 crates/apiarist-core/src/mcp/registry/mod.rs:60 的 ServerStatus::to_value：`servers` 数组每个元素只有 `name / transport / enabled / status / era / version / toolCount / excluded / note`，**没有** `tools` 数组；工具数是 `toolCount`（camelCase、数字）。",
+        "crates/apiarist-view/src/ui/tests_session.rs:9-12 是显式 import：`archived_session_count, dir_pill_text, dir_tail, scratch_pill_text, session_meta_line,` 换行 `time_ago, visible_session_groups,`，新函数必须加进这个列表，否则测试编译不过。",
+        "crates/apiarist-view/src/ui/tests_session.rs 最后一个单测是 `fn meta_line_skips_missing_dir_and_time()`，它结尾四行是 `        );`、`    }`、`}`（最后一个是 mod 的收尾）。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/helpers_view.rs 与 crates/apiarist-view/src/ui/tests_session.rs 两个文件。",
+      "blocks_hint": [
+        "块 1（helpers_view.rs）：锚定 `/// 工作目录末段（会话项短名）；空串与纯分隔符返回空串。` 这一行，在它上面插入下面三个函数（含文档注释）与一个空行，dir_tail 及其文档注释一个字都不要动：\n/// MCP 清单统计：`(启用的 server 数, 这些 server 的工具数之和)`。\n/// 只认内核 `_apiarist/mcp/list` 真实给的 `enabled` 与 `toolCount`，未启用的 server 不计。\npub(crate) fn mcp_tool_stats(servers: &[Value]) -> (usize, usize) {\n    let mut online = 0usize;\n    let mut tools = 0usize;\n    for s in servers {\n        if s.get(\"enabled\").and_then(|v| v.as_bool()) != Some(true) {\n            continue;\n        }\n        online += 1;\n        tools += s.get(\"toolCount\").and_then(|v| v.as_u64()).unwrap_or(0) as usize;\n    }\n    (online, tools)\n}\n\n/// composer「工具」pill 的文案：内核给不出内置工具数，只如实写 MCP 侧的数。\npub(crate) fn tool_pill_text(servers: usize, tools: usize) -> String {\n    if servers == 0 {\n        \"工具 · MCP 未接入\".to_string()\n    } else {\n        format!(\"工具 · MCP {tools}（{servers} 个 server）\")\n    }\n}\n\n/// 空会话的三条建议（原型 2959）：没选中会话或已有消息时不给建议。\npub(crate) fn empty_session_suggestions(has_session: bool, has_messages: bool) -> Vec<String> {\n    if !has_session || has_messages {\n        return Vec::new();\n    }\n    [\n        \"总结这个目录的结构\",\n        \"写一个探查脚本并运行\",\n        \"帮我起草一份说明文档\",\n    ]\n    .iter()\n    .map(|s| (*s).to_string())\n    .collect()\n}\n",
+        "块 2（tests_session.rs）：把显式 import 里这两行\n            archived_session_count, dir_pill_text, dir_tail, scratch_pill_text, session_meta_line,\n            time_ago, visible_session_groups,\n整段替换为按字母序排好的三行：\n            archived_session_count, dir_pill_text, dir_tail, empty_session_suggestions,\n            mcp_tool_stats, scratch_pill_text, session_meta_line, time_ago, tool_pill_text,\n            visible_session_groups,\n",
+        "块 3（tests_session.rs）：在文件末尾 `meta_line_skips_missing_dir_and_time` 测试的收尾\n        );\n    }\n}\n处，把最后的 mod 收尾 `}` 之前插入三个单测（即替换成下面这段）：\n        );\n    }\n\n    #[test]\n    fn mcp_tool_stats_only_counts_enabled_servers() {\n        use serde_json::json;\n        let servers = vec![\n            json!({ \"name\": \"fs\", \"enabled\": true, \"toolCount\": 4 }),\n            json!({ \"name\": \"off\", \"enabled\": false, \"toolCount\": 9 }),\n            json!({ \"name\": \"nocount\", \"enabled\": true }),\n        ];\n        assert_eq!(mcp_tool_stats(&servers), (2, 4));\n        assert_eq!(mcp_tool_stats(&[]), (0, 0));\n    }\n\n    #[test]\n    fn tool_pill_text_says_unavailable_when_no_server() {\n        assert_eq!(tool_pill_text(0, 0), \"工具 · MCP 未接入\");\n        assert_eq!(tool_pill_text(1, 0), \"工具 · MCP 0（1 个 server）\");\n        assert_eq!(tool_pill_text(2, 7), \"工具 · MCP 7（2 个 server）\");\n    }\n\n    #[test]\n    fn empty_session_suggestions_gated_by_session_and_messages() {\n        let three = empty_session_suggestions(true, false);\n        assert_eq!(three.len(), 3);\n        assert_eq!(three[0], \"总结这个目录的结构\");\n        assert!(empty_session_suggestions(false, false).is_empty());\n        assert!(empty_session_suggestions(true, true).is_empty());\n    }\n}\n"
+      ],
+      "forbid": [
+        "不要改 dir_tail / dir_pill_text / scratch_pill_text / time_ago / session_meta_line / archived_session_count / visible_session_groups 等既有函数",
+        "不要改 session_render.rs、inspector_data.rs、inspector_caps_page.rs、apiarist_view.rs 等渲染与取数文件（pill 接线由编排者做）",
+        "不要新增依赖；helpers_view.rs 不要新增 use（Value 已经在作用域里）",
+        "生产函数不要 unwrap()/expect()/panic!()（测试里允许）",
+        "不要动既有测试的断言",
+        "不要顺手改格式或重排 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn mcp_tool_stats(servers: &[Value]) -> (usize, usize) {",
+        "pub(crate) fn tool_pill_text(servers: usize, tools: usize) -> String {",
+        "pub(crate) fn empty_session_suggestions(has_session: bool, has_messages: bool) -> Vec<String> {",
+        "fn mcp_tool_stats_only_counts_enabled_servers() {",
+        "fn tool_pill_text_says_unavailable_when_no_server() {",
+        "fn empty_session_suggestions_gated_by_session_and_messages() {"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {"path": "crates/apiarist-view/src/ui/helpers_view.rs", "anchor": "/// 工作目录末段（会话项短名）；空串与纯分隔符返回空串。", "before": 12, "after": 10},
+        {"path": "crates/apiarist-view/src/ui/tests_session.rs", "anchor": "            archived_session_count, dir_pill_text, dir_tail, scratch_pill_text, session_meta_line,", "before": 6, "after": 4},
+        {"path": "crates/apiarist-view/src/ui/tests_session.rs", "anchor": "fn meta_line_skips_missing_dir_and_time() {", "before": 2, "after": 22}
+      ]
+    }
+  ]
+}

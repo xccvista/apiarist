@@ -1,0 +1,38 @@
+{
+  "name": "inspector-tabs",
+  "scene": "session_two",
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "session-s1" },
+    { "op": "assert_selector", "selector": "inspector-tab-assembly", "present": true },
+    { "op": "assert_selector", "selector": "inspector-tab-assets", "present": true },
+    { "op": "assert_selector", "selector": "inspector-tab-changes", "present": true },
+    { "op": "assert_selector", "selector": "inspector-tab-grants", "present": true },
+    { "op": "assert_selector", "selector": "inspector-tab-caps", "present": true },
+
+    { "op": "click", "selector": "inspector-tab-assets" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "assets" },
+    { "op": "dump", "label": "04-inspector-assets", "selectors": [
+      "view-chat", "apiarist-insp-collapse",
+      "inspector-tab-assembly", "inspector-tab-assets", "inspector-tab-changes",
+      "inspector-tab-grants", "inspector-tab-caps"
+    ] },
+
+    { "op": "click", "selector": "inspector-tab-changes" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "changes" },
+
+    { "op": "click", "selector": "inspector-tab-grants" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "grants" },
+
+    { "op": "click", "selector": "inspector-tab-caps" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "caps" },
+
+    { "op": "click", "selector": "inspector-tab-assembly" },
+    { "op": "assert_state", "field": "inspector_tab", "equals": "assembly" },
+    { "op": "dump", "label": "04-inspector-back-assembly", "selectors": [
+      "view-chat", "apiarist-insp-collapse",
+      "inspector-tab-assembly", "inspector-tab-assets", "inspector-tab-changes",
+      "inspector-tab-grants", "inspector-tab-caps"
+    ] }
+  ]
+}

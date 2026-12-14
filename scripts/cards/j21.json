@@ -1,0 +1,51 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 J21（清单 #60 的纯函数层）：消息气泡目前是纯文本（whitespace_normal 把换行也吞掉）。原型 `docs/design/apiarist-ui-prototype.html:2950` 的 fmtRich 只做三件事——行内 `code`、**粗体**、换行。本卡只落一个可单测的纯函数 rich_lines（文本 → 行 → 内联片段）并补单测。渲染接线由编排者在 message_card_simple.rs / message_card_widgets.rs 手写，本卡不碰渲染文件、不引入任何依赖。",
+  "cards": [
+    {
+      "id": "J21",
+      "crate": "apiarist-view",
+      "title": "消息正文最小富文本切分纯函数 rich_lines",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/parse_rich.rs", "crates/apiarist-view/src/ui/tests_parse.rs"],
+      "anchors": ["// ANCHOR:rich_lines"],
+      "goal": "在 crates/apiarist-view/src/ui/parse_rich.rs 用给定的 rich_lines（含两个私有辅助函数）替换掉占位注释 `// ANCHOR:rich_lines`，并在 crates/apiarist-view/src/ui/tests_parse.rs 补两个单测。除此之外不改任何文件：不改文件头部的模块文档注释与 `RichSeg` 枚举定义，不碰任何渲染文件。",
+      "facts": [
+        "crates/apiarist-view/src/ui/parse_rich.rs 是新文件，全文只有模块文档注释、下面这个枚举和一行占位注释；枚举是唯一对外类型，名字与变体不许动：#[derive(Clone, Debug, PartialEq, Eq)] pub(crate) enum RichSeg { Text(String), Code(String), Bold(String), }",
+        "原型口径（docs/design/apiarist-ui-prototype.html:2951）：`fmtRich(t)` 依次做 `esc(t)` → 反引号包裹的串变 code → `**` 包裹的串变粗体 → 换行符变 <br>。**没有**围栏代码块，也**不做嵌套**，本卡同样不做。",
+        "切分规则（单测逐条覆盖，必须完全一致）：① 空串返回空 Vec；② 按换行符分行，若最后一行为空串且行数 >1 则丢掉它（单个尾随换行不额外产生空行），行中间的空行保留成空的一行；③ 行内从左到右扫描，反引号标记长度为 1、粗体标记 `**` 长度为 2，闭合符与开符等长；中间内容为空或找不到闭合符时，把开符的**第一个字符**当普通文本并前移一格继续（所以 `` a ` b ``、`` a `` b ``、`a **b` 全部原样保留）；④ 相邻 Text 片段合并，空 Text 片段不入列；⑤ 先命中的标记优先，标记内部不再解析（反引号里的 `**` 保持原样）。",
+        "crates/apiarist-view/src/ui/tests_parse.rs 是扁平测试文件（没有 mod 包裹），第 5-7 行是 `use crate::ui::helpers_parse::parse_messages;`、`use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};`、`use serde_json::json;`；文件最后一个测试的结尾是 `    assert_eq!(p[\"result\"].as_str(), Some(\"退出码 1\"));` 换行 `}`。",
+        "仓库门禁：单文件 < 300 行、生产代码零 unwrap/expect/panic、`cargo clippy --all-targets -- -D warnings` 零警告。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/parse_rich.rs 与 crates/apiarist-view/src/ui/tests_parse.rs 两个文件。",
+      "blocks_hint": [
+        "块 1（parse_rich.rs）：把占位注释 `// ANCHOR:rich_lines` 整行替换为下面这段代码（三个函数，逐字照抄即可）：\n\n/// 把消息正文切成「行 → 内联片段」：换行符分行，行内解析行内 code 与粗体。\n/// 未闭合的标记按原文保留；正文没有标记时只返回一个 Text 片段，渲染侧据此走纯文本快路径。\npub(crate) fn rich_lines(text: &str) -> Vec<Vec<RichSeg>> {\n    if text.is_empty() {\n        return Vec::new();\n    }\n    let mut lines: Vec<&str> = text.split('\\n').collect();\n    if lines.len() > 1 && lines.last().is_some_and(|line| line.is_empty()) {\n        lines.pop();\n    }\n    lines.iter().map(|line| rich_inline(line)).collect()\n}\n\n/// 单行内联切分：反引号标记长 1、`**` 标记长 2，闭合符与开符等长；\n/// 未闭合（或中间为空）时只把开符的第一个字符退回普通文本，再往后重试。\nfn rich_inline(line: &str) -> Vec<RichSeg> {\n    let chars: Vec<char> = line.chars().collect();\n    let mut out: Vec<RichSeg> = Vec::new();\n    let mut plain = String::new();\n    let mut i = 0usize;\n    while i < chars.len() {\n        let marker_len = if chars[i] == '`' {\n            1usize\n        } else if chars[i] == '*' && chars.get(i + 1) == Some(&'*') {\n            2\n        } else {\n            0\n        };\n        if marker_len == 0 {\n            plain.push(chars[i]);\n            i += 1;\n            continue;\n        }\n        let needle = chars[i];\n        match find_run(&chars, i + marker_len, needle, marker_len) {\n            Some(end) => {\n                let body: String = chars[i + marker_len..end].iter().collect();\n                if body.is_empty() {\n                    plain.push(chars[i]);\n                    i += 1;\n                    continue;\n                }\n                push_plain(&mut out, &mut plain);\n                out.push(if needle == '`' {\n                    RichSeg::Code(body)\n                } else {\n                    RichSeg::Bold(body)\n                });\n                i = end + marker_len;\n            }\n            None => {\n                plain.push(chars[i]);\n                i += 1;\n            }\n        }\n    }\n    push_plain(&mut out, &mut plain);\n    out\n}\n\n/// 从 `from` 起找第一个长度为 `len` 的 `needle` 连续段，返回该段的起始下标。\nfn find_run(chars: &[char], from: usize, needle: char, len: usize) -> Option<usize> {\n    if from + len > chars.len() {\n        return None;\n    }\n    (from..=chars.len() - len).find(|start| chars[*start..*start + len].iter().all(|c| *c == needle))\n}\n\n/// 攒够的普通文本并入最后一个 Text 片段（相邻 Text 合并、空串不入列）。\nfn push_plain(out: &mut Vec<RichSeg>, plain: &mut String) {\n    if plain.is_empty() {\n        return;\n    }\n    match out.last_mut() {\n        Some(RichSeg::Text(t)) => t.push_str(plain),\n        _ => out.push(RichSeg::Text(std::mem::take(plain))),\n    }\n    plain.clear();\n}\n",
+        "块 2（tests_parse.rs）：把这两行 use\nuse crate::ui::parse_tool::{tool_event_payload, tool_row_payload};\nuse serde_json::json;\n替换为（新 import 按字母序排在最前）：\nuse crate::ui::parse_rich::{rich_lines, RichSeg};\nuse crate::ui::parse_tool::{tool_event_payload, tool_row_payload};\nuse serde_json::json;\n",
+        "块 3（tests_parse.rs）：把文件末尾这三行\n    assert_eq!(p[\"result\"].as_str(), Some(\"退出码 1\"));\n}\n替换为下面这段（即在收尾 `}` 之后追加两个测试）：\n    assert_eq!(p[\"result\"].as_str(), Some(\"退出码 1\"));\n}\n\n#[test]\nfn rich_lines_splits_lines_and_inline_marks() {\n    assert_eq!(rich_lines(\"\"), Vec::new());\n    assert_eq!(rich_lines(\"你好\"), vec![vec![RichSeg::Text(\"你好\".into())]]);\n    assert_eq!(\n        rich_lines(\"跑 `cargo test` 看看\"),\n        vec![vec![\n            RichSeg::Text(\"跑 \".into()),\n            RichSeg::Code(\"cargo test\".into()),\n            RichSeg::Text(\" 看看\".into()),\n        ]]\n    );\n    assert_eq!(\n        rich_lines(\"**必须**通过\"),\n        vec![vec![\n            RichSeg::Bold(\"必须\".into()),\n            RichSeg::Text(\"通过\".into()),\n        ]]\n    );\n    assert_eq!(\n        rich_lines(\"`a **b** c`\"),\n        vec![vec![RichSeg::Code(\"a **b** c\".into())]]\n    );\n}\n\n#[test]\nfn rich_lines_keeps_newlines_and_literal_markers() {\n    assert_eq!(\n        rich_lines(\"a\\nb\"),\n        vec![vec![RichSeg::Text(\"a\".into())], vec![RichSeg::Text(\"b\".into())]]\n    );\n    assert_eq!(rich_lines(\"a\\n\"), vec![vec![RichSeg::Text(\"a\".into())]]);\n    assert_eq!(\n        rich_lines(\"a\\n\\nb\"),\n        vec![\n            vec![RichSeg::Text(\"a\".into())],\n            Vec::new(),\n            vec![RichSeg::Text(\"b\".into())],\n        ]\n    );\n    assert_eq!(rich_lines(\"a `b\"), vec![vec![RichSeg::Text(\"a `b\".into())]]);\n    assert_eq!(rich_lines(\"a `` b\"), vec![vec![RichSeg::Text(\"a `` b\".into())]]);\n    assert_eq!(rich_lines(\"a **b\"), vec![vec![RichSeg::Text(\"a **b\".into())]]);\n    assert_eq!(rich_lines(\"a*b\"), vec![vec![RichSeg::Text(\"a*b\".into())]]);\n}\n"
+      ],
+      "forbid": [
+        "不要改 parse_rich.rs 头部的模块文档注释与 `RichSeg` 枚举（渲染侧按这个名字接线）",
+        "不要新增依赖、不要新增 use（std 全路径写 std::mem::take 即可）",
+        "不要做围栏代码块解析，也不要支持嵌套——原型 fmtRich 就没有",
+        "不要碰 message_card_*.rs、session_render.rs、helpers_*.rs、mod.rs 等任何其它文件",
+        "生产函数不要 unwrap()/expect()/panic!()，也不要越界索引（测试里的断言除外）",
+        "不要动 tests_parse.rs 里既有测试的断言",
+        "不要顺手改格式或重排其它 use（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn rich_lines(text: &str) -> Vec<Vec<RichSeg>> {",
+        "fn rich_inline(line: &str) -> Vec<RichSeg> {",
+        "fn find_run(chars: &[char], from: usize, needle: char, len: usize) -> Option<usize> {",
+        "fn rich_lines_splits_lines_and_inline_marks() {",
+        "fn rich_lines_keeps_newlines_and_literal_markers() {",
+        "use crate::ui::parse_rich::{rich_lines, RichSeg};"
+      ],
+      "max_blocks": 3,
+      "read": [
+        {"path": "crates/apiarist-view/src/ui/parse_rich.rs", "anchor": "// ANCHOR:rich_lines", "before": 12, "after": 2},
+        {"path": "crates/apiarist-view/src/ui/tests_parse.rs", "anchor": "use crate::ui::parse_tool::{tool_event_payload, tool_row_payload};", "before": 6, "after": 4},
+        {"path": "crates/apiarist-view/src/ui/tests_parse.rs", "anchor": "    assert_eq!(p[\"result\"].as_str(), Some(\"退出码 1\"));", "before": 4, "after": 4}
+      ]
+    }
+  ]
+}

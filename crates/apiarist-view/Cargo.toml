@@ -1,0 +1,33 @@
+[package]
+name = "apiarist-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "apiarist-view"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+apiarist-core = { path = "../apiarist-core" }
+gpui-kit = "=0.9.0"
+pulldown-cmark.workspace = true
+rfd.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+# GUI 子系统下没有 stdout/stderr，启动失败需要弹框告知用户
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# 无头 UI 测试：直接启用 GPUI 测试平台（TestAppContext / VisualTestContext）。
+# 不走 gpui-kit/test-support，避免其弱特性把 gpui-fast 拉进解析导致 taffy 版本冲突。
+# 2026-12-05 复测：单独启用 gpui-base/test-support 同样冲突（gpui-fast 是它的硬依赖，
+# 要 taffy =0.15.0，锁里是 0.15.1）。上游 ElementSnapshot 语义快照路线在冲突解开前不可用。
+[dev-dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }

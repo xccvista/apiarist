@@ -1,0 +1,76 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷修复。J1（清单 #137）：rail「待确认」徽标从「只看当前选中会话」改成「按会话统计待裁定授权数」。J2（清单 #139）：视图侧授权列表改为以内核返回为准重建，清掉僵尸卡片。",
+  "cards": [
+    {
+      "id": "J1",
+      "crate": "apiarist-view",
+      "title": "rail「待确认」徽标：按会话统计待裁定授权数",
+      "mode": "patch",
+      "files_allow": [
+        "crates/apiarist-view/src/ui/app/context_tool_status.rs"
+      ],
+      "anchors": [
+        "    pub(crate) fn needs_input_count(&self) -> usize {",
+        "        if self.selected.is_some() && !self.permissions.is_empty() {"
+      ],
+      "goal": "把 rail「待确认」徽标的计数从「只看当前选中会话」改成「按会话统计待裁定授权数」：统计 self.permissions 里**去重后的非空 session_id 个数**（跨会话都算）。needs_input_count 的签名与调用点都不许动；本卡只改 crates/apiarist-view/src/ui/app/context_tool_status.rs 这一个文件，并在这同一个文件里新增 2 个单测。",
+      "facts": [
+        "现有实现逐字是：`pub(crate) fn needs_input_count(&self) -> usize {` / `if self.selected.is_some() && !self.permissions.is_empty() {` / `1` / `} else {` / `0` / `}` / `}` —— 只看当前选中会话，最多返回 1。",
+        "新口径：`self.permissions` 里**去重后的非空 session_id 个数**。`self.selected` 不再参与计数（没选中会话也要照常统计）。",
+        "`self.permissions` 的类型是 `Vec<PermissionItem>`；`PermissionItem` 定义在 crates/apiarist-view/src/permission_panel.rs 的 `pub struct PermissionItem`，6 个字段都是 pub(crate)，其中 `session_id: String`。",
+        "返回值只被 crates/apiarist-view/src/ui/render.rs 的 `self.needs_input_count()` 消费，传给 `shell::rail(...)` 的 `needs_input: usize` 参数 —— **签名不许改**，也不许改 render.rs 与 shell/rail.rs。",
+        "**这个文件目前没有 tests 模块**（全文 245 行，末尾是 `note_gen_progress` 的收尾 `}`）。必须在文件末尾**新增** `#[cfg(test)] mod tests { … }`。",
+        "`needs_input_count(&self)` 依赖整个 `ApiaristView`（上百个 GPUI 字段，单测里造不出来），所以必须把计数逻辑抽成**不依赖 self 的自由函数** `pending_session_count`，`needs_input_count` 变成一行 `pending_session_count(&self.permissions)`。自由函数放在文件顶层、`impl ApiaristView {` **之前**。",
+        "需要新增一行 import：`use crate::permission_panel::PermissionItem;`，放在 `use crate::ui::*;` **之前**（同一个 import 组内，rustfmt 要求 permission_panel 排在 ui 前面）。",
+        "去重用全限定的 `std::collections::HashSet`（本文件 `reclaim_text_handles` 里已有 `let live: std::collections::HashSet<&str> = …` 的先例，**不要**再加 import）。",
+        "单测里构造 `PermissionItem` 照抄本仓既有写法，6 个字段全填、不要漏：`PermissionItem { request_id: request_id.into(), session_id: session_id.into(), kind: \"exec\".into(), summary: \"summary\".into(), detail: \"detail\".into(), scope: \"once\".into() }`。",
+        "tests 模块里**只写显式 import**：`use super::pending_session_count;` 与 `use crate::permission_panel::PermissionItem;`。**不要写 `use super::*;`** —— 父模块的 `crate::ui::*` 会把同名 `test` 宏带进 `#[test]` 解析（本仓 end_session.rs 已因此改用显式导入）。",
+        "行数门禁：单文件必须 < 300 行（scripts/check_rs_lines.sh）。本文件现在 245 行，两个块合计约 +42 行；**不要**多写注释或辅助函数，tests 模块只放 1 个 `perm` 构造函数 + 2 个测试。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/app/context_tool_status.rs：(1) 文件顶部 import 区到 `needs_input_count` 收尾 `}` 那一段（现第 6-17 行）；(2) 文件末尾（现第 241-245 行）追加 tests 模块。",
+      "blocks_hint": [
+        "块 1：SEARCH 从 `use crate::ui::*;` 一直逐字抄到 `needs_input_count` 的收尾 `}`（含 `impl ApiaristView {` 与那行 `/// 待确认会话数（rail 徽标与「待确认」计数共用）。` 文档注释）。REPLACE 依次为：新增一行 `use crate::permission_panel::PermissionItem;`（在 `use crate::ui::*;` 之前），保留 `use crate::ui::*;` 与 `use crate::*;`，空行，然后自由函数（带一行文档注释 `/// 按会话统计待裁定授权数：去重后的非空 session_id 个数（跨会话都算）。`），签名 `pub(crate) fn pending_session_count(permissions: &[PermissionItem]) -> usize {`，函数体逐字为 `let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();` / `for p in permissions {` / `if !p.session_id.is_empty() {` / `seen.insert(p.session_id.as_str());` / `}` / `}` / `seen.len()` / `}`；再空行，`impl ApiaristView {` + 原文档注释 + `pub(crate) fn needs_input_count(&self) -> usize {` / `pending_session_count(&self.permissions)` / `}`。",
+        "块 2：SEARCH 抄文件末尾那一段（从 `if secs > 0.2 && chars > 0 {` 那一行到文件最后一个 `}`）。REPLACE = 原文逐字照抄 + 追加 `#[cfg(test)] mod tests { … }`：显式 import 两行、1 个 `fn perm(request_id: &str, session_id: &str) -> PermissionItem`、2 个测试 —— `counts_distinct_sessions_across_all`（`let list = vec![perm(\"r1\", \"s1\"), perm(\"r2\", \"s1\"), perm(\"r3\", \"s2\")];` + `assert_eq!(pending_session_count(&list), 2);`）与 `ignores_empty_list_and_empty_session_id`（`assert_eq!(pending_session_count(&[]), 0);` + `assert_eq!(pending_session_count(&[perm(\"r1\", \"\")]), 0);`）。"
+      ],
+      "forbid": [
+        "不要改 phase_for_session（在 ui/app/session_phase.rs）",
+        "不要改 on_tool_update、context_usage_text、context_layer_rows、reclaim_text_handles、copy_to_clipboard、note_gen_progress",
+        "不要改 render.rs、shell/rail.rs、permission_panel.rs（它们只是被读到的上下文，不在授权文件里）",
+        "不要改 needs_input_count 的签名与返回类型（仍是 `pub(crate) fn needs_input_count(&self) -> usize`）",
+        "不要把 self.selected 留在计数里",
+        "不要新增依赖",
+        "生产代码不要用 unwrap() / expect() / panic!()",
+        "不要用 `use super::*;`",
+        "不要写超过 2 个测试、不要加多余的辅助函数（行数门禁 < 300 行）"
+      ],
+      "must_contain": [
+        "pub(crate) fn pending_session_count(permissions: &[PermissionItem]) -> usize {",
+        "pending_session_count(&self.permissions)",
+        "seen.insert(p.session_id.as_str());",
+        "use crate::permission_panel::PermissionItem;"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/context_tool_status.rs",
+          "anchor": "    pub(crate) fn needs_input_count(&self) -> usize {",
+          "before": 12,
+          "after": 12
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/context_tool_status.rs",
+          "anchor": "            self.status = format!(\"模型生成中… {:.0} 字/秒\", chars as f64 / secs);",
+          "before": 8,
+          "after": 6
+        },
+        {
+          "path": "crates/apiarist-view/src/permission_panel.rs",
+          "anchor": "pub struct PermissionItem {",
+          "before": 6,
+          "after": 30
+        }
+      ]
+    }
+  ]
+}

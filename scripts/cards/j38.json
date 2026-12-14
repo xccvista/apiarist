@@ -1,0 +1,54 @@
+{
+  "batch": "J",
+  "note": "会话 Tab 缺陷 W11 / J38（清单 #47 工具参数「完整 pretty JSON」）：工具卡的 ARGS 现在走 `message_cards.rs::pretty()`，它对 `Value::String(s)` 直接 `s.clone()` 原样吐出。内核把 tool 的 arguments 序列化成了一个 **JSON 字符串**，于是 ARGS 显示成一整行带 `\\\"` 转义的文本。原型 `docs/design/apiarist-ui-prototype.html:2905` 是 `JSON.stringify(m.args, null, 2)`，即缩进 2 空格重排。本卡只修这一个纯函数并补单测。",
+  "cards": [
+    {
+      "id": "J38",
+      "crate": "apiarist-view",
+      "title": "pretty() 对 JSON 字符串做缩进重排（#47 完整 pretty JSON）",
+      "mode": "patch",
+      "files_allow": ["crates/apiarist-view/src/ui/app/message_cards.rs"],
+      "goal": "在 crates/apiarist-view/src/ui/app/message_cards.rs 里新增一个纯函数 `pretty_json_text(&str) -> String`，让 `pretty()` 遇到「内容本身是一段 JSON 文本」的字符串时按缩进 2 空格重排输出；并在测试模块补 3 个单测。除此之外不改任何其它函数。",
+      "facts": [
+        "crates/apiarist-view/src/ui/app/message_cards.rs 第 173-179 行现状（逐字）：\npub(crate) fn pretty(v: Option<&Value>, fallback: &str) -> String {\n    match v {\n        Some(Value::String(s)) => s.clone(),\n        Some(other) => serde_json::to_string_pretty(other).unwrap_or_else(|_| other.to_string()),\n        None => fallback.to_string(),\n    }\n}",
+        "调用方（不要改）：crates/apiarist-view/src/ui/app/message_card_simple.rs:148 `out.push(pre_block(\"ARGS\", &pretty(args, &m.content)));`、:153 `out.push(pre_block(\"RESULT\", &pretty(Some(result), \"\")));`。args 来自内核 `tool_json` 的 `arguments` 字段，多数情况下是一个 JSON 对象被序列化成字符串（形如 `{\"path\":\"/tmp/a\",\"mode\":\"w\"}`）落进 `Value::String`，所以现在 ARGS 是带转义的一整行。",
+        "原型口径（docs/design/apiarist-ui-prototype.html:2905）：`'<pre class=\"code\"><span class=\"k\">ARGS</span>\\n'+esc(JSON.stringify(m.args,null,2))+'</pre>'`——缩进 2 空格。",
+        "文件已 `use serde_json::Value;`（顶部），测试模块已 `use serde_json::json;`，`use super::{clock_text, plan_items, CardKind};` 在测试模块第一行 use。不要新增依赖。",
+        "仓库红线：生产代码零 unwrap()/expect()/panic!()；单文件 < 300 行（本文件现 239 行，改动后必须仍 < 300）；测试只增不减。"
+      ],
+      "where": "只改 crates/apiarist-view/src/ui/app/message_cards.rs 一个文件：pretty() 上方新增一个 pub(crate) 纯函数 + pretty() 内一行改委托 + 测试模块补 3 个用例。",
+      "blocks_hint": [
+        "块 1（把 pretty 整函数替换为「新纯函数 + 改委托后的 pretty」）：\n/// 工具 ARGS / RESULT 的展示重排（#47）：内核把工具参数序列化成 **JSON 字符串**，\n/// 原样吐给前端会是一整行带转义的文本。这里把它解析后按缩进 2 空格重新序列化，\n/// 对齐原型 2905 的 `JSON.stringify(args, null, 2)`。\n/// 只对**对象与数组**动手：标量（`42`、`\"ok\"`）重排后反而看不出原样，\n/// 解析失败更原样返回——展示层不猜内容，也不丢内容。\npub(crate) fn pretty_json_text(s: &str) -> String {\n    let parsed: Value = match serde_json::from_str(s) {\n        Ok(v) => v,\n        Err(_) => return s.to_string(),\n    };\n    match parsed {\n        Value::Object(_) | Value::Array(_) => {\n            serde_json::to_string_pretty(&parsed).unwrap_or_else(|_| s.to_string())\n        }\n        _ => s.to_string(),\n    }\n}\n\npub(crate) fn pretty(v: Option<&Value>, fallback: &str) -> String {\n    match v {\n        Some(Value::String(s)) => pretty_json_text(s),\n        Some(other) => serde_json::to_string_pretty(other).unwrap_or_else(|_| other.to_string()),\n        None => fallback.to_string(),\n    }\n}",
+        "块 2（测试模块补用例，追加在 clock_text 用例之后、测试模块收尾的 `}` 之前）：\n    #[test]\n    fn pretty_json_text_reindents_json_objects() {\n        let out = pretty_json_text(\"{\\\"path\\\":\\\"/tmp/a\\\",\\\"mode\\\":\\\"w\\\"}\");\n        assert!(out.contains('\\n'), \"JSON 对象必须换行缩进：{out}\");\n        assert!(out.contains(\"  \\\"path\\\": \\\"/tmp/a\\\"\"), \"缩进 2 空格：{out}\");\n    }\n\n    #[test]\n    fn pretty_json_text_keeps_non_json_and_scalars() {\n        assert_eq!(pretty_json_text(\"已检索 4 个来源\"), \"已检索 4 个来源\");\n        assert_eq!(pretty_json_text(\"42\"), \"42\");\n        assert_eq!(pretty_json_text(\"\"), \"\");\n    }\n\n    #[test]\n    fn pretty_reindents_string_payload() {\n        let v = json!(\"{\\\"a\\\":1}\");\n        assert_eq!(pretty(Some(&v), \"\"), \"{\\n  \\\"a\\\": 1\\n}\");\n    }\n"
+      ],
+      "forbid": [
+        "不要改 pretty() 的签名与调用方（message_card_simple.rs 等一律不碰）",
+        "不要动 message_cards.rs 里的其它函数（plan_items / clock_text / CardKind 等）",
+        "不要改测试模块已有的 3 个用例，只允许追加新用例",
+        "不要新增依赖、不要改 use 语句（serde_json 已在文件里）",
+        "不要引入 unwrap()/expect()/panic!()/unsafe",
+        "不要顺手重排格式（改完由仓库统一跑 cargo fmt --all）"
+      ],
+      "must_contain": [
+        "pub(crate) fn pretty_json_text(s: &str) -> String {",
+        "Some(Value::String(s)) => pretty_json_text(s),",
+        "fn pretty_reindents_string_payload()"
+      ],
+      "max_blocks": 2,
+      "read": [
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_cards.rs",
+          "anchor": "pub(crate) fn pretty(v: Option<&Value>, fallback: &str) -> String {",
+          "before": 6,
+          "after": 14
+        },
+        {
+          "path": "crates/apiarist-view/src/ui/app/message_cards.rs",
+          "anchor": "fn clock_text_handles_common_formats()",
+          "before": 2,
+          "after": 8
+        }
+      ]
+    }
+  ]
+}

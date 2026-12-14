@@ -1,0 +1,62 @@
+{
+  "cards": [
+    {
+      "card": "内核 J63",
+      "id": "J63",
+      "title": "approval 卡截止时刻与终态帧档位的单测（#50①）",
+      "goal": "锁住两条内核契约：会话流 approval 卡的 payload 一定带 `expiresAt`（epoch 毫秒）且**终态改写只换 status、不许丢 `expiresAt`**；`permission/resolved` 帧一定带 `status`（视图据此把卡片落档，不必自己猜）。",
+      "facts": [
+        "`crates/apiarist-core/src/permission/approval_card.rs` 里的方法**逐字**是 `pub(crate) fn card_payload(&self, status: &str, expires_at_ms: i64) -> Value` 与 `pub(crate) fn record_card(&self, store: &Store, expires_at_ms: i64)`。`card_payload` 产出的对象**恰好 8 个键**：`requestId` `sessionId` `kind` `status` `summary` `detail` `scope` `expiresAt`。`expiresAt` 就是入参 `expires_at_ms` 原样落进去的 i64。",
+        "落库路径：`record_card` 把 `card_payload(\"pending\", expires_at_ms)` 序列化进 `messages.content`；终态改写走 `PermissionRequest::resolve_card_by_request_id(request_id, store, status)`，它底层只 patch payload 的 `status` 一个键，其它键（含 `expiresAt`）原样保留。",
+        "测试文件 `crates/apiarist-core/src/permission/tests_card.rs` 已备好的东西（**照用，别重造**）：`const EXPIRES_MS: i64 = 1_800_000_000_000;`、`fn store_with_session() -> (std::path::PathBuf, Arc<Store>, String)`、`fn req(id: &str, session_id: &str) -> PermissionRequest`（`kind` 是 `\"fs\"`、`detail` 是 `\"/etc/hosts\"`）、`fn card_status(store: &Store, session_id: &str) -> String`（内部断言会话里只有一张 approval 卡并解析 `content`）。文件顶部已有 `use super::*;` 与 `use crate::state::{PermissionRequestInput, Store};`。",
+        "已有用例里改终态的调用形状**逐字**是 `PermissionRequest::resolve_card_by_request_id(\"req-card-1\", &store, card_status_of(Decision::AllowSession));`——第三个参数也可以直接传 `CARD_TIMEOUT`（`pub(crate) const CARD_TIMEOUT: &str = \"timeout\";`，经 `permission/mod.rs` 的 `pub(crate) use approval_card::*;` 已在 `use super::*` 里可见）。",
+        "测试文件 `crates/apiarist-core/src/permission/tests_notify.rs` 里帧构造函数**逐字**是 `pub(crate) fn resolved_frame(request_id: &str, reason: &str, status: &str) -> String`（在 `permission/notify.rs`），产出的 JSON 形如 `{\"jsonrpc\":\"2.0\",\"method\":\"permission/resolved\",\"params\":{\"requestId\":...,\"reason\":...,\"status\":...}}`。该文件顶部已有 `use super::*;`。",
+        "`tests_notify.rs` 里已有一条 `resolved_frame_is_a_jsonrpc_notification`（断言了 `jsonrpc`/`method`/无 `id`/`params.requestId`/`params.reason`，但**没有**断言 `params.status`）——**不要动它，也不要重复它**，本卡新增的用例专测 `status` 以及「档位随裁定变化」。"
+      ],
+      "where": "两个文件各加测试，不要新增文件：① `crates/apiarist-core/src/permission/tests_card.rs`（模块顶层追加 `#[test]` 与一个读 content 的辅助函数，追加到文件末尾）；② `crates/apiarist-core/src/permission/tests_notify.rs`（追加到 `mod tests { ... }` 内、收尾 `}` 之前）。",
+      "blocks_hint": [
+        "块①（`tests_card.rs`）：先加一个辅助函数 `fn card_json(store: &Store, session_id: &str) -> serde_json::Value`——照 `card_status` 的写法取会话里唯一的 approval 卡片行（`store.list_messages(session_id, None).unwrap()` 后按 `m.kind == \"approval\"` 过滤，断言只剩 1 条），把 `content` 解析成 `serde_json::Value` 返回。不要改 `card_status`。",
+        "块①续：再加 **2 个** `#[test]`：",
+        "  · `card_payload_carries_expiry_and_exact_keys`：`let r = req(\"req-expiry\", \"s-any\");`（不落库，直接测纯方法）后 `let p = r.card_payload(\"pending\", EXPIRES_MS);`。断言 `p[\"expiresAt\"].as_i64() == Some(EXPIRES_MS)`（中文说明：截止时刻必须由内核写进卡片）；断言 `p[\"status\"] == \"pending\"`。键集断言**照抄下面这段**（`serde_json::Map` 按键排序，所以期望值必须是**已排序**的字面量，别按语义顺序写）：\n        `let keys: Vec<&str> = p.as_object().expect(\"卡片 payload 必须是对象\").keys().map(String::as_str).collect();`\n        `assert_eq!(keys, vec![\"detail\", \"expiresAt\", \"kind\", \"requestId\", \"scope\", \"sessionId\", \"status\", \"summary\"], \"卡片字段名是视图渲染的契约，多一个少一个都算违约\");`\n        这 8 个键就是全部，顺序**已按字典序写好**，不要重排。",
+        "  · `record_card_keeps_expiry_across_terminal_rewrite`：`let (dir, store, sid) = store_with_session();` → `let r = req(\"req-card-4\", &sid); r.record_card(&store, EXPIRES_MS);` → `assert_eq!(card_json(&store, &sid)[\"expiresAt\"].as_i64(), Some(EXPIRES_MS), \"pending 卡要带截止时刻\")`；再 `PermissionRequest::resolve_card_by_request_id(\"req-card-4\", &store, CARD_TIMEOUT);` → 断言 `card_status(&store, &sid) == \"timeout\"` **且** `card_json(&store, &sid)[\"expiresAt\"].as_i64() == Some(EXPIRES_MS)`（中文说明：终态改写只换档位，不许把截止时刻抹掉）；收尾 `std::fs::remove_dir_all(&dir).ok();`。",
+        "块②（`tests_notify.rs`）：加 **1 个** `#[test] fn resolved_frame_carries_card_status`：先 `let frame = resolved_frame(\"req-9\", \"timeout\", \"timeout\");` 再 `let v: serde_json::Value = serde_json::from_str(&frame).unwrap();`，断言 `v[\"method\"] == \"permission/resolved\"`、`v[\"params\"][\"requestId\"] == \"req-9\"`、`v[\"params\"][\"reason\"] == \"timeout\"`、`v[\"params\"][\"status\"] == \"timeout\"`；再 `let frame2 = resolved_frame(\"req-9\", \"resolved\", \"once\");` 解析后断言 `reason == \"resolved\"` 且 `status == \"once\"`（中文说明：裁定后的帧要带上该落哪一档，视图不必自己猜）。",
+        "断言带中文说明。测试内允许 `unwrap()`（生产代码才禁）。自由函数**不得**写进 `impl` 块。"
+      ],
+      "forbid": [
+        "禁止改动任何生产代码：`approval_card.rs`、`ask.rs`、`notify.rs`、`grants.rs` 全都不许碰，本卡只加测试。",
+        "禁止改动或删除已有用例（含 `card_status` 辅助函数、`resolved_frame_is_a_jsonrpc_notification`、`tests_card.rs` 里已有的 3 个测试）。",
+        "禁止新增测试文件、禁止新增依赖、禁止 `#[allow(...)]`。",
+        "禁止把键集断言的期望字面量重排成「语义顺序」（`expiresAt` 开头是错的）——`serde_json::Map` 是有序的，期望值必须是**字典序**那一份。",
+        "禁止在测试里调用 `chrono::Utc::now()` 或读系统时间——截止时刻一律用常量 `EXPIRES_MS`。"
+      ],
+      "must_contain": [
+        "fn card_payload_carries_expiry_and_exact_keys",
+        "fn record_card_keeps_expiry_across_terminal_rewrite",
+        "fn resolved_frame_carries_card_status"
+      ],
+      "read": [
+        {
+          "path": "crates/apiarist-core/src/permission/approval_card.rs",
+          "anchor": "pub(crate) fn card_payload",
+          "lines": 22
+        },
+        {
+          "path": "crates/apiarist-core/src/permission/tests_card.rs",
+          "anchor": "fn card_status(store: &Store, session_id: &str)",
+          "lines": 20
+        },
+        {
+          "path": "crates/apiarist-core/src/permission/tests_notify.rs",
+          "anchor": "fn resolved_frame_is_a_jsonrpc_notification",
+          "lines": 14
+        }
+      ],
+      "files_allow": [
+        "crates/apiarist-core/src/permission/tests_card.rs",
+        "crates/apiarist-core/src/permission/tests_notify.rs"
+      ],
+      "crate": "apiarist-core",
+      "mode": "patch"
+    }
+  ]
+}
