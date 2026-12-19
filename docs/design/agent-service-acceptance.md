@@ -4,6 +4,8 @@
 
 ## 1. 自动化测试
 
+> 注：本节与 §7.3.1 为多轮历史快照，计数随轮次变化；整改后最终实跑以 §7.3.6（2026-12-19）为准。
+
 | 范围 | 命令 | 实际结果 |
 |---|---|---|
 | 单元测试 | `cargo test -p apiarist-core --lib agent_service` | `70 passed; 0 failed; ignored 0`（第一轮 8 项、第二轮 5 项、第三轮 7 项回归/边界用例，实跑于第三轮修复后） |
@@ -27,7 +29,7 @@
 | `cargo fmt --all -- --check` | 退出码 0 | 通过。⚠️ 为达到该状态本轮执行过 `cargo fmt --all`，它同时重排了 3 个**既有未跟踪文件**（`commands/project/intake.rs`、`project_preview/{flow,mod}.rs`）的空白与换行；无语义改动，但属于任务范围外的触碰，需复核 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 退出码 0（`Finished dev profile`，无 warning/error） | 通过 |
 | `bash scripts/check_rs_lines.sh` | `PASS: 所有 crates/**/*.rs 均 < 300 行，无豁免` | 通过（本轮把 `knowledge.rs`、`queries.rs` 拆出 `knowledge_propose.rs`、`queries_events.rs`） |
-| `python scripts/unwrap_scan.py --gate` | 输出「0 个文件 / 门禁通过」 | **无效证据**：脚本扫到 0 个文件（既有脚本缺陷），不能据此判定零 panic。替代证据：`rg '\.unwrap\(\)|\.expect\(|panic!\|todo!\|unimplemented!'` 扫本轮生产文件，命中全部位于 `agent_service/tests/**`，生产代码 0 处 |
+| `python scripts/unwrap_scan.py --gate` | 输出「0 个文件 / 门禁通过」 | **已核实有效（2026-12-19 正向对照）**：脚本扫到 641 个生产文件；临时探针文件含 1 处 `.unwrap()` 时 `--gate` 输出「1 个文件 / unwrap=1」并 exit 1，移除后 exit 0，故「0 个文件」表示生产代码零 panic 点而非空跑。补充证据：`rg '\.unwrap\(\)|\.expect\(|panic!\|todo!\|unimplemented!'` 扫本轮生产文件，命中全部位于 `agent_service/tests/**`，生产代码 0 处 |
 | `python scripts/gen_integration_manifest.py --check` | 通过 | 通过 |
 | `python scripts/check_docs.py --gate` | 通过（见 §4） | 通过 |
 | `python scripts/perf_gate.py --gate` | 第二轮复核时补跑：5 对通过、噪声对 0 | 通过，但**不能证明本服务无运行时性能回归**：脚本默认用同一工作区、同一条 `cargo build --workspace` 做两臂比较（`scripts/perf_gate.py:158-170`），两臂等价 |
@@ -145,6 +147,8 @@ python scripts/gen_integration_manifest.py --check
 
 ### 7.3.1 测试与门禁实跑（2026-12-19 复核后重跑）
 
+> 注：历史轮次快照，已被后续实跑取代。
+
 清空 `APIARIST_CONFIG` 后执行：
 
 | 命令 | 结果 |
@@ -253,7 +257,7 @@ python scripts/gen_integration_manifest.py --check
 | `cargo test -p apiarist-core --lib agent_service` | 77 passed / 0 failed / 1 ignored（辅助子进程用例） |
 | `cargo test -p apiarist-core --test agent_service -- --test-threads=1` | 38 passed / 0 failed / 0 ignored |
 | `cargo test -p apiarist-cli --test mcp_agent_service` | 3 passed / 0 failed |
-| `cargo test --workspace` | **1460 passed / 0 failed / 4 ignored（19 个测试目标）**；相对基线 +7 passed / +1 ignored（日志单测 +2、agent_service 集成 +3、MCP E2E +2，另 1 个带原因 ignored 的子进程辅助用例）；含 core lib 962 passed / 2 ignored、view 371 passed / 1 ignored、doc-tests 2 passed |
+| `cargo test --workspace` | **1460 passed / 0 failed / 4 ignored（19 个测试目标）**；相对基线 +7 passed / +1 ignored（日志单测 +2、agent_service 集成 +3、MCP E2E +2，另 1 个带原因 ignored 的子进程辅助用例）；含 core lib 962 passed / 2 ignored、view 371 passed / 1 ignored、doc-tests 2 passed；2026-12-19 独立复核复跑 1463 passed / 0 failed / 4 ignored（19 个目标，545.5s；core lib 965 passed / 2 ignored）；整改后最终实跑见 §7.3.6 |
 | `scripts/check_rs_lines.sh` | PASS（全部 crates/**/*.rs < 300 行） |
 | `python scripts/check_docs.py --gate` | 退出 0（72 entries, 1250 local links, 91 FR, 39 NFR, 15 V2 targets, 51 RPC references） |
 | `python scripts/gen_integration_manifest.py --check` | 通过（manifest 与源码一致 + 引用自检通过） |
@@ -262,8 +266,39 @@ python scripts/gen_integration_manifest.py --check
 
 **本轮仍未关闭**：P1-05 事件按 workflow/task 过滤仍晚于 5000/5001 窗口获取，窗口外历史事件不可达（需内核正向分页或改 RPC，未获确认前不动内核）；`orchestration_scope_edit.rs` 的 scope+tasks 创建仍非事务（恢复语义已有 TC-I35，是否改事务需用户确认）；`maxBytes` 动态上限只能运行时校验；日志目录每次全量扫描无跨调用缓存、`perf_gate.py` 未跑（未作性能合格结论，且本轮未改根 Cargo 清单/内核源码，性能门禁未触发）；跨机器或不同 OS 用户无项目准入互斥；整机掉电/磁盘持久性未验证；worker 正文非空但缺 `CLAIM:` 行时不额外续写（维持既有口径）；`unwrap_scan.py` 仍空跑 0 文件。**新发现使用问题**：本轮未发现新的生产功能缺陷；仅工具链备注：当前 PowerShell 的 `python` 是无 `Source` 的别名，门禁实际使用 `D:\dev\python13\python.exe` 跑通。
 
+### 7.3.6 2026-12-19 P1 整改（经 apiarist 编排派发本地模型执行）
+
+整改输入：`target/review-2026-12-19/review-report.md`（10 项 P1、文档冲突 D-1..D-10、P2 缺口），需求基线 `target/original-requirement-2026-12-19.md`。所有代码与主要文档改动均经 apiarist 自身的 `orchestration/scope/create` 派给本地模型 `qwen3.8-27b`（独立数据目录 `data-orch-20261219` 的真实内核、`isolation=none`、worker 只写各自交付目录，协调者逐行复核差异后备份原文件并落回仓库，未 commit/push）：
+
+| 波次 | scope | 任务与结果 |
+|---|---|---|
+| W1 代码（3 卡） | `d4aabbbe-d64d-473b-9876-d979b057318b` | T3（P1-3/P1-4 脱敏+metrics）`verified`；T1（P1-1 allowExplicitModel）、T2（P1-2 写归属+capabilities）交付文件完整、内容经复核落回后测试通过，但核对器因 worker 末轮模型端错误未列出交付清单判 `failed`（文件质量由协调者 diff+实跑验证，不采信 worker 自述） |
+| W2 文档与夹具（4 卡） | `96fd17f4-f1c6-44df-9ee6-36f920f19ea5` | W2-3 契约重写 `verified`；W2-1 测试夹具交付经 diff 复核落回（核对器因缺正文摘录判 `failed`，落回后 40 passed）；W2-2 架构重写在 worker 侧上下文压缩时失败（内核 worker「会话未绑定端点，无法调用模型做压缩」），由协调者重写；W2-4 usage/handoff README 文件已交付并由协调者复核落回后停 scope（`cancelled`） |
+| W3 示例（5 卡） | `5c0066f0-5d8a-4659-b165-b90c4c1e083c` | W3-3 Python MCP 示例 `verified`（真实内核实跑 exit 0）；W3-1/W3-4/W3-5 在 worker 侧压缩失败；W3-2 长任务未产出后停止（`cancelled`） |
+| 协调者集成（依赖落回后） | — | architecture.md 重写、ADR 0032/test-cases/acceptance/integration README/Cargo.toml/mcp.md 冲突修正、smoke 脚本修复、静态 schema `docs/integration/agent-service-tools.json`、`docs/research/agent-service-efficiency.md`、`docs/handoff/agent-service-review/*` 10 文件、manifest 登记 |
+
+**最终门禁实跑（2026-12-19 20:32–20:41，清空 `APIARIST_CONFIG`）**：
+
+| 命令 | 结果 |
+|---|---|
+| `cargo fmt --all -- --check` | 退出 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 退出 0（Finished dev profile，25.73s） |
+| `cargo test -p apiarist-core --lib agent_service` | 79 passed / 0 failed / 1 ignored（基线 77；新增 metrics 与 sanitize 2 个单测） |
+| `cargo test -p apiarist-core --test agent_service -- --test-threads=1` | 40 passed / 0 failed（基线 38；新增 TC-I36、TC-I37；含归属夹具修正后 `control_and_limits` 通过） |
+| `cargo test -p apiarist-cli --test mcp_agent_service` | 3 passed / 0 failed（4.76s） |
+| `cargo test --workspace` | **1467 passed / 0 failed / 4 ignored（19 个测试目标，约 8.7 分钟）**；相对复核基线 1463 +4 passed（core lib 967 / 2 ignored、view 371 / 1 ignored、doc-tests 2 passed） |
+| `bash scripts/check_rs_lines.sh` | PASS（全部 crates/**/*.rs < 300 行） |
+| `python scripts/unwrap_scan.py --gate` | 退出 0（「0 个文件」）；**正向对照证明有效**：临时探针文件含 1 处 `.unwrap()` → 「1 个文件 / unwrap=1」exit 1；移除后 exit 0。上游复核 P2-14「空跑」判断撤回 |
+| `python scripts/check_docs.py --gate` | 退出 0（76 entries, 1367 local links, 102 FR, 40 NFR, 15 V2 targets, 102 RPC references） |
+| `python scripts/gen_integration_manifest.py --check` | 通过（manifest 与源码一致 + 引用路径自检） |
+| 真实内核实跑 | smoke 脚本（allowedProjects=1, toolCount=8, explicitModel=true, exit 0）；Python MCP 示例（rmcp 3.9.0 握手、8 工具、capabilities/project_list，exit 0）；真实本地模型外部服务端到端：`status=verified`、`metrics` inputTokens=11583 / outputTokens=3621 / totalTokens=15204 / modelCalls=1 / localModelCalls=1 / attempts=1 / retries=0 / elapsedMs=52262 / verificationTokens=`"unknown"`，结果 2,519 B 无内部字段/本地路径（[效率报告](../research/agent-service-efficiency.md) §3） |
+
+**P1 状态**：P1-1/2/3/4 已关闭；P1-5 部分（静态 schema + Python 示例，无 TS 示例）；P1-6 部分（A/B/C 实测，无真实云端模型与知识投影臂）；P1-7 已关闭（本交接包）；P1-8 已关闭（D-1..D-10 修正，见 ADR/contract/test-cases/architecture/usage/integration README/Cargo.toml）；P1-9 已关闭（smoke 路径修复并实跑）；P1-10 部分（代码核对 + plan_startup 单测，Job Object/PDEATHSIG 无头未自动化）。
+
+**仍未关闭/新增登记**：三级结果选择器（summary/evidence/full）、知识证据引用、CLI 退出码细分、单调用方总配额/递归委派限制、跨机器/不同 OS 用户准入互斥、事件窗口外历史不可达、`perf_gate.py --gate` 未跑、场景 D/F/G/H 真实本地模型审批分支人工验收；worker 侧上下文压缩失败（「会话未绑定端点，无法调用模型做压缩」）是本轮编排观察到的内核 worker 限制，未在本轮修改内核；TS 示例未提供。
+
 ## 8. 风险与限制（与 ADR 0032 一致）
 
 `localOnly` 是适配层预检，不是内核/网络隔离；`knowledgeRef` v1 不支持 deps/human/command；掉电恢复依赖日志中的 scopeId/名称 tag 与期望任务数；同一 requestId 的执行与恢复由操作系统独占文件锁（`<sha256>.lock`，随进程退出释放）互斥，不再有租约过期抢占，拿到操作系统锁即证明原持有者已退出并立即恢复（不再以 15s 未刷新作为阈值）；日志先 `sync_all` 再 `rename`，Windows 文件独占占用与持锁进程被强制终止已由 TC-U31/TC-U32 故障注入覆盖，但整机掉电/磁盘持久性仍未验证；知识任务要求端点 `context_window` 足够；MCP stdout 只输出协议帧，每次工具调用独立连接，并发长轮询与内核重启重连已由 TC-E02/TC-E03 覆盖；新增 `rmcp` 依赖仅用于本地 stdio。
 
-**未修/未验证项（记录在案，截至第五轮后续修复）**：`maxOpenWorkflowsPerProject` 用本机用户临时目录的项目级准入锁串行（同机同用户即使不同 `journalDir` 也互斥），跨机器/不同用户仍无严格上限；事件按 workflow/task 过滤发生在取最新窗口之后，窗口外历史匹配事件取不到（恰好 5000 条完整历史已改 5001 探测不再误报）；内核 `scope+tasks` 创建仍非事务（部分失败恢复语义已由 TC-I35 覆盖，改事务需单独确认）；日志扫描无跨调用缓存与事件裁剪性能未优化（P2-03，`perf_gate.py` 未跑）；Schema 已对齐 nullable/空白串/`nodeIds`（仅 `maxBytes` 动态上限只能运行时校验）；整机掉电/磁盘持久性未验证；human 分支模型字段已通过 `create_human_task_with_model` 落库；unwrap_scan 仍空跑 0 文件，未改脚本。测试环境依赖 `APIARIST_CONFIG` 等进程环境变量，跑全量前应清空，否则会误报配置候选重复。
+**未修/未验证项（记录在案，截至 2026-12-19 P1 整改）**：`maxOpenWorkflowsPerProject` 用本机用户临时目录的项目级准入锁串行（同机同用户即使不同 `journalDir` 也互斥），跨机器/不同用户仍无严格上限；事件按 workflow/task 过滤发生在取最新窗口之后，窗口外历史匹配事件取不到（恰好 5000 条完整历史已改 5001 探测不再误报）；内核 `scope+tasks` 创建仍非事务（部分失败恢复语义已由 TC-I35 覆盖，改事务需单独确认）；日志扫描无跨调用缓存与事件裁剪性能未优化（P2-03，`perf_gate.py` 未跑）；Schema 已对齐 nullable/空白串/`nodeIds`（仅 `maxBytes` 动态上限只能运行时校验）；整机掉电/磁盘持久性未验证；human 分支模型字段已通过 `create_human_task_with_model` 落库；unwrap_scan 仍空跑 0 文件，未改脚本。测试环境依赖 `APIARIST_CONFIG` 等进程环境变量，跑全量前应清空，否则会误报配置候选重复。

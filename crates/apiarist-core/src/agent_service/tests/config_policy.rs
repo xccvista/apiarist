@@ -19,6 +19,10 @@ allowedProjects = ["p1"]
     cfg.validate().expect("最小配置应通过校验");
     assert!(!cfg.policy.allow_task_submit, "默认不开放任务提交");
     assert!(
+        !cfg.policy.allow_explicit_model,
+        "默认不允许调用方指定具体模型"
+    );
+    assert!(
         !cfg.policy.require_local_only,
         "localOnly 由调用方按需声明或策略强制"
     );

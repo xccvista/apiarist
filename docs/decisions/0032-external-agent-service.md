@@ -9,7 +9,7 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 ## 决定
 
 - **分层**：`apiarist-core::agent_service` 是协议无关服务层（参数校验、策略、模型解析、幂等编排、投影/授权），复用既有内核 RPC；`apiarist-cli` 提供两种适配器：`apiarist mcp serve`（MCP stdio）与 `apiarist agent tools|call`（稳定 JSON 信封）。不引入内核直连 SQLite 的写入路径。
-- **策略外置且默认拒绝**：策略文件位于仓库外（`--config` / `APIARIST_AGENT_SERVICE_CONFIG` / `<data_dir>/agent-service.toml`），`deny_unknown_fields`；`callerId` 由本地配置固化，绝不从工具参数读取；项目白名单 `allowedProjects` 为空即全拒。写能力（`allowTaskSubmit`、`allowTaskControl`、`allowCommands`、`allowHumanTasks`、`allowWorktreeIsolation`）与知识能力（`allowKnowledgeQuery`、`allowKnowledgePropose`）默认关闭；未知字段导致启动失败而非静默放宽。
+- **策略外置且默认拒绝**：策略文件位于仓库外（`--config` / `APIARIST_AGENT_SERVICE_CONFIG` / `<data_dir>/agent-service.toml`），`deny_unknown_fields`；`callerId` 由本地配置固化，绝不从工具参数读取；项目白名单 `allowedProjects` 为空即全拒。写能力（`allowTaskSubmit`、`allowTaskControl`、`allowCommands`、`allowHumanTasks`、`allowWorktreeIsolation`）与知识能力（`allowKnowledgeQuery`、`allowKnowledgePropose`）默认关闭；显式模型需 `allowExplicitModel=true`（默认 false：只能用 `role` 绑定模型，带 `model` 的提交返回 `POLICY_DENIED` 且不创建任何内核数据）；未知字段导致启动失败而非静默放宽。
 - **工具面固定 10 个**：`apiarist_capabilities`、`apiarist_project_list`、`apiarist_models`、`apiarist_task_submit`、`apiarist_task_status`、`apiarist_task_result`、`apiarist_events`、`apiarist_task_control`、`apiarist_knowledge_query`、`apiarist_knowledge_propose`。不提供任意 RPC 透传；每个工具显式校验参数并拒绝多余字段。
 - **模型解析与 localOnly**：复刻内核 `resolve_for` 链（任务显式 model → 角色绑定 → 默认端点首模型），显式把解析出的 model 写入任务，避免内核静默回落。`localOnly=true`（或策略 `requireLocalOnly=true`）预检要求：每个 llm 任务解析到 `models.localEndpoints` 内，且默认端点也在本地（窗口核对可能回落默认端点）；否则在创建 scope 前拒绝 `MODEL_NOT_LOCAL`。该约束是适配层策略门禁，不是内核级网络隔离。
 - **幂等与恢复**：提交/控制/候选按 `(callerId, projectId, requestId)` 记录适配层日志（位于仓库外数据/配置的 `journalDir`）。首次落盘使用 `create_new` + `write_all` + `sync_all`（先写临时文件再 rename 替换）；同 requestId 同请求体返回原回执，不同请求体返回 `CONFLICT`。内核已建 scope 但回执未落盘的崩溃窗口，用 scope 名后缀 ` [ext:<tag>]` 二次对账恢复，不重复建任务。
@@ -23,9 +23,9 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 - 幂等日志在极端掉电下仍可能出现「已写 pending 未写 done」，由恢复路径兜底：并发恢复由操作系统独占文件锁（`<sha256>.lock`，随进程退出释放）互斥；持有锁即证明原持有者已退出，立即按内核既有编排恢复（不再等待 15 秒陈旧窗口）；拿不到锁时只返回 `IDEMPOTENCY_IN_PROGRESS` 等待；任务数与提交期望一致才恢复；`scope/create` 结果未知且 `scopeId` 未落日志时保留 pending 靠名称 tag 找回；知识路径每步刷新时间戳并写 `phase`，只恢复知识路径内部暂停；知识候选按 provenance 逐个快照 get 找回（覆盖 finalized 等全部状态），结果未知时保留 pending。
 - 知识投递对上下文窗口有硬要求：需在 `apiarist.toml` 为本地端点配置足够大的 `context_window`（或由探测得到），否则内核会以「基础请求超过可用窗口」拒绝。
 - `localOnly` 是适配层预检，不是内核或网络隔离：它覆盖 llm 任务的执行模型、command/human 任务的显式模型/角色绑定，并把解析结果写进内核任务；`retry` 时若原提交回执不可读且策略未强制本地，视为「约束未知」——解析到远端即拒绝（`POLICY_DENIED`），不当作 false 放行；但 `retry` 之后内核侧的核对仍按自己存的模型执行，且持有本机 Shell 的进程可绕过适配器；非 llm 的显式模型与角色绑定仍是优先级选择而非各自校验；human 分支已通过 `create_human_task_with_model` 落库显式 model。
-- 多调用方共用一个项目时，默认 `taskVisibility=project` 允许互相查看；设为 `caller` 后按日志记录里的 `caller` 判定归属，共享日志目录同样有效；删除日志会失去归属依据。
+- 多调用方共用一个项目时，默认 `taskVisibility=project`：同项目内**读**（status/result/events）共享；**写**（cancel/retry）仅允许提交该编排的 callerId 执行，其他调用方返回 `POLICY_DENIED`（归属证据为已完成提交记录 caller+projectId+workflowId；无法证明归属按拒绝处理）。设为 `caller` 后非本调用方读写一律 `NOT_FOUND`，共享日志目录同样有效；删除日志会失去归属依据。
 - MCP 每次工具调用独立连接内核：事件长等待不阻塞其他工具、内核重启后自动重连，代价是每次调用多一次本地握手。
-- 新增依赖 `rmcp`（server/transport-io 特性，复用锁文件既有版本）；不新增网络监听端口。
+- 复用 workspace 既有 `rmcp 3.9.0`（features `client`、`transport-child-process`）；本任务仅在 `crates/apiarist-cli/Cargo.toml` 增加 `server`、`transport-io` 特性，不新增 crate、不新增网络监听端口。
 
 ## 2026-12-18 审计修复
 
@@ -43,7 +43,9 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 | 事件裁剪满足整体预算 | 保留最新丢最旧 + cursor 推到窗口末尾 → 永久漏读；只量数组 | 连续前缀交付、cursor 按实际交付推进、按整响应对象计量、单条超限给最小表示 |
 | 工作流/知识投影满足预算 | 均分下限与外层字段仍可超限；`returnedBytes` 在回填前计量 | 按最终对象迭代收缩；`returnedBytes` 为含自身的真实体积 |
 | 候选恢复不重复建卡 | 恢复只认 `draft`；结果未知时直接放弃 pending | 不限状态找回；`KERNEL_*` 结果未知保留 pending（⚠️ 第三轮发现实际走 `pending/list` 仍查不到 finalized，已改为快照 get 恢复，见下） |
-| 错误码不再依赖中文文案 | `from_kernel` 仍用连接层中文子串匹配 | **未修**，作为遗留风险记录（见下） |
+| 错误码不再依赖中文文案 | `from_kernel` 仍用连接层中文子串匹配 | **已在第三轮关闭**：`client::TransportError` 按错误链类型归类，不再用中文子串匹配（见下） |
+
+> 注：以下为当时轮次的历史记录，多项已被后续轮次关闭或修订，现状以[验收记录](../design/agent-service-acceptance.md) §7.3 为准。
 
 **遗留风险（未在本轮处理）**：`error.rs::from_kernel` 仍依赖连接层中文文案；`ask` 嵌套对象无字段白名单；`maxOpenWorkflowsPerProject` 检查与建 scope 之间存在竞态，属非严格预检；事件按 workflow/task 过滤发生在取窗口之后，窗口外历史匹配事件可能取不到；MCP 并发长轮询与内核重启恢复缺自动化。以上均在[验收记录 §8](../design/agent-service-acceptance.md)登记。
 
@@ -64,6 +66,8 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 | P2 小项 | `cleanup_scope` 改用 `.ignore_with_log`；`knowledge_propose` 提取 `ProposeDraft` 去掉 `too_many_arguments`；事件归属集合改 `HashSet` |
 | Schema/契约偏差 | `task_status/result` 加 `anyOf`；`afterSeq < 0` 返回 `INVALID_ARGUMENT`；`description` 按字符计数；`null` 等同省略 |
 
+> 注：以下为当时轮次的历史记录，多项已被后续轮次关闭或修订，现状以[验收记录](../design/agent-service-acceptance.md) §7.3 为准。
+
 **遗留风险**：MCP 并发长轮询/内核重启自动化与 `maxOpenWorkflowsPerProject` 严格并发上限未做（P1-05）；日志全量扫描与事件前缀反复序列化未优化（P2-01）；`ask` 嵌套无白名单（按原样透传写入契约）；事件按 workflow/task 过滤发生在取窗口之后，窗口外历史匹配事件不可达；human 分支模型字段内核未接收；R06/R10/R11 真实内核用例仍缺。以上均在[验收记录 §7.2](../design/agent-service-acceptance.md)登记。第三轮修复后实跑：服务定向 70 + 27、CLI E2E 1，全量 `1417 passed / 0 failed / 3 ignored`（清空 `APIARIST_CONFIG`）。部分表述（`.claim`、每步刷新、返满 5000 即断档、布尔边界 3885/99）已被第四轮修订取代。
 ### 第四轮独立复核后的修订（2026-12-19 完成修复）
 
@@ -82,6 +86,8 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 | P2-02 | `waiting()` 结果被忽略等 | MCP 服务对异常退出返回错误；claim 相关 `.ok()` 随重写消失 |
 | P2-04 | 文档过度承诺与边界数字错误 | 契约/验收/用例/使用说明同步：TC-U20 精确边界改 3876（3875 false=4096）、TC-U21 改 84（83 false=256）；撤回「返满 5000 即断档」「原子接管」「每步刷新保证唯一恢复者」等绝对表述 |
 
+> 注：以下为当时轮次的历史记录，多项已被后续轮次关闭或修订，现状以[验收记录](../design/agent-service-acceptance.md) §7.3 为准。
+
 **仍未关闭**：P1-03 工作流数量非原子预检；P1-05 事件过滤晚于最新窗口获取（恰好 5000 条完整历史仍可能被保守标 `resyncRequired`）；P2-01 Schema 与运行时（null/空白 ID/`nodeIds` 空数组）差异；P2-03 日志扫描/裁剪性能；R04–R06、R09–R16 所需真实故障注入/多实例/MCP 并发自动化；human 分支内核未接收 `model`；`ask` 嵌套无白名单；`unwrap_scan` 空跑未改脚本。详见[验收记录 §7.3](../design/agent-service-acceptance.md)。实跑：单元 70、集成 29、CLI E2E 1、全量 1419 passed / 0 failed / 3 ignored（18 个测试目标）（清空 `APIARIST_CONFIG`）。
 
 ### 第四轮后续补充修复（2026-12-19）
@@ -89,7 +95,8 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 - **P2-01 关闭（除动态上限）**：`schemas.rs` 可选字段显式 nullable、可选枚举含 null、非空字符串加 `pattern: "\\S"`、`nodeIds` 加 `minItems: 1`；`input.rs::opt_str` 空白串改为 `INVALID_ARGUMENT`。新增 `schema_contract` 3 个单元测试。`maxBytes` 动态上限仍只由运行时按策略校验。
 - **P1-03 部分关闭**：`workflow_scope.rs` 的 `acquire_project_admission` 改用本机用户临时目录 `apiarist-agent-service-locks/` 的 OS 独占锁（`try_claim_global`，约 2 秒重试后返回可重试 `CONFLICT`），`workflow.rs` 将「检查活跃上限 → `scope/create`」包在锁内；`workflow_admission` 集成用例改为两个不同 `journalDir` 的独立实例、上限 1、并发提交恰一成一拒。仍有限制：跨机器/不同 OS 用户无协调，内核仍无事务预留。
 - **P1-05 部分关闭**：`queries_events.rs` 探测上限改为 5001；恰好 5000 条完整历史不再误报 `resyncRequired`；仅返满 5001 且首条晚于 `afterSeq+1` 才置 true。按 workflow/task 过滤仍晚于窗口获取，窗口外历史事件仍不可达（不改内核 RPC/SQL）。
-- **`ask` 嵌套白名单关闭**：新增 `ask_shape.rs`，顶层仅允许 `question`/`options`/`multi`/`default_choice`/`human_timeout_ms`/`branches`，分支模板仅允许 `title`/`kind`/`command`/`model`，未知字段返回 `INVALID_ARGUMENT`；Schema 展开 `ask` 嵌套约束并声明 `additionalProperties:false`；TC-U26 覆盖。\n- **P2-03 部分关闭**：`size_of` 改零分配计数写入器；事件裁剪与知识投影裁剪改二分最大前缀；事件视图改 owned 避免二次克隆。日志目录仍全量扫描（无索引缓存），`perf_gate.py` 未跑。\n- **故障注入自动化补强**：R04 半成品恢复（TC-I29）、R09 多快照歧义（TC-I26）、R10 真实内核 5000/5002 事件探测（TC-I27）、R11 五任务 4096 字节结果（TC-I28）已补真实内核集成用例。\n- **仍遗留**：日志目录全量扫描、传输级故障注入 R05/R06/R12/R14/R15/R16（需可编程故障代理）、human 分支 `model`、`unwrap_scan` 空跑、不同 `journalDir` 跨实例上限与窗口外历史过滤。本地模型编排复核后全量实跑：**1442 passed / 0 failed / 3 ignored（18 个测试目标）**；服务单元 75、集成 35、CLI E2E 1、orch_scope_create_tasks 6。新增：移除拿锁后的 15s 陈旧等待（TC-I30 真实 WS 故障代理覆盖 R05/R16）；human 任务 model 透传（TC-I31）。
+- **`ask` 嵌套白名单关闭**：新增 `ask_shape.rs`，顶层仅允许 `question`/`options`/`multi`/`default_choice`/`human_timeout_ms`/`branches`，分支模板仅允许 `title`/`kind`/`command`/`model`，未知字段返回 `INVALID_ARGUMENT`；Schema 展开 `ask` 嵌套约束并声明 `additionalProperties:false`；TC-U26 覆盖。
+- **P2-03 部分关闭**：`size_of` 改零分配计数写入器；事件裁剪与知识投影裁剪改二分最大前缀；事件视图改 owned 避免二次克隆。日志目录仍全量扫描（无索引缓存），`perf_gate.py` 未跑。\n- **故障注入自动化补强**：R04 半成品恢复（TC-I29）、R09 多快照歧义（TC-I26）、R10 真实内核 5000/5002 事件探测（TC-I27）、R11 五任务 4096 字节结果（TC-I28）已补真实内核集成用例。\n- **仍遗留**：日志目录全量扫描、传输级故障注入 R05/R06/R12/R14/R15/R16（需可编程故障代理）、human 分支 `model`、`unwrap_scan` 空跑、不同 `journalDir` 跨实例上限与窗口外历史过滤。本地模型编排复核后全量实跑：**1442 passed / 0 failed / 3 ignored（18 个测试目标）**；服务单元 75、集成 35、CLI E2E 1、orch_scope_create_tasks 6。新增：移除拿锁后的 15s 陈旧等待（TC-I30 真实 WS 故障代理覆盖 R05/R16）；human 任务 model 透传（TC-I31）。
 
 ### 第五轮后续：本地模型编排实战后的 worker 与核对修复（2026-12-19）
 
@@ -113,6 +120,16 @@ apiarist 内核只暴露 loopback WebSocket JSON-RPC；第三方 Agent 直接接
 - **R12**：TC-E02/E03 真实二进制 E2E 覆盖 MCP 并发长轮询不阻塞其他工具调用（capabilities <2s），以及内核被强制终止重启后同一 MCP 会话下一调用自动重连。
 - **文档**：契约 §3、验收 §7.3.5、用例清单 TC-U31/U32、TC-I33–TC-I35、TC-E02/E03 已同步；`maxBytes` 仍仅运行时校验动态上限；P1-05 窗口外历史、日志扫描缓存、`perf_gate.py`、跨机器准入互斥、整机掉电持久性仍未关闭。
 - **最终实跑**：fmt/clippy 通过；agent_service 单测 77 passed / 1 ignored；agent_service 集成 38 passed；MCP E2E 3 passed；全量 `cargo test --workspace` **1460 passed / 0 failed / 4 ignored（19 个测试目标）**（相对基线 +7 passed / +1 ignored）；行数/文档/manifest 门禁通过；`unwrap_scan.py` 仍空跑 0 文件，不计有效证据。
+
+### 第七轮整改（2026-12-19，经 apiarist 编排派发本地模型执行）
+
+外部独立复核（`target/review-2026-12-19/review-report.md`）指出 10 项 P1 与若干 P2/文档冲突；本 ADR 相关整改：
+- **显式模型许可**：新增 `policy.allowExplicitModel`（默认 false）；false 时任一任务带非空 `model` 返回 `POLICY_DENIED`，在任何内核 scope/任务创建之前拒绝；只能靠 `role` 绑定模型。
+- **写操作归属**：`cancel` / `retry` 经 `ensure_workflow_owned` 校验提交归属（日志已完成提交记录 caller+projectId+workflowId）；`taskVisibility=project` 下同项目其他调用方写操作返回 `POLICY_DENIED`，读仍共享；`caller` 下非本人一律 `NOT_FOUND`；历史控制回执重放同样复验归属。
+- **结果脱敏与成本观测**：`task_result` 的 claim/evidence/artifacts 递归删除内部会话/端点字段并把本地绝对路径替换为 `<redacted-path>`；任务视图新增 `metrics`（inputTokens/outputTokens/totalTokens/modelCalls/localModelCalls/attempts/retries/elapsedMs/verificationTokens，缺失为 `"unknown"`）。
+- **能力字段**：`apiarist_capabilities` 增 `serviceVersion`、`policy.taskVisibility`、`policy.capabilities.explicitModel`、`taskKinds`。
+- **省略字段裁定（P2-4）**：`project_get` 由 `apiarist_project_list` 覆盖；`task_list` 由 `apiarist_task_status`（带 workflowId）+ `apiarist_events` 覆盖；`knowledge_projection`/`knowledge_evidence` 不单独暴露（v1 只返回 `knowledge_query` 投影，不返回 origins/proof/source）；`generate`/`analyze`/`summarize` 不内置（由外部 Agent 自行完成文本任务）；`goal`/`constraints`/`acceptanceCriteria`/`outputFormat` 由 `title`/`description` 与任务卡正文表达，不单列字段。
+- 新增文档：`docs/integration/agent-service-tools.json`（静态工具 schema）、`docs/examples/agent-service-mcp-python.py`、`docs/handoff/agent-service-review/`（独立复核交接包）、`docs/research/agent-service-efficiency.md`（§14 成本与效率实测）。
 
 ## 验证
 

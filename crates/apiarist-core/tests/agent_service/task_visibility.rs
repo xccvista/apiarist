@@ -190,3 +190,66 @@ async fn project_visibility_keeps_legacy_shared_access() {
     .expect("默认 project 可见性保持同项目共享");
     assert_eq!(got["workflowTerminal"], json!(true));
 }
+
+#[tokio::test]
+async fn project_visibility_restricts_control_to_the_submitting_caller() {
+    let local_mock = spawn_mock_provider().await;
+    let cloud_mock = spawn_mock_provider().await;
+    let kernel = spawn_kernel().await;
+    let (alpha, _) = seed_kernel(&kernel, &local_mock, &cloud_mock).await;
+
+    let mut owner = service(
+        &kernel,
+        base_config(&alpha, kernel.root.join("journal-own-ctl")),
+    )
+    .await;
+    let receipt = call(
+        &mut owner,
+        "apiarist_task_submit",
+        json!({
+            "requestId": "own-ctl-1", "projectId": alpha, "title": "写归属",
+            "tasks": [{"title": "执行"}], "localOnly": true
+        }),
+    )
+    .await
+    .expect("owner 提交");
+    let workflow = receipt["workflowId"]
+        .as_str()
+        .expect("workflowId")
+        .to_string();
+    wait_terminal(&mut owner, &alpha, &workflow, 15_000).await;
+    let status = call(
+        &mut owner,
+        "apiarist_task_status",
+        json!({"projectId": alpha, "workflowId": workflow}),
+    )
+    .await
+    .expect("owner 查询状态");
+    let task_id = status["tasks"][0]["taskId"]
+        .as_str()
+        .expect("taskId")
+        .to_string();
+
+    let mut other_cfg = base_config(&alpha, kernel.root.join("journal-other-ctl"));
+    other_cfg.caller_id = "external-agent-b".to_string();
+    let mut other = service(&kernel, other_cfg).await;
+    let err = call(
+        &mut other,
+        "apiarist_task_control",
+        json!({
+            "requestId": "other-ctl-1", "projectId": alpha,
+            "taskId": task_id, "action": "cancel"
+        }),
+    )
+    .await
+    .expect_err("同项目其他调用方不得取消非本人编排");
+    assert_eq!(err.code, "POLICY_DENIED", "{}", err.message);
+    let after = call(
+        &mut owner,
+        "apiarist_task_status",
+        json!({"projectId": alpha, "taskId": task_id}),
+    )
+    .await
+    .expect("owner 查询任务");
+    assert_eq!(after["tasks"][0]["status"], json!("verified"));
+}

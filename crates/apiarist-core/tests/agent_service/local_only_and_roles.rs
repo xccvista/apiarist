@@ -188,6 +188,7 @@ async fn retry_with_missing_submit_receipt_cannot_skip_local_only_guard() {
     let mut cfg = base_config(&alpha, journal.clone());
     cfg.policy.require_local_only = false;
     cfg.models.local_endpoints = Vec::new();
+    seed_submit_ownership(&journal, "external-test", &alpha, &scope_id);
     let mut svc = service(&kernel, cfg).await;
     let before_local = local_mock.requests().len();
     let err = call(
@@ -196,7 +197,7 @@ async fn retry_with_missing_submit_receipt_cannot_skip_local_only_guard() {
         json!({"requestId": "retry-missing-receipt", "projectId": alpha, "taskId": task_id, "action": "retry"}),
     )
     .await
-    .expect_err("原提交回执不可读时不能证明允许远端，必须拒绝重试");
+    .expect_err("提交回执缺少 localOnly 约束字段（约束未知）时不能证明允许远端，必须拒绝重试");
     assert_eq!(err.code, "POLICY_DENIED", "{}", err.message);
     assert!(cloud_mock.requests().is_empty(), "拒绝前不得产生云端请求");
     assert_eq!(
@@ -264,6 +265,7 @@ async fn retry_with_missing_receipt_rejects_remote_default_endpoint_too() {
 
     let cfg = base_config(&alpha, journal.clone());
     assert!(!cfg.policy.require_local_only);
+    seed_submit_ownership(&journal, "external-test", &alpha, &scope_id);
     let mut svc = service(&kernel, cfg).await;
     let err = call(
         &mut svc,
@@ -271,7 +273,7 @@ async fn retry_with_missing_receipt_rejects_remote_default_endpoint_too() {
         json!({"requestId": "retry-default-remote", "projectId": alpha, "taskId": task_id, "action": "retry"}),
     )
     .await
-    .expect_err("默认核对端点为远端且回执不可读时必须拒绝");
+    .expect_err("默认核对端点为远端且提交回执缺 localOnly 字段（约束未知）时必须拒绝");
     assert_eq!(err.code, "POLICY_DENIED", "{}", err.message);
     assert!(cloud_mock.requests().is_empty(), "拒绝前不得产生云端请求");
     assert!(local_mock.requests().is_empty(), "拒绝前不得产生模型请求");

@@ -56,6 +56,12 @@ async fn task_control_requires_capability_and_cancel_retry_follow_kernel_state()
     let kernel = spawn_kernel().await;
     let (alpha, beta) = seed_kernel(&kernel, &local_mock, &cloud_mock).await;
     let (scope_id, task_id) = create_paused_task(&kernel, &alpha, "控制测试").await;
+    seed_submit_ownership(
+        &kernel.root.join("journal-ctrl"),
+        "external-test",
+        &alpha,
+        &scope_id,
+    );
 
     let mut no_ctrl_cfg = base_config(&alpha, kernel.root.join("journal-ctrl-off"));
     no_ctrl_cfg.policy.allow_task_control = false;

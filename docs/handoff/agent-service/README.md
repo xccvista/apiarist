@@ -18,6 +18,7 @@
 | 冒烟脚本 | [scripts/agent-service-smoke.ps1](../../../scripts/agent-service-smoke.ps1) |
 | 外部 Agent 系统提示模板 | [external-agent-prompt.md](external-agent-prompt.md) |
 | 外部 Agent 可执行使用 skill（总入口 + 10 个工具专项，按需加载） | [apiarist-usage](../../../.agents/skills/apiarist-usage/SKILL.md)（开头有专项索引；完整清单见 [manifest.json](../../integration/manifest.json) 的 `skills` 段） |
+| 独立复核交接包（六列七状态追踪表、变更清单、实测记录） | [agent-service-review](../agent-service-review/README.md) |
 
 ## 2. 快速启动
 
@@ -54,6 +55,8 @@ pwsh scripts/agent-service-smoke.ps1 -Apiarist target/debug/apiarist.exe -Config
 - [ ] 默认策略下 submit/control/knowledge 写操作均 `POLICY_DENIED`；白名单外项目返回 `NOT_FOUND`。
 - [ ] `task_submit` 同 requestId 同体重放返回同 workflowId；异体返回 `CONFLICT`；服务重启后可从内核恢复不重复建 scope。
 - [ ] `localOnly` 在模型或默认端点解析到非 `localEndpoints` 时返回 `MODEL_NOT_LOCAL` 且不产生任务。
+- [ ] 默认 allowExplicitModel=false：带 model 的提交返回 POLICY_DENIED 且不创建 scope；开启后显式 model 才被接受。
+- [ ] 同项目不同调用方的 cancel/retry 返回 POLICY_DENIED（project 可见性）或 NOT_FOUND（caller 可见性）；本人编排的控制/重放正常。
 - [ ] 终态需 `verified=true`；`task_result` 超限按“去 artifacts → 最小元数据”截断。
 - [ ] 知识查询仅返回授权节点已发布句子且不含 origins/proof/hash；撤回发布后旧句不可见。
 - [ ] `knowledgeRef` 任务实际发往模型的请求只含授权句；`knowledge_propose` 仅生成 draft。
@@ -68,11 +71,11 @@ pwsh scripts/agent-service-smoke.ps1 -Apiarist target/debug/apiarist.exe -Config
 - 事件按「连续前缀」交付：`cursor` 只推进到实际返回的最后一条，`hasMore=true` 表示还有未交付的匹配事件；按 `cursor` 续拉不会跳事件。`resyncRequired=true` 是保守信号：探测最新 5001 条且内核实返满 5001、首条 seq 晚于 `afterSeq+1` 时置位（恰好 5000 条完整历史不误报），表示窗口外可能有历史；窗口外历史当前不可达。
 - 知识任务依赖端点 `context_window` 足够容纳基础请求 + 32768 输出预算；不足时内核失败，不会截断知识或切换模型。
 - 策略修改需重启 MCP 进程；工具清单启动时固定。MCP 每次工具调用独立连接内核（事件长等待不阻塞其他工具，内核重启后自动重连）。
-- 新增依赖 `rmcp`（workspace 版本，features `server`、`transport-io`），仅用于生成本地 MCP stdio 服务。
+- 复用 workspace 既有 `rmcp 3.9.0`（features `client`、`transport-child-process`），本任务仅在 `crates/apiarist-cli/Cargo.toml` 增加 `server`、`transport-io` 特性，不新增 crate；仅用于生成本地 MCP stdio 服务。
 - 知识 Grant JSON 必须为 camelCase；内核该契约由 serde `rename_all` 决定，已在实现与单测中锁定。
 - 多调用方共用一个项目时默认互相可见；设 `policy.taskVisibility = "caller"` 后按日志记录的 `callerId` 隔离，共用一个日志目录也成立。
-- **已知限制**：跨机器或不同 OS 用户之间无法通过本地项目准入锁互斥（内核 `scope/create` 非事务、无容量预留）；事件日志目录仍全量扫描、无索引缓存；窗口外历史不可达；`command`/`human` 的显式模型是优先级选择而非各自校验；MCP 并发长轮询、内核重启恢复与传输级故障注入（R05/R06/R12/R14/R15/R16）自动化未全覆盖。
+- **已知限制**：跨机器或不同 OS 用户之间无法通过本地项目准入锁互斥（内核 `scope/create` 非事务、无容量预留）；`maxOpenWorkflowsPerProject` 是非严格预检；未实现单调用方总配额与递归委派限制；事件日志目录全量扫描、无索引缓存；窗口外历史不可达（内核只提供最新窗口）；`perf_gate.py --gate` 未跑；整机掉电后底层存储损坏的持久性未覆盖；真实本地模型端到端（场景 D/F/G/H 的审批分支）为人工验收项。已由真实内核集成用例覆盖的故障注入：TC-I26（多快照歧义）、TC-I27（5000/5002 事件探测）、TC-I28（4096 字节结果）、TC-I29（半成品恢复）、TC-I30（摘锁后立即恢复）、TC-I31（human model 透传）、TC-I33/I34 与 E02/E03 等，详见[验收记录 §7.3.5](../../design/agent-service-acceptance.md)。
 
 ## 5. 未自动验证、需人工验收的场景
 
-真实本地模型跑真实项目（场景 D）、本地模型停摆/断网（F）、协调者退出后批量任务继续（G）、审批等待与拒绝（H 审批分支）目前只有协议层与 mock Provider 覆盖，验收方式见[验收记录 §6](../../design/agent-service-acceptance.md)。
+真实本地模型跑真实项目（场景 D）、本地模型停摆/断网（F）、协调者退出后批量任务继续（G）、审批等待与拒绝（H 审批分支）目前只有协议层与 mock Provider 覆盖，验收方式见[验收记录 §6](../../design/agent-service-acceptance.md)。经复核，以上场景仍缺真实本地模型端到端自动化，状态为人工验收项。

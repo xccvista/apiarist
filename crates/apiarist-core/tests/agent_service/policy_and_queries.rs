@@ -160,3 +160,31 @@ async fn models_view_is_sanitized_and_marks_local_policy() {
     assert_eq!(models["defaultEndpointId"], json!("local-mock"));
     assert_eq!(models["localOnlyReady"], json!(true));
 }
+
+#[tokio::test]
+async fn explicit_model_requires_policy_permission() {
+    let local_mock = spawn_mock_provider().await;
+    let cloud_mock = spawn_mock_provider().await;
+    let kernel = spawn_kernel().await;
+    let (alpha, _) = seed_kernel(&kernel, &local_mock, &cloud_mock).await;
+
+    let mut cfg = base_config(&alpha, kernel.root.join("journal"));
+    cfg.policy.allow_explicit_model = false;
+    let mut svc = service(&kernel, cfg).await;
+    let err = call(
+        &mut svc,
+        "apiarist_task_submit",
+        json!({
+            "requestId": "explicit-denied-1", "projectId": alpha, "title": "显式模型",
+            "tasks": [{"title": "执行", "model": LOCAL_MODEL}], "localOnly": true
+        }),
+    )
+    .await
+    .expect_err("未许可时显式模型必须拒绝");
+    assert_eq!(err.code, "POLICY_DENIED", "{}", err.message);
+    assert_eq!(
+        scope_count(&kernel, &alpha).await,
+        0,
+        "策略拒绝不得产生任何内核编排"
+    );
+}

@@ -49,5 +49,5 @@ Trae / Claude Code / Cursor 等使用相同 `command/args/env` 形态；若内�
 - MCP 进程继承内核 token 与本地策略文件权限：**适配器本身持有完整内核连接能力**，工具白名单只约束外部 Agent 能调用哪些入口，不是 OS 级隔离。
 - 如果外部 Agent 同时拥有本机 Shell 权限，它可以绕过适配器直接读本地数据与内核 token；信任边界必须包含「本机进程可信」。
 - stdout 不得被业务代码打印污染（服务层错误一律封装为信封）；排障看 stderr。
-- 外部 Agent 的权限上限完全由策略文件决定；默认只读。需要写能力时逐项开启并限制 `allowedProjects`；多调用方共用一个项目时把 `policy.taskVisibility` 设为 `caller`。
+- 外部 Agent 的权限上限完全由策略文件决定；默认只读。需要写能力时逐项开启并限制 `allowedProjects`；多调用方共用一个项目时把 `policy.taskVisibility` 设为 `caller`。即使 `taskVisibility=project` 读共享，`cancel`/`retry` 仍仅允许提交该编排的 callerId 执行，其他调用方返回 `POLICY_DENIED`。
 - 知识查询/授权只暴露 externalSpecs/grants 登记节点，不返回 evidence/origin/hash。

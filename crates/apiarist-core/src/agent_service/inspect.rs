@@ -148,9 +148,9 @@ pub(super) fn task_result_view(t: &Value, max_bytes: usize) -> Value {
         "verified": status == "verified",
         "epoch": t["epoch"].as_i64().unwrap_or(0),
         "verdict": t["verdict"],
-        "claim": t["claim"],
-        "evidence": t["evidence"],
-        "artifacts": t["artifacts"],
+        "claim": sanitize_result_content(&t["claim"]),
+        "evidence": sanitize_result_content(&t["evidence"]),
+        "artifacts": sanitize_result_content(&t["artifacts"]),
         "updatedAt": t["updated_at"].as_i64().unwrap_or(0),
     });
     if let Some(reason) = waiting_for(status) {
@@ -181,6 +181,62 @@ pub(super) fn task_result_view(t: &Value, max_bytes: usize) -> Value {
         "verified": status == "verified",
         "truncated": true,
         "note": "result exceeds size limit; read details from local apiarist"
+    })
+}
+
+/// §7.4 成本与资源观测：从任务 evidence 的内核 usage 聚合；取不到的字段明确标 `unknown`。
+pub(super) fn metrics_view(t: &Value, local_endpoints: &[String]) -> Value {
+    let mut input = 0u64;
+    let mut output = 0u64;
+    let mut total = 0u64;
+    let mut calls = 0u64;
+    let mut local_calls = 0u64;
+    let mut endpoint_known_all = true;
+    if let Some(rows) = t["evidence"].as_array() {
+        for row in rows {
+            let data = &row["data"];
+            let Some(usage) = data.get("usage").filter(|u| u.is_object()) else {
+                continue;
+            };
+            let pin = usage["prompt_tokens"]
+                .as_u64()
+                .or_else(|| usage["input_tokens"].as_u64());
+            let pout = usage["completion_tokens"]
+                .as_u64()
+                .or_else(|| usage["output_tokens"].as_u64());
+            let ptot = usage["total_tokens"].as_u64();
+            if pin.is_none() && pout.is_none() && ptot.is_none() {
+                continue;
+            }
+            calls += 1;
+            input += pin.unwrap_or(0);
+            output += pout.unwrap_or(0);
+            total += ptot.unwrap_or_else(|| pin.unwrap_or(0).saturating_add(pout.unwrap_or(0)));
+            match data["endpoint"].as_str() {
+                Some(ep) if local_endpoints.iter().any(|l| l == ep) => local_calls += 1,
+                Some(_) => {}
+                None => endpoint_known_all = false,
+            }
+        }
+    }
+    let epoch = t["epoch"].as_u64().unwrap_or(0);
+    let created = t["created_at"].as_i64().unwrap_or(0);
+    let updated = t["updated_at"].as_i64().unwrap_or(0);
+    let elapsed = if created > 0 && updated >= created {
+        json!(updated - created)
+    } else {
+        json!("unknown")
+    };
+    json!({
+        "inputTokens": if calls > 0 { json!(input) } else { json!("unknown") },
+        "outputTokens": if calls > 0 { json!(output) } else { json!("unknown") },
+        "totalTokens": if calls > 0 { json!(total) } else { json!("unknown") },
+        "modelCalls": if calls > 0 { json!(calls) } else { json!("unknown") },
+        "localModelCalls": if calls > 0 && endpoint_known_all { json!(local_calls) } else { json!("unknown") },
+        "attempts": if epoch > 0 { json!(epoch) } else { json!("unknown") },
+        "retries": if epoch > 0 { json!(epoch - 1) } else { json!("unknown") },
+        "elapsedMs": elapsed,
+        "verificationTokens": "unknown",
     })
 }
 
@@ -231,4 +287,4 @@ fn size(value: &Value) -> usize {
 }
 
 pub(super) use super::inspect_events::{event_view_owned, fit_events_to_response};
-pub(super) use super::inspect_output::{project_catalog, size_of};
+pub(super) use super::inspect_output::{project_catalog, sanitize_result_content, size_of};

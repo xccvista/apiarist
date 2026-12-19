@@ -18,6 +18,12 @@ impl AgentService {
         args: &Map<String, Value>,
     ) -> Result<Value, ServiceError> {
         let plan = parse_submit(args, &self.config.policy)?;
+        if !self.config.policy.allow_explicit_model && plan.tasks.iter().any(|t| t.model.is_some())
+        {
+            return Err(ServiceError::denied(
+                "策略未允许调用方指定具体模型（allowExplicitModel=false）；请改用 role 绑定",
+            ));
+        }
         self.ensure_project(&plan.project_id)?;
         let caller = self.config.caller_id.trim().to_string();
         let key = format!("submit\0{caller}\0{}\0{}", plan.project_id, plan.request_id);

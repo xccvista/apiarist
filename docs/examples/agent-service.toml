@@ -20,6 +20,8 @@ allowKnowledgePropose = true
 allowCommands = false
 allowHumanTasks = false
 allowWorktreeIsolation = false
+# 允许调用方在 tasks[].model 显式指定模型（默认 false：只允许通过 role 绑定模型）
+allowExplicitModel = false
 # true 时所有提交强制 localOnly，即使调用方未传
 requireLocalOnly = false
 # 边界：maxTasksPerWorkflow/maxConcurrency 1–5，maxOpenWorkflowsPerProject 1–100，

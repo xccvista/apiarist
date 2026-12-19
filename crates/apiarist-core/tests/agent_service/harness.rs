@@ -242,3 +242,35 @@ pub async fn wait_terminal(
         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     }
 }
+
+/// 给内核 raw RPC 手工建的历史编排补一份已完成的提交回执：让写操作归属校验
+/// （`ensure_workflow_owned`）与重试的约束读取命中同一份记录。回执不含 `localOnly`
+/// 字段，重试预检会按「约束未知」处理。
+pub fn seed_submit_ownership(
+    journal_dir: &std::path::Path,
+    caller: &str,
+    project_id: &str,
+    workflow_id: &str,
+) {
+    std::fs::create_dir_all(journal_dir).expect("建夹具日志目录");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let record = json!({
+        "tool": "apiarist_task_submit",
+        "projectId": project_id,
+        "requestHash": "seed-ownership",
+        "caller": caller,
+        "state": "done",
+        "response": {"workflowId": workflow_id},
+        "createdAtMs": now,
+        "updatedAtMs": now,
+    });
+    let path = journal_dir.join(format!("{}.json", sha256_hex(workflow_id.as_bytes())));
+    std::fs::write(
+        &path,
+        serde_json::to_string(&record).expect("序列化夹具记录"),
+    )
+    .expect("写夹具记录");
+}

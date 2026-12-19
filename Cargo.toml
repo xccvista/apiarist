@@ -36,7 +36,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "str
 # 或 Wayland，Windows 走 IFileOpenDialog，macOS 走 NSOpenPanel。显式关掉 default 再列回来，
 # 是为了让「拉了什么」在 manifest 里看得见；只用 async 入口，避免阻塞 gpui 主线程。
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
-# MCP 官方协议 SDK：client-only + stdio 子进程传输，不拉入 server / HTTP / OAuth 依赖树
+# MCP 官方协议 SDK：workspace 默认 client + 子进程传输；cli 额外启用 server/transport-io 做本地 MCP stdio 服务
 rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-child-process"] }
 rusqlite = { version = "0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

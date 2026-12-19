@@ -1,0 +1,619 @@
+{
+  "service": "apiarist-agent-service",
+  "generatedBy": "apiarist agent tools --config docs/examples/agent-service.toml",
+  "toolCount": 10,
+  "tools": [
+    {
+      "description": "查看当前外部调用者身份、已授权项目、已开启能力、限制与可引用知识授权名。不返回内核 token、路径或密钥。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "apiarist_capabilities",
+      "title": "服务能力与策略"
+    },
+    {
+      "description": "列出本调用者被允许访问的项目（只含 id/名称/状态等公开字段，不含本地路径）。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "apiarist_project_list",
+      "title": "列出已授权项目"
+    },
+    {
+      "description": "列出内核配置的模型端点与模型名；地址已脱敏，`local` 由本地受信策略标注。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "apiarist_models",
+      "title": "列出可用模型端点"
+    },
+    {
+      "description": "按 requestId 幂等提交一组子任务到内核编排。返回受理回执；回执不等于完成，需轮询 task_status / task_result。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "budgetMs": {
+            "maximum": 600000,
+            "minimum": 1000,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "concurrency": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isolation": {
+            "enum": [
+              "none",
+              "worktree",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "joinSemantics": {
+            "enum": [
+              "all",
+              "any",
+              "quorum",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "knowledgeRef": {
+            "description": "本地受信策略登记的受控知识授权名",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "localOnly": {
+            "description": "要求所有模型解析结果保持在本地端点",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "fanout",
+              "pipeline",
+              "copilot",
+              "custom",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "requestId": {
+            "description": "调用方生成的幂等键；同一键重放返回同一回执",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "ask": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "branches": {
+                      "additionalProperties": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "command": {
+                              "description": "仅 kind=command 必填",
+                              "minLength": 1,
+                              "pattern": "\\S",
+                              "type": "string"
+                            },
+                            "kind": {
+                              "default": "llm",
+                              "enum": [
+                                "llm",
+                                "command"
+                              ],
+                              "type": "string"
+                            },
+                            "model": {
+                              "description": "可选；显式模型名",
+                              "minLength": 1,
+                              "pattern": "\\S",
+                              "type": "string"
+                            },
+                            "title": {
+                              "description": "后续任务标题",
+                              "minLength": 1,
+                              "pattern": "\\S",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title"
+                          ],
+                          "type": "object"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "type": "object"
+                    },
+                    "default_choice": {
+                      "description": "默认选项，必须属于 options",
+                      "minLength": 1,
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "human_timeout_ms": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "multi": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "items": {
+                        "description": "选项文案",
+                        "minLength": 1,
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "question": {
+                      "description": "问题文本",
+                      "minLength": 1,
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "question",
+                    "options",
+                    "branches"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "command": {
+                  "description": "仅 kind=command 且策略允许时可用",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deps": {
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "maxLength": 20000,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "default": "llm",
+                  "enum": [
+                    "llm",
+                    "command",
+                    "human",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "description": "可选；显式模型名",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "可选；角色绑定名",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "title": {
+            "description": "工作流标题",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "projectId",
+          "title",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_task_submit",
+      "title": "提交任务（创建编排）"
+    },
+    {
+      "description": "按项目查询工作流 / 任务状态、终态判定与 epoch；不含大段产物。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "workflowId"
+            ]
+          },
+          {
+            "required": [
+              "taskId"
+            ]
+          }
+        ],
+        "properties": {
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "任务 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "description": "编排 scope id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_task_status",
+      "title": "查询任务与工作流状态"
+    },
+    {
+      "description": "读取任务终态后的声明、证据与产物（受大小上限截断）；未终态时返回 terminal=false。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "taskId"
+            ]
+          },
+          {
+            "required": [
+              "workflowId"
+            ]
+          }
+        ],
+        "properties": {
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "任务 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "description": "编排 scope id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_task_result",
+      "title": "获取任务结果"
+    },
+    {
+      "description": "按 seq 游标增量读取项目编排事件，可用 waitSeconds 做有界长轮询；返回新游标与 hasMore。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "afterSeq": {
+            "default": 0,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "任务 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waitSeconds": {
+            "default": 0,
+            "maximum": 60,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "description": "编排 scope id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_events",
+      "title": "读取编排事件"
+    },
+    {
+      "description": "对已授权项目内的任务发起取消（cancel）或重试（retry）；未开启该能力时一律拒绝。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "cancel",
+              "retry"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "requestId": {
+            "description": "调用方生成的幂等键；同一键重放返回同一回执",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "任务 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "projectId",
+          "taskId",
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_task_control",
+      "title": "取消或重试任务"
+    },
+    {
+      "description": "只返回本地策略允许对外节点的已发布当前句子；剔除内部路径、行号、哈希与证据元数据，受字节上限约束。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "maxBytes": {
+            "description": "可选；不超过策略上限",
+            "minimum": 256,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "nodeIds": {
+            "description": "必须是已授权节点的子集",
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "specId": {
+            "description": "需求 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "specId"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_knowledge_query",
+      "title": "查询外部可见知识投影"
+    },
+    {
+      "description": "仅创建待人工裁定的草稿候选卡，不修改已发布结论、快照或裁决；返回候选 id。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "已授权项目 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "requestId": {
+            "description": "调用方生成的幂等键；同一键重放返回同一回执",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "snapshotId": {
+            "description": "可选；省略取该需求最新快照",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "specId": {
+            "description": "需求 id",
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "projectId",
+          "specId",
+          "title",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "apiarist_knowledge_propose",
+      "title": "提交知识候选"
+    }
+  ]
+}

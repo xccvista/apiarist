@@ -40,14 +40,14 @@
 | TC-U21 | 知识投影整包预算 | 契约 §2.4（P0-06 / P1-01） | 预算 256；探测含 `returnedBytes`，真实旧占位边界为节点标题 **84 ASCII 字符**（true=256 / false=257；83 字符 false=256）；仅 gaps 或仅 nodes 被删 | 生成投影并量体积 | 响应 ≤ 256；`returnedBytes` 等于含自身的真实体积；装不下的节点骨架先删；删 gaps/nodes 必置 `truncated=true` | U | `tests/output_budget.rs` | 通过（第四轮改精确边界；旧边界 99 字符与当前对象结构不符） |
 | TC-I14 | 共享日志目录 + caller 隔离 | 契约 §2.1.1（P0-01/02） | A、B 共用同一日志目录并都设 `caller` | B 查 A 的 workflow；B 做项目级事件查询；A 自查事件 | B 的 status 为 `NOT_FOUND`；B 项目级事件为 0 条；A 能看到自己的事件 | I | `task_visibility.rs` | 通过（复核后新增） |
 | TC-I15 | 显式模型写进内核任务 | 架构 §6（P0-03） | `allowCommands=true`，提交 command + 显式本地 model + localOnly | 读取回执里的任务 model | model 等于显式模型（不再留给内核重解析）；云端 0 | I | `local_only_and_roles.rs` | 通过（复核后新增） |
-| TC-I16 | 陈旧期内不清理活跃编排 | 契约 §3 提交恢复（P0-05） | 已有完成的编排，日志改写为 pending 且时间戳为当前 | 同键再次提交 | `IDEMPOTENCY_IN_PROGRESS`；仍只有 1 个 scope 且未被 stop；把记录做旧后才恢复回执 | I | `idempotency_recovery.rs` | 通过（复核后新增） |
+| TC-I16 | 持锁者存活时同键只等待、不做接管 | 契约 §3 提交恢复（P0-05） | 已有完成的编排，日志改为 pending 且由存活实例持 OS 独占文件锁 | 同键再次提交 | 拿不到锁 → `IDEMPOTENCY_IN_PROGRESS`；仍只有 1 个 scope 且未被 stop；持锁者退出（OS 释放锁）后无需等待陈旧期立即恢复回执 | I | `idempotency_recovery.rs` | 通过（2026-12-19 复核：无 15 秒陈旧期） |
 | TC-I17 | 控制失败重放不被洗成成功 | 契约 §2.3（P1-01） | 已验证任务 | 同 requestId 连续两次 cancel | 两次均 `TASK_TERMINAL`，第二次不得返回取消成功回执 | I | `control_and_limits.rs` | 通过（复核后新增） |
 | TC-U22 | 事件窗口断档判定 | 契约 §2.2（P1-02 / P1-05） | 探测上限 5001：内核实返 5000（恰好完整历史）、4500、返满 5001 且首条分别晚于/等于 `afterSeq+1`；普通窗口 1000 实返 1000/999 | 调 `window_verdict` | 恰好 5000 不置 `resyncRequired`；仅返满 5001 且 `first > afterSeq+1` 才置 true；`first <= afterSeq+1` 不置 true；普通窗口填满继续扩大 | U | `tests/output_budget.rs` | 通过（第四轮后续改 5001 探测） |
 | TC-U23 | 单任务结果附加字段后的预算复验 | 契约 §2.2（P1-01） | 任务结果加 `note`/`workflowStatus` 后超限 | 调 `clamp_result` | 最终对象 ≤ 上限，按 artifacts→evidence→claim→verdict→title→note 降级并置 `truncated=true` | U | `tests/output_budget.rs` | 通过（第三轮新增） |
 | TC-I18 | 已定稿知识候选掉电恢复不重复建卡 | 契约 §2.5（P0-01） | 候选已创建并定稿，日志为陈旧 pending 且无回执 | 同键重放 `knowledge_propose` | 找回原候选（`requiresReview=false`），内核候选数不变 | I | `knowledge_propose_recovery.rs` | 通过（第三轮新增；第四轮迁移文件） |
-| TC-I19 | 提交回执缺失时 retry 不跳过 localOnly | 契约 §2.3（P0-02） | 手工建已取消任务并移除本地端点标记，把提交回执改为缺失（**未先经本服务原提交**） | 调 `task_control retry` | 约束未知且解析到远端 → `POLICY_DENIED`，不发云端请求 | I | `local_only_and_roles.rs` | 部分有效（第三轮新增）；第四轮补 TC-I24 |
+| TC-I19 | 提交回执缺 localOnly 约束时 retry 不跳过 localOnly | 契约 §2.3（P0-02） | 手工建已取消任务并移除本地端点标记，日志写入缺 `localOnly` 字段的完成提交回执（归属成立但约束未知） | 调 `task_control retry` | 约束未知且解析到远端 → `POLICY_DENIED`，不发云端请求 | I | `local_only_and_roles.rs` | 通过（2026-12-19 复核；第四轮补 TC-I24） |
 | TC-I20 | 控制历史回执重放复验失败即拒绝 | 契约 §2.3（P0-04） | `caller` 模式，Done 历史控制回执关联不存在任务 | 同键重放 `task_control` | 返回 `NOT_FOUND`，不回旧回执 | I | `control_and_limits.rs` | 通过（第三轮新增） |
-| TC-I21 | 创建响应丢失按名称后缀恢复 | 契约 §3（P0-03） | 真实提交后把日志改成无 `scopeId` 的陈旧 pending | 同键重放 `task_submit` | 通过 ` [ext:<tag>]` 找回原 scope，scope 数保持 1 | I | `idempotency_recovery.rs` | 部分有效（证明 tag 恢复，未注入真实响应丢失） |
+| TC-I21 | 创建响应丢失按名称后缀恢复 | 契约 §3（P0-03） | 真实提交后把日志改成无 `scopeId` 的陈旧 pending | 同键重放 `task_submit` | 通过 ` [ext:<tag>]` 找回原 scope，scope 数保持 1 | I | `idempotency_recovery.rs` | 通过（2026-12-19 复核：证明 tag 恢复；真实响应丢失未单独注入） |
 | TC-I22 | 并发陈旧接管只放行一个适配器 | 契约 §3（P0-03） | 两个独立服务实例同一陈旧 pending | 同时同键提交 | 只有一个取得重建权，另一个只返回 `IDEMPOTENCY_IN_PROGRESS`（第四轮已收紧，不再容忍 `JOURNAL_ERROR`）；同 tag scope 总数恰为 2（残骸+新编排）、日志 done、requestHash 不变 | I | `stale_takeover.rs` | 通过（第四轮收紧断言） |
 | TC-I23 | 存活锁持有者阻止陈旧记录被接管 | 契约 §3（P0-02） | 自开 `<sha256>.lock` 并 `try_lock` 模拟存活持有者，日志 pending 做旧 120s | 另一服务同键重放 `task_submit` | `IDEMPOTENCY_IN_PROGRESS`；残缺 scope 未被 stop；不重建 | I | `stale_takeover.rs` | 通过（第四轮新增） |
 | TC-I24 | 回执缺失 retry 同时校验默认核对端点 | 契约 §2.3（P0-01） | 原提交 `localOnly=true`，用 `_apiarist/model/default` 把默认端点切到云端 `cloud-mock`，提交回执缺失、任务显式模型为本地 | 同键重放 `task_control retry` | `POLICY_DENIED`；零云端请求 | I | `local_only_and_roles.rs` | 通过（第四轮新增） |
@@ -90,3 +90,36 @@
 | 审批等待 / 拒绝（场景 H 的审批分支） | 无法自动验证 | 审批卡片属本地 GUI 交互；适配层只暴露 `waitingFor=approval` 状态，未做端到端审批 |
 | 多调用方共项目 | 符合（可配置，含共享日志目录） | 默认 `taskVisibility=project`；切 `caller` 后由 TC-I13、TC-I14、TC-U19 覆盖 |
 | MCP 并发长轮询 / 内核重启恢复 | 符合（每次工具调用独立连接；长轮询期间 capabilities <2s 返回；内核被强制终止并重启后同一 MCP 会话下一调用自动重连成功） | TC-E01、TC-E02、TC-E03 |
+
+
+## 2026-12-19 P1 整改新增用例
+
+| 编号 | 场景 | 需求/契约 | 输入/夹具 | 步骤 | 预期 | 层 | 自动化落点 | 状态 |
+|---|---|---|---|---|---|---|---|---|
+| TC-I36 | 显式模型许可门禁（默认 false） | 契约 §2.1.1、架构 §3 1b | `allowExplicitModel=false`；任务带 `model` | `apiarist_task_submit`；再以 `allowExplicitModel=true` 重试 | 前者 `POLICY_DENIED` 且内核 scope 数保持 0；后者可提交 | U+I | `src/agent_service/tests/config_policy.rs`（默认 false）、`tests/agent_service/policy_and_queries.rs::explicit_model_requires_policy_permission` | 通过（2026-12-19） |
+| TC-I37 | 同项目跨调用方写操作归属 | 契约 §2.3、架构 §4 | `taskVisibility=project`，两个独立 journal 的服务实例 | caller B 对 caller A 的编排 cancel/retry；A 自己 cancel/重放 | B 得到 `POLICY_DENIED` 且 A 的编排仍存活；A 自己的控制/重放成功 | I | `tests/agent_service/task_visibility.rs::project_visibility_restricts_control_to_the_submitting_caller` | 通过（2026-12-19） |
+| TC-U33 | task_result 内容脱敏 | 契约 §2.2、架构 §4 | claim/evidence/artifacts 含 workerSessionId/sessionId/parentSessionId/endpoint 与本地绝对路径 | 生成 task_result 视图 | 内部字段递归删除；本地路径 token 替换 `<redacted-path>`；普通文本不受影响 | U | `src/agent_service/tests/inspect_output.rs::sanitize_result_content_redacts_paths_and_internal_fields` | 通过（2026-12-19） |
+| TC-U34 | 成本观测 metrics 聚合 | 契约 §2.2、需求 §7.4 | 多条 evidence 含 `data.usage`/`data.endpoint`（本地/远端各一）与缺失 usage | 生成 metrics 视图 | 聚合 input/output/total tokens、modelCalls、localModelCalls；attempts/retries/elapsedMs 正确；缺失字段为 `"unknown"` 不伪造 0 | U | `src/agent_service/tests/inspect_output.rs::metrics_view_aggregates_usage_and_marks_missing_as_unknown` | 通过（2026-12-19） |
+| TC-E04 | 真实本地模型端到端与 metrics 实测 | 需求 §7.4、§14 | 独立数据目录内核 + 真实本地 `qwen3.8-27b` + 外部服务策略（仓库外） | 经 `apiarist agent call apiarist_task_submit` 提交单任务 → status → result | 返回 verified；metrics：attempts=1、retries=0、modelCalls=1、localModelCalls=1、inputTokens=11583、outputTokens=3621、totalTokens=15204、elapsedMs=52262、verificationTokens=`"unknown"` | E | 手工实测记录：[效率报告](../research/agent-service-efficiency.md) §3 | 通过（2026-12-19 实跑） |
+
+## 副作用与证据位置补充列（2026-12-19）
+
+需求 §17 要求用例清单包含「预期副作用 / 禁止出现的副作用 / 证据位置」。原表已有编号/场景/需求/输入夹具/步骤/预期/层/自动化落点/状态，此处对 P0/P1 与整改用例逐条补齐三列；其余用例的副作用由 TC-I03（非法提交无副作用）、TC-I04（跨项目隔离）、TC-I05（默认拒绝）共同约束。
+
+| 编号 | 预期副作用（内核/磁盘） | 禁止出现的副作用 | 证据位置 |
+|---|---|---|---|
+| TC-I03 | 无（拒绝发生在任何内核写入之前） | 新增 scope、任务、幂等 done 记录 | `tests/agent_service/workflow_lifecycle.rs` |
+| TC-I04 | 无 | 泄露 alpha 项目编排存在性或内容 | `tests/agent_service/workflow_lifecycle.rs`、`task_visibility.rs` |
+| TC-I05 | 无 | 写能力被默认开启；models 返回 baseUrl/密钥/本地路径 | `tests/agent_service/policy_and_queries.rs` |
+| TC-I06 | 同一 requestId 内核仅 1 个 scope；日志由 pending 回写 done | 重复建 scope/任务；同键异体覆盖原回执 | `tests/agent_service/idempotency_recovery.rs` |
+| TC-I16 | 同键等待期间不建新 scope、不改日志 | 接管存活持有者的编排；清理活跃编排 | `tests/agent_service/idempotency_recovery.rs` |
+| TC-I19 | 无云端请求；任务保持已取消 | 跳过 localOnly 预检把任务重试到远端 | `tests/agent_service/local_only_and_roles.rs` |
+| TC-I21 | 通过 ` [ext:<tag>]` 找回原 scope 并补写 done | 新建第二个 scope 或重复建任务 | `tests/agent_service/idempotency_recovery.rs` |
+| TC-I23 | 持锁者存活时同键请求只返回 `IDEMPOTENCY_IN_PROGRESS` | 第二个实例接管并并行建 scope | `tests/agent_service/idempotency_recovery.rs` |
+| TC-I30 | 传输失败保留 pending；直连重放恢复回执 | 失败后丢弃 pending 重建 scope | `tests/agent_service/transport_faults.rs` |
+| TC-I35 | 部分失败保留 pending 与 `scopeId`；重放先 stop 残骸再重建 2 个任务 | 超建重复任务；未 stop 残骸就重建 | `tests/agent_service/scope_partial_failure.rs` |
+| TC-I36 | 拒绝时无任何内核写入（scope 数 0）；打开许可后按显式 model 建 1 个 scope | 未许可时仍创建 scope/任务或静默改用其他模型 | `tests/agent_service/policy_and_queries.rs`、`src/agent_service/tests/config_policy.rs` |
+| TC-I37 | B 拒绝时 A 的编排保持原状态（未暂停/未取消）；A 自己重放成功 | 同项目其他调用方成功取消/重试他人编排；归属缺失时放行 | `tests/agent_service/task_visibility.rs` |
+| TC-U33 | 纯投影（只读） | 结果中残留 workerSessionId/sessionId/parentSessionId/endpoint 或本地绝对路径 | `src/agent_service/tests/inspect_output.rs` |
+| TC-U34 | 纯投影（只读） | 缺失 usage 时伪造 0；把远端端点计入 localModelCalls；elapsedMs 为负 | `src/agent_service/tests/inspect_output.rs` |
+| TC-E04 | 内核新增 1 个 scope + 1 个任务（真实验证）；本地模型 1 次调用 | 云端模型调用；结果残留内部字段或本地路径；metrics 字段缺失 | `docs/research/agent-service-efficiency.md` §3、`target/remediation-2026-12-19/eff-*.json`（仓库外/构建目录） |

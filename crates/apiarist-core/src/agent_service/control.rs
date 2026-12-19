@@ -37,7 +37,7 @@ impl AgentService {
             }
             Begin::Pending(pending) => {
                 let current = self.fetch_task(&project_id, &task_id).await?;
-                self.ensure_workflow_visible(
+                self.ensure_workflow_owned(
                     &project_id,
                     current["scope_id"].as_str().unwrap_or_default(),
                 )?;
@@ -75,7 +75,7 @@ impl AgentService {
             }
         };
         let scope_id = current["scope_id"].as_str().unwrap_or_default();
-        if let Err(err) = self.ensure_workflow_visible(&project_id, scope_id) {
+        if let Err(err) = self.ensure_workflow_owned(&project_id, scope_id) {
             self.journal.abandon(&key);
             return Err(err);
         }
@@ -154,11 +154,8 @@ impl AgentService {
         project_id: &str,
         task_id: &str,
     ) -> Result<(), ServiceError> {
-        if self.config.policy.task_visibility != "caller" {
-            return Ok(());
-        }
         let current = self.fetch_task(project_id, task_id).await?;
-        self.ensure_workflow_visible(project_id, current["scope_id"].as_str().unwrap_or_default())
+        self.ensure_workflow_owned(project_id, current["scope_id"].as_str().unwrap_or_default())
     }
 
     /// 提交期要求 localOnly 的编排，重试前必须重新预检：重试是一次新的模型调用，

@@ -1,8 +1,12 @@
 //! 输出投影：模型脱敏、任务结果分级截断、事件与知识目录裁剪。
 
-use super::super::inspect::{models_view, parse_endpoints, task_result_view, task_view};
+use super::super::inspect::{
+    metrics_view, models_view, parse_endpoints, task_result_view, task_view,
+};
 use super::super::inspect_events::event_view;
-use super::super::inspect_output::{project_catalog, strip_internal_session_fields};
+use super::super::inspect_output::{
+    project_catalog, sanitize_result_content, strip_internal_session_fields,
+};
 use serde_json::{json, Value};
 
 fn wrapper() -> Value {
@@ -197,4 +201,49 @@ fn task_view_reports_waiting_for_local_human_steps() {
         running.get("waitingFor").is_none(),
         "普通运行态不应伪造等待原因"
     );
+}
+
+#[test]
+fn metrics_view_aggregates_usage_and_marks_missing_as_unknown() {
+    let task = json!({
+        "epoch": 2, "created_at": 1000, "updated_at": 4500,
+        "evidence": [{
+            "kind": "task_result",
+            "data": {
+                "endpoint": "local-ep",
+                "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}
+            }
+        }]
+    });
+    let m = metrics_view(&task, &["local-ep".to_string()]);
+    assert_eq!(m["inputTokens"], json!(120));
+    assert_eq!(m["outputTokens"], json!(30));
+    assert_eq!(m["totalTokens"], json!(150));
+    assert_eq!(m["modelCalls"], json!(1));
+    assert_eq!(m["localModelCalls"], json!(1));
+    assert_eq!(m["attempts"], json!(2));
+    assert_eq!(m["retries"], json!(1));
+    assert_eq!(m["elapsedMs"], json!(3500));
+    assert_eq!(m["verificationTokens"], json!("unknown"));
+
+    let empty = metrics_view(&json!({"epoch": 1, "created_at": 0, "updated_at": 0}), &[]);
+    assert_eq!(empty["inputTokens"], json!("unknown"));
+    assert_eq!(empty["modelCalls"], json!("unknown"));
+    assert_eq!(empty["elapsedMs"], json!("unknown"));
+}
+
+#[test]
+fn sanitize_result_content_redacts_paths_and_internal_fields() {
+    let raw = json!({
+        "text": "见 C:\\Users\\dev\\secret.txt 和 /home/me/notes.md",
+        "nested": [{"workerSessionId": "sess-1", "endpoint": "hidden-ep", "keep": "ok"}]
+    });
+    let out = sanitize_result_content(&raw);
+    let text = out.to_string();
+    assert!(!text.contains("secret.txt"), "{text}");
+    assert!(!text.contains("/home/me"), "{text}");
+    assert!(!text.contains("sess-1"), "{text}");
+    assert!(!text.contains("hidden-ep"), "{text}");
+    assert_eq!(out["nested"][0]["keep"], json!("ok"));
+    assert!(text.contains("<redacted-path>"), "{text}");
 }

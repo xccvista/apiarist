@@ -128,6 +128,29 @@ impl AgentService {
         )))
     }
 
+    /// 写操作（取消 / 重试）必须验证编排归属：只有提交该编排的调用方才可以操作。
+    /// `caller` 可见性下与「不存在」一致返回 NOT_FOUND；`project` 共享可见性下返回 POLICY_DENIED。
+    pub(super) fn ensure_workflow_owned(
+        &self,
+        project_id: &str,
+        workflow_id: &str,
+    ) -> Result<(), ServiceError> {
+        if self
+            .journal
+            .owns_workflow(self.config.caller_id.trim(), project_id, workflow_id)
+        {
+            return Ok(());
+        }
+        if self.config.policy.task_visibility == "caller" {
+            return Err(ServiceError::not_found(format!(
+                "工作流不存在或未向本调用方开放: {workflow_id}"
+            )));
+        }
+        Err(ServiceError::denied(format!(
+            "该编排由其他调用方提交，当前调用方不能取消或重试: {workflow_id}"
+        )))
+    }
+
     /// 内核 RPC 包装：连接错误归类为可重试的 `KERNEL_UNAVAILABLE`。
     pub(super) async fn rpc(&mut self, method: &str, params: Value) -> Result<Value, ServiceError> {
         self.client
@@ -158,8 +181,10 @@ impl AgentService {
         json!({
             "callerId": self.config.caller_id.trim(),
             "service": "apiarist-agent-service",
+            "serviceVersion": env!("CARGO_PKG_VERSION"),
             "policy": {
                 "allowedProjects": policy.allowed_projects,
+                "taskVisibility": policy.task_visibility,
                 "capabilities": {
                     "read": true,
                     "taskSubmit": policy.allow_task_submit,
@@ -170,6 +195,7 @@ impl AgentService {
                     "knowledgePropose": policy.allow_knowledge_propose,
                     "worktreeIsolation": policy.allow_worktree_isolation,
                     "localOnlyRequired": policy.require_local_only,
+                    "explicitModel": policy.allow_explicit_model,
                 },
                 "limits": {
                     "maxTasksPerWorkflow": policy.max_tasks_per_workflow,
@@ -180,6 +206,7 @@ impl AgentService {
                     "maxProposeBytes": policy.max_propose_bytes,
                 }
             },
+            "taskKinds": ["llm", "command", "human"],
             "tools": tool_names,
             "knowledgeRefs": refs,
             "notes": [

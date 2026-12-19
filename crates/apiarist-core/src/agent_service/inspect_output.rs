@@ -198,3 +198,62 @@ fn remove_key_recursive(map: &mut Map<String, Value>, key: &str) {
         strip_internal_session_fields(value);
     }
 }
+
+/// 结果内容最小化：递归移除内核内部字段（会话 id、内部端点 id），
+/// 并把字符串中的本地绝对路径替换为 `<redacted-path>`。
+pub(super) fn sanitize_result_content(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (key, v) in map {
+                if matches!(
+                    key.as_str(),
+                    "workerSessionId" | "sessionId" | "parentSessionId" | "endpoint"
+                ) {
+                    continue;
+                }
+                out.insert(key.clone(), sanitize_result_content(v));
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sanitize_result_content).collect()),
+        Value::String(s) => Value::String(redact_local_paths(s)),
+        other => other.clone(),
+    }
+}
+
+fn redact_local_paths(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for token in text.split_inclusive(char::is_whitespace) {
+        let trimmed = token.trim_end_matches(char::is_whitespace);
+        if looks_like_local_path(trimmed) {
+            out.push_str("<redacted-path>");
+            out.push_str(&token[trimmed.len()..]);
+        } else {
+            out.push_str(token);
+        }
+    }
+    out
+}
+
+fn looks_like_local_path(token: &str) -> bool {
+    let t = token.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | '`' | '(' | ')' | '[' | ']' | ',' | ';' | '，' | '。'
+        )
+    });
+    let bytes = t.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        return true;
+    }
+    [
+        "/Users/", "/home/", "/root/", "/tmp/", "/var/", "/etc/", "\\\\",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p))
+}

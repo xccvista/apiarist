@@ -73,7 +73,15 @@ impl AgentService {
             Some(wid) => Some(self.scope_summary(&project_id, wid).await?),
             None => None,
         };
-        let views: Vec<Value> = tasks.iter().map(inspect::task_view).collect();
+        let local = &self.config.models.local_endpoints;
+        let views: Vec<Value> = tasks
+            .iter()
+            .map(|t| {
+                let mut view = inspect::task_view(t);
+                view["metrics"] = inspect::metrics_view(t, local);
+                view
+            })
+            .collect();
         let all_terminal = views
             .iter()
             .all(|v| v["terminal"].as_bool().unwrap_or(false));
@@ -120,6 +128,7 @@ impl AgentService {
                 task["scope_id"].as_str().unwrap_or_default(),
             )?;
             let mut view = inspect::task_result_view(task, max_bytes);
+            view["metrics"] = inspect::metrics_view(task, &self.config.models.local_endpoints);
             if !view["terminal"].as_bool().unwrap_or(false) {
                 view["note"] = json!("任务尚未终态；受理回执不等于完成，请继续轮询 status/result");
             }
@@ -138,10 +147,15 @@ impl AgentService {
         // 收缩到下限仍装不下时退化为摘要。
         let count = tasks.len();
         let mut per_task = (max_bytes / count.max(1)).max(256);
+        let local = self.config.models.local_endpoints.clone();
         let build = |per_task: usize| -> (Vec<Value>, bool) {
             let results: Vec<Value> = tasks
                 .iter()
-                .map(|t| inspect::task_result_view(t, per_task))
+                .map(|t| {
+                    let mut view = inspect::task_result_view(t, per_task);
+                    view["metrics"] = inspect::metrics_view(t, &local);
+                    view
+                })
                 .collect();
             let all_terminal = results
                 .iter()

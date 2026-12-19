@@ -12,16 +12,23 @@ $toolsRaw = & $Apiarist agent tools --config $Config
 if ($LASTEXITCODE -ne 0) { throw "agent tools 退出码 $LASTEXITCODE" }
 $tools = $toolsRaw | ConvertFrom-Json
 if (-not $tools.ok) { throw "agent tools 失败: $($tools.error.code)" }
+if (@($tools.result.tools).Count -lt 1) { throw "agent tools 未返回任何工具" }
 
 $capRaw = '{}' | & $Apiarist agent call apiarist_capabilities --json - --config $Config
 if ($LASTEXITCODE -ne 0) { throw "agent call apiarist_capabilities 退出码 $LASTEXITCODE" }
 $cap = $capRaw | ConvertFrom-Json
 if (-not $cap.ok) { throw "capabilities 失败: $($cap.error.code) $($cap.error.message)" }
 
+$allowed = @($cap.result.policy.allowedProjects)
+if ($allowed.Count -lt 1) { throw "capabilities.policy.allowedProjects 为空：策略未授权任何项目" }
+
 [pscustomobject]@{
     ok = $true
     callerId = $cap.result.callerId
-    allowedProjects = @($cap.result.allowedProjects).Count
+    serviceVersion = $cap.result.serviceVersion
+    taskVisibility = $cap.result.policy.taskVisibility
+    explicitModel = $cap.result.policy.capabilities.explicitModel
+    allowedProjects = $allowed.Count
     toolCount = @($tools.result.tools).Count
     tools = @($tools.result.tools | ForEach-Object { $_.name })
 } | ConvertTo-Json -Depth 4 -Compress
