@@ -3,7 +3,7 @@
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 
 use crate::ui::*;
-use crate::{palette, rect_from_bounds, shell, should_ignore_key};
+use crate::{palette, rect_from_bounds, should_ignore_key};
 
 pub(crate) fn init_subscriptions(
     cx: &mut Context<ApiaristView>,
@@ -182,12 +182,7 @@ pub(crate) fn init_subscriptions(
     let bounds_subscription = cx.observe_window_bounds(window, |this, window, cx| {
         let bounds = window.bounds();
         let width = f32::from(bounds.size.width);
-        let visibility_changed =
-            shell::inspector_visible_at(this.viewport_w) != shell::inspector_visible_at(width);
-        this.viewport_w = width;
-        if visibility_changed {
-            cx.notify();
-        }
+        this.resize_navigation(width, cx);
         let rect = rect_from_bounds(bounds);
         if rect.is_some() && rect != this.window_rect {
             this.window_rect = rect;

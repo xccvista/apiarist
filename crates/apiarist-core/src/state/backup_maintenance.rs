@@ -152,6 +152,16 @@ pub(crate) fn record_migrations(conn: &Connection) -> Result<()> {
         (30, MIGRATION_V30),
         (31, MIGRATION_V31),
         (32, MIGRATION_V32),
+        (33, MIGRATION_V33),
+        (34, knowledge_tree::MIGRATION_V34),
+        (35, knowledge_publication::MIGRATION_V35),
+        (36, knowledge_binding::MIGRATION_V36),
+        (37, knowledge_binding::MIGRATION_V37),
+        (38, knowledge_tree::MIGRATION_V38),
+        (39, knowledge_publication::MIGRATION_V39),
+        (40, requirement_sources::MIGRATION_V40),
+        (41, knowledge_intake::MIGRATION_V41),
+        (42, knowledge_intake::MIGRATION_V42),
     ] {
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at, checksum)

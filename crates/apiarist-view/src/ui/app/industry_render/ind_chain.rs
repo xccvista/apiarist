@@ -139,10 +139,10 @@ impl ApiaristView {
         let line = self.render_ind_chain_summary();
         let rows = self.render_ind_chain_rows(&view);
         // 8 段链路投影：只展示内核投影，缺失段与失效引用显式标注。
-        let projection = self
-            .ind_chain
-            .as_ref()
-            .filter(|_| self.ind_chain_spec == self.kn_selected_spec);
+        let projection = self.ind_chain.as_ref().filter(|p| {
+            p["spec"]["id"] == self.kn_selected_spec
+                && p["spec"]["project_id"] == self.active_project
+        });
         let chain_note = if self.kn_selected_spec.is_empty() {
             "尚无需求 Spec：先在知识页创建需求后再查看链路。".to_string()
         } else if let Some(p) = projection {
@@ -183,6 +183,7 @@ impl ApiaristView {
             )
             .child(self.render_ind_chain_req_form(&view))
             .children(rows)
+            .child(self.source_list(&view))
             .children(segments)
             .into_any()
     }

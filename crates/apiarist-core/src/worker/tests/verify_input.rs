@@ -78,6 +78,40 @@ fn directory_scan_entries_list_names_with_byte_counts() {
     assert!(content.contains("- data.csv（56 字节）"));
 }
 
+/// 核对器不得仅因缺失 CLAIM: 字样判 fail：claim 是内核从正文提取的，
+/// model_output 产物本身已剥离 CLAIM 行（qwen3.8-27b 实测误判 failed）。
+#[test]
+fn verify_prompt_explains_claim_extraction() {
+    let msgs = build_verify_messages(&task(), &scope());
+    let system = &msgs[0].content;
+    assert!(
+        system.contains("内核从最终正文提取"),
+        "应说明 claim 来源：{system}"
+    );
+    assert!(
+        system.contains("缺失时取正文前 200 字符"),
+        "应如实说明无 CLAIM 行时的截取规则：{system}"
+    );
+    assert!(
+        system.contains("不要仅因缺少 CLAIM: 字样判 fail"),
+        "应禁止仅因 CLAIM 前缀缺失判 fail：{system}"
+    );
+}
+
+#[test]
+fn single_long_delivery_excerpt_reaches_file_tail() {
+    // 交付完整源码文件时改动常在文件中后段：10000 字符摘录必须覆盖常见单文件，
+    // 否则核对器只能看到文件开头，会把正确交付误判为「未展示核心修改」。
+    let mut head = "文件开头".to_string();
+    head.push_str(&"x".repeat(8_300));
+    head.push_str("末尾改动标记");
+    let content = verify_prompt(json!({
+        "kind": "delivered_files",
+        "files": [{ "name": "long.rs", "bytes": head.len(), "head": head }]
+    }));
+    assert!(content.contains("末尾改动标记"), "长文件尾部改动应可见");
+}
+
 #[test]
 fn non_file_artifacts_keep_the_excerpt_cap() {
     // model_output 等其余产物的 8K 截断是既有设计权衡，本次修复不动它。

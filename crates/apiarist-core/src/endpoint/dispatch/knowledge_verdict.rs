@@ -51,6 +51,16 @@ pub(super) async fn dispatch_knowledge_verdict(
     match method {
         "knowledge/verdict/decide" => {
             let card_id = params.get("cardId").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(project) = params.get("projectId").filter(|v| !v.is_null()) {
+                match app.store.get_kn_card(card_id).and_then(|card| match card {
+                    Some(c) => app.store.get_kn_snapshot(&c.snapshot_id),
+                    None => Ok(None),
+                }) {
+                    Ok(Some(s)) if project.as_str() == Some(s.project_id.as_str()) => {}
+                    Ok(_) => return error_frame(id, "知识卡不存在或不属于该项目"),
+                    Err(e) => return error_frame(id, &e.to_string()),
+                }
+            }
             let status = params.get("status").and_then(|v| v.as_str()).unwrap_or("");
             let evidence_asset = params.get("evidenceAsset").and_then(|v| v.as_str());
             let superseded_by = params.get("supersededBy").and_then(|v| v.as_str());

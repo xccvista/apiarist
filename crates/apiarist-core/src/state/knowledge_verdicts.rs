@@ -53,8 +53,9 @@ impl Store {
             let conn = self.conn();
             let hash: Option<Option<String>> = conn
                 .query_row(
-                    "SELECT content_hash FROM assets WHERE id = ?1",
-                    params![asset],
+                    "SELECT a.content_hash FROM assets a JOIN kn_snapshots s ON s.project_id=a.project_id
+                     JOIN kn_cards c ON c.snapshot_id=s.id WHERE a.id=?1 AND c.id=?2",
+                    params![asset, card_id],
                     |r| r.get(0),
                 )
                 .optional()?;

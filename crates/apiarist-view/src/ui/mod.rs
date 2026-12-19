@@ -18,6 +18,7 @@ pub(crate) mod helpers_view;
 pub(crate) mod industry_rev;
 pub(crate) mod lifecycle;
 pub(crate) mod markdown;
+mod navigation;
 pub(crate) mod parse_session;
 pub(crate) mod parse_tool;
 pub(crate) mod render;
@@ -48,10 +49,15 @@ mod tests_create_serialize;
 #[cfg(test)]
 mod tests_keys;
 #[cfg(test)]
+mod tests_knowledge_reader;
+#[cfg(test)]
 mod tests_parse;
 /// 窗口级授权浮层：三档裁定的 RPC 参数与按 requestId 精确消失。
 #[cfg(test)]
 mod tests_permission_cards;
+/// V2-01 原生只读预览：显式文件清单、勾选采纳、跳过与迟到回包隔离。
+#[cfg(test)]
+mod tests_project_preview;
 #[cfg(test)]
 mod tests_real_view;
 #[cfg(test)]
@@ -70,6 +76,8 @@ mod tests_settings_input;
 /// 结构层守门用例：11 个一级视图的根容器与 selector 清单。
 #[cfg(test)]
 mod tests_view_surfaces;
+#[cfg(test)]
+mod tests_workbench;
 pub(crate) mod types;
 
 pub(crate) use approval_countdown::{countdown_text, has_live_countdown};

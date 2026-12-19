@@ -1,11 +1,13 @@
 # 03 协议与 API
 
+2026-12-17 · K02 补充。既有 knowledge/card/create 的 provenance 支持结构化引文，knowledge/verdict/list 按真实锚点计算有效态。字段、鉴权和兼容示例见 [K02 接口与判定](../../research/knowledge-k02-acceptance.md)。未增加方法。
+
 > **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：集成指南与 manifest。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
 
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（全部方法、字段、错误文本均取自 2026-11-25 源码）；演进建议标 `DESIGN` / `TARGET` |
-| 代码锚点 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [client.rs](/crates/apiarist-core/src/client.rs) · [server.rs](/crates/apiarist-core/src/server.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) |
+| 代码锚点 | [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [client/mod.rs](../../../crates/apiarist-core/src/client/mod.rs) · [server/mod.rs](../../../crates/apiarist-core/src/server/mod.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) |
 | 上游依据 | [架构基线](../../architecture.md) §通信、[ADR 0003](../../decisions/0003-native-gui-and-reference-only.md)（ACP 单通道）、[ADR 0010](../../decisions/0010-mcp-client-integration.md) |
 | 本文范围 | 线协议本身：传输、帧、握手、方法契约、通知、错误、事件时序 |
 | 不在本文 | 轮次内部状态机与并发（04）、表结构（05）、授权判定规则（06）、工具契约（07）、视图消费方式（08） |
@@ -197,7 +199,7 @@ sequenceDiagram
 | 错误 | `握手失败：先调用 initialize`、`握手失败：token 无效` |
 | 幂等性 | 否；第二次调用返回「未知方法」 |
 | 权限 | 不需要前置认证（这是唯一免认证方法） |
-| 实现 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs#L152-L167) |
+| 实现 | `endpoint.rs L152-L167`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 ### 5.2 `session/prompt`
 
@@ -209,7 +211,7 @@ sequenceDiagram
 | 错误 | `缺少 sessionId` / `缺少 text` / `会话不存在: <id>` / `该会话未绑定模型端点；请先执行 apiarist model add，再 apiarist model use` / `模型调用中断：<原因>` / 模型与工具层错误文本 |
 | 幂等性 | 否；每次调用都追加消息并可能触发工具副作用 |
 | 权限 | 需握手；会话归属由 `sessionId` 决定（当前无多用户概念） |
-| 实现 | [run_prompt](/crates/apiarist-core/src/endpoint.rs#L725-L1020) |
+| 实现 | `run_prompt L725-L1020`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 `stopReason` 取值（`FACT`）：
 
@@ -234,7 +236,7 @@ sequenceDiagram
 | 错误 | `模型端点不存在: <id>`、工作目录相关校验错误（见 5.16）、建目录 / 写库错误 |
 | 幂等性 | 否；每次调用新建会话 |
 | 备注 | **不发网络请求**；在线模型校验在后台以 `session/checks` 通知推送 |
-| 实现 | [new_session](/crates/apiarist-core/src/endpoint.rs#L487-L544) |
+| 实现 | `new_session L487-L544`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 `ContextCheck` 结构（`FACT`）：
 
@@ -298,7 +300,7 @@ sequenceDiagram
 | 出参 | `ok: true`（恒真）；`active: boolean`（是否存在可通知的活跃轮） |
 | 语义 | 向该会话的 `watch::Sender<bool>` 发 `true`；轮内 `select!` 立即收尾，已产生文本仍落库 |
 | 幂等性 | 是；无活跃轮时返回 `active:false`，不报错 |
-| 实现 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs#L254-L264) |
+| 实现 | `endpoint.rs L254-L264`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 > `active` 的判定方式：`runs` 中存在该会话的 `RunHandle` 且 `send(true).is_ok()`。轮结束后接收端被 drop，`send` 返回 `Err`，因此残留句柄不会误报活跃。
 
@@ -311,7 +313,7 @@ sequenceDiagram
 | 错误 | 模型切换失败（端点不存在 / 模型不在清单）时返回错误，**且此前的 temperature 尚未写入**（分支顺序决定） |
 | 语义 | `providerRef` 与 `model` **同时存在**才触发模型切换；`temperature: null` 清除覆盖；非数字 / 非字符串值被静默忽略 |
 | 幂等性 | 是（同值覆盖） |
-| 实现 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs#L265-L309) |
+| 实现 | `endpoint.rs L265-L309`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 约束与风险：
 
@@ -327,7 +329,7 @@ sequenceDiagram
 | 出参（未绑定） | `{ "ok": false, "detail": "该会话未绑定模型端点" }`（**不是错误帧**） |
 | 错误 | `会话不存在: <id>` |
 | 语义 | 展示「用户请求值」与「实际生效值」的差异；`maxTokens` 为 `max(1024, profile.min_max_tokens())` |
-| 实现 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs#L314-L366) |
+| 实现 | `endpoint.rs L314-L366`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 ### 5.11 `_apiarist/model/list`
 
@@ -393,7 +395,7 @@ sequenceDiagram
 | 入参 | `sessionId: string`；`workingDir: string`（空串 = 分配自动目录？见下） |
 | 出参 | `ok: true`；`workingDir: string` |
 | 错误 | 见下表 |
-| 实现 | [assign_working_dir](/crates/apiarist-core/src/endpoint.rs#L551-L605) |
+| 实现 | `assign_working_dir L551-L605`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)） |
 
 注意：该分支把 `workingDir` 一律作为 `Some(dir)` 传给 `assign_working_dir`，而后者对 `Some("")` 会 trim 成空并**回落到自动目录**。即传空串等价于「重新分配 `data_dir/workspaces/<session>`」。
 

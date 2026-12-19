@@ -19,6 +19,7 @@ mod industry_pack;
 mod kernel;
 mod knowledge_card;
 mod knowledge_catalog;
+mod knowledge_reader;
 mod knowledge_verdict;
 mod orchestration_ledger;
 mod orchestration_roles;
@@ -28,6 +29,7 @@ mod orchestration_scope_lifecycle;
 mod orchestration_status;
 mod orchestration_task_execution;
 mod permission;
+mod project_intake;
 mod project_lifecycle;
 mod project_selection;
 mod sandbox;
@@ -43,6 +45,10 @@ mod test_inbox_batch_guard;
 mod test_knowledge_verdict;
 #[cfg(test)]
 mod test_orchestration_ledger;
+#[cfg(test)]
+mod test_orchestration_scope_create;
+#[cfg(test)]
+mod test_project_intake;
 mod worktree;
 mod write_intent;
 
@@ -97,6 +103,9 @@ pub(super) async fn dispatch(app: &Arc<App>, method: &str, params: &Value, id: V
     let f = kernel::dispatch_kernel_1(app, method, params, id.clone()).await;
     if f != UNHANDLED {
         return f;
+    }
+    if let Some(reply) = knowledge_reader::dispatch_reader(&app.store, method, params, id.clone()) {
+        return reply;
     }
     let f = knowledge_catalog::dispatch_knowledge_catalog(app, method, params, id.clone()).await;
     if f != UNHANDLED {
@@ -162,6 +171,10 @@ pub(super) async fn dispatch(app: &Arc<App>, method: &str, params: &Value, id: V
         return f;
     }
     let f = permission::dispatch_permission_1(app, method, params, id.clone()).await;
+    if f != UNHANDLED {
+        return f;
+    }
+    let f = project_intake::dispatch_project_intake(app, method, params, id.clone());
     if f != UNHANDLED {
         return f;
     }

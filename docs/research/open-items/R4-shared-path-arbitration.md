@@ -11,12 +11,12 @@
 | 项 | 现状 | 位置 |
 |---|---|---|
 | 内核是唯一写句柄 | 所有写经内核执行，视图 / CLI 只发请求 | 架构 §2 |
-| 状态库写入 | 单连接 + `Mutex`，WAL，`busy_timeout=5s` | [state.rs:61-75](/crates/apiarist-core/src/state.rs#L61-L75) |
+| 状态库写入 | 单连接 + `Mutex`，WAL，`busy_timeout=5s` | `state.rs:61-75`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
 | 目录级隔离 | 每会话独立工作目录，目录内免确认 | [security.md](../../security.md) §3 |
-| 跨会话写入 | 写其他会话目录**硬拒绝**，不进 broker | [tools.rs:357-359](/crates/apiarist-core/src/tools.rs#L357-L359) |
+| 跨会话写入 | 写其他会话目录**硬拒绝**，不进 broker | `tools.rs:357-359`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)） |
 | 写意图表 / lease / baseline_hash | **未实现**，表也不存在 | [R3](R3-kernel-data-contract.md) §3 |
-| 实际落盘 | `write_file` 直接 `std::fs::write`，不检测已有内容、不记前 hash | [tools.rs:441](/crates/apiarist-core/src/tools.rs#L441) |
-| 删除 / 改名 / 移动工具 | **不存在**；工具集只有 read/write/list/run_script/get_env/list_env | [tools.rs:100-140](/crates/apiarist-core/src/tools.rs#L100-L140) |
+| 实际落盘 | `write_file` 直接 `std::fs::write`，不检测已有内容、不记前 hash | `tools.rs:441`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)） |
+| 删除 / 改名 / 移动工具 | **不存在**；工具集只有 read/write/list/run_script/get_env/list_env | `tools.rs:100-140`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)） |
 | 配额 / 保留期数值 | 原型 `2 GB / 30 天 / 7 天` 均为 `DEMO`，product.md 未裁定 | 需求 §7.9 FR-ASSET-22 |
 
 > 关键推论：既然内核是唯一写句柄，**两个会话的写请求在内核内是串行到达的**，不存在真正的并发写同一 inode。真正的冲突窗口是「读 baseline → 模型思考 → 写回」这段事务跨度——这正是乐观写集要覆盖的场景，而不是文件系统锁。

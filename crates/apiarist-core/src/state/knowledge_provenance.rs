@@ -1,7 +1,6 @@
 //! Store 领域方法：结构化出处（`kn_provenance`，v29）。
 //!
-//! **W1 边界：本波无生产调用方**（U-9 未裁定写路径接线）——方法先行交付、
-//! 仅测试覆盖；不要据此把生产写路径接上，接线时机另行裁定（16 号文 §3.3）。
+//! K02 建卡经 knowledge_capture 原子写入。低层 pending 记录不能自行证明出处。
 
 use super::*;
 use anyhow::{Context, Result};

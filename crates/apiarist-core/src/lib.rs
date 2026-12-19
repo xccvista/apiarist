@@ -59,6 +59,8 @@ pub mod orchestrator;
 pub mod paths;
 pub mod permission;
 pub mod project_dir;
+pub mod project_intake;
+pub mod project_preview;
 pub mod provider;
 pub mod redact;
 pub mod runtime;

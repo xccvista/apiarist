@@ -52,6 +52,12 @@ impl Orchestrator {
                 if e.category == "scheduler" {
                     continue;
                 }
+                // 单任务核对理由可能含受限知识，窗口模型没有该任务的授权。
+                if let Some(id) = &e.scope_id {
+                    if crate::knowledge::delivery::scope::protected(&self.store, id)? {
+                        continue;
+                    }
+                }
                 grouped.entry(e.project_id).or_default().push(WindowEvent {
                     seq: e.seq,
                     kind: e.kind,

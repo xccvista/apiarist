@@ -19,7 +19,8 @@ impl Store {
         );
         let id = uuid::Uuid::new_v4().to_string();
         {
-            let conn = self.conn();
+            let mut guard = self.conn();
+            let conn = guard.transaction()?;
             let exists: Option<String> = conn
                 .query_row(
                     "SELECT id FROM kn_snapshots WHERE id = ?1",
@@ -36,26 +37,13 @@ impl Store {
                     provenance.map(|v| v.to_string()), now_ms()
                 ],
             )?;
+            knowledge_capture::capture(&conn, &id, provenance)?;
+            let row = conn.query_row(
+            "SELECT id, snapshot_id, title, body, status, provenance_json, created_at FROM kn_cards WHERE id = ?1",
+            params![id], kn_card_from_row)?;
+            conn.commit()?;
+            Ok(row)
         }
-        let conn = self.conn();
-        let row = conn.query_row(
-            "SELECT id, snapshot_id, title, body, status, provenance_json, created_at
-             FROM kn_cards WHERE id = ?1",
-            params![id],
-            |r| {
-                let provenance: Option<String> = r.get(5)?;
-                Ok(KnCardRow {
-                    id: r.get(0)?,
-                    snapshot_id: r.get(1)?,
-                    title: r.get(2)?,
-                    body: r.get(3)?,
-                    status: r.get(4)?,
-                    provenance: provenance.and_then(|s| serde_json::from_str(&s).ok()),
-                    created_at: r.get(6)?,
-                })
-            },
-        )?;
-        Ok(row)
     }
 
     pub fn list_kn_cards(&self, snapshot_id: &str) -> Result<Vec<KnCardRow>> {

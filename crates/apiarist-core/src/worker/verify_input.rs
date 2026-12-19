@@ -1,6 +1,6 @@
 //! 核对输入渲染：产物段与落盘清单如何进入语义核对提示。
 //!
-//! **为什么 `delivered_files` 要单独渲染**：完整清单（每文件 1500 字符正文）很容易
+//! **为什么 `delivered_files` 要单独渲染**：完整清单（每文件最多 10000 字符正文）很容易
 //! 超过 8K，而旧实现对整个产物做 8000 字符 `truncate`——清单排序是「已跟踪 M 在前、
 //! 未跟踪 ?? 在后」（`worktree::changed_files`），截断点必然落在尾部的新建文件上：
 //! 核对器永远看不到新建文件，于是确定性误判「新文件未落盘」（2026-12-10 批次 6 实测，
@@ -22,8 +22,8 @@ const VERIFY_ARTIFACT_EXCERPT: usize = 8_000;
 const VERIFY_ARTIFACT_LIMIT: usize = 3;
 
 /// 单个 `delivered_files` 产物内正文摘录的总预算（字符）；名字清单不受此预算。
-/// 与 `VERIFY_ARTIFACT_EXCERPT` 同量级：清单产物的总体 footprint 不比旧形态膨胀多少。
-const FILE_HEAD_BUDGET: usize = 8_000;
+/// 与 `VERIFY_ARTIFACT_EXCERPT` 同量级：覆盖常见单文件完整交付，又不撑爆核对器上下文。
+const FILE_HEAD_BUDGET: usize = 10_000;
 
 /// 任务产物渲染成核对器可读的文本段（至多 `VERIFY_ARTIFACT_LIMIT` 个）。
 pub(super) fn verify_artifacts(task: &TaskRow) -> String {

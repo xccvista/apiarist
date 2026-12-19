@@ -4,11 +4,13 @@ use crate::shell;
 use crate::ui::*;
 use crate::*;
 
-use crate::ui::app::orch_labels::orch_open_task_count;
 use crate::ui::status::{classify_status, UiState};
 
 impl Render for ApiaristView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.sess_list.sync_draft) {
+            self.restore_draft(&self.selected.clone().unwrap_or_default(), window, cx);
+        }
         // 彩色状态条：按关键字分类，Offline/Quota/Conflict 给出可操作提示
         let ui_state = classify_status(&self.status);
         let (bar_color, hint) = match ui_state {
@@ -131,13 +133,17 @@ impl Render for ApiaristView {
         let pill_view = view.clone();
         let titlebar = shell::titlebar(
             self.connected,
-            &self.status,
-            self.notice.as_deref(),
+            shell::TitleStatus {
+                text: &self.status,
+                notice: self.notice.as_deref(),
+                compact: shell::bottom_nav_at(self.viewport_w),
+            },
             project,
             window.is_maximized(),
             &self.titlebar_drag,
             move |_, cx| {
                 AppContext::update_entity(cx, &pill_view, |this, cx| {
+                    this.overlay.nav_more_open = false;
                     this.modal = Some(ModalKind::ProjectSwitch);
                     cx.notify();
                 });
@@ -210,19 +216,8 @@ impl Render for ApiaristView {
             } else {
                 None
             };
-        let rail = shell::rail(
-            self.view,
-            self.connected,
-            self.needs_input_count(),
-            self.inbox_pending as usize,
-            orch_open_task_count(&self.orch_tasks),
-            {
-                let target = view.clone();
-                move |next, _, cx| {
-                    target.update(cx, |this, cx| this.set_view(next, cx));
-                }
-            },
-        );
+        let compact = shell::bottom_nav_at(self.viewport_w);
+        let rail = self.render_navigation(&view, compact);
         // 授权面板固定在窗口级：不放进任何 tab 内容区 / 滚动容器
         let permission_layer = permission_panel::render(&view, &self.permissions);
         let body = if self.view == shell::View::Sessions {
@@ -275,16 +270,14 @@ impl Render for ApiaristView {
             .child(titlebar)
             .child(status_bar)
             .child(permission_layer)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .overflow_hidden()
-                    .child(rail)
-                    .child(body),
-            );
+            .child({
+                let area = div().flex().flex_1().min_h(px(0.)).overflow_hidden();
+                if compact {
+                    area.flex_col().child(body).child(rail)
+                } else {
+                    area.flex_row().child(rail).child(body)
+                }
+            });
         root = root.child(self.render_palette(&view));
         root = root.child(self.render_modal(&view));
         if let Some(overlay) = kernel_overlay {

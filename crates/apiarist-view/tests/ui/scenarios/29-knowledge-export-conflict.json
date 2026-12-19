@@ -1,0 +1,29 @@
+{
+  "name": "knowledge-export-conflict",
+  "scene": "rail_only",
+  "note": "预览发现手改时保留目标提示，不提供确认写入。返回当前后移除预览。",
+  "replies": {
+    "project/list": {"activeProjectId":"p1","projects":[{"id":"p1","name":"示例"}]},
+    "knowledge/summary": {"summary":{"specs":[{"id":"s","name":"订单"}]}}
+  },
+  "reply_seqs": {
+    "knowledge/reader/get": [
+      {"projectId":"p1","specId":"s","page":{"state":"current","stamp":{"version":"v1"}}},
+      {"projectId":"p1","specId":"s","page":{"state":"exportPreview","plan":{"state":"conflict","content":"目标","digest":"d","destination":"demo.md","recovery":"copy"}}},
+      {"projectId":"p1","specId":"s","page":{"state":"current","stamp":{"version":"v1"}}}
+    ]
+  },
+  "steps": [
+    {"op":"emit_ready"},
+    {"op":"click","selector":"rail-knowledge"},
+    {"op":"park"},
+    {"op":"click","selector":"kn-reader-export-open"},
+    {"op":"park"},
+    {"op":"assert_selector","selector":"kn-reader-export-conflict","present":true},
+    {"op":"assert_selector","selector":"kn-reader-export-confirm","present":false},
+    {"op":"click","selector":"kn-reader-current-read"},
+    {"op":"park"},
+    {"op":"assert_selector","selector":"kn-reader-current","present":true},
+    {"op":"assert_selector","selector":"kn-reader-export-conflict","present":false}
+  ]
+}

@@ -38,6 +38,7 @@ pub(crate) fn purge_project_rows(tx: &rusqlite::Transaction<'_>, project_id: &st
     // 知识
     tx.execute("DELETE FROM kn_snapshot_docs WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1)", params![project_id])?;
     tx.execute("DELETE FROM kn_verdicts WHERE card_id IN (SELECT id FROM kn_cards WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1))", params![project_id])?;
+    tx.execute("DELETE FROM kn_origin_checks WHERE card_id IN (SELECT id FROM kn_cards WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1))", params![project_id])?;
     tx.execute("DELETE FROM kn_provenance WHERE card_id IN (SELECT id FROM kn_cards WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1))", params![project_id])?;
     tx.execute("DELETE FROM kn_cards WHERE snapshot_id IN (SELECT id FROM kn_snapshots WHERE project_id = ?1)", params![project_id])?;
     tx.execute(

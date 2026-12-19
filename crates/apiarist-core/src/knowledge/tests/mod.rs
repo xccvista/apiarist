@@ -6,8 +6,10 @@ use crate::state::Store;
 
 mod cards;
 mod links;
+mod provenance;
 mod snapshot;
 mod source;
+mod tree;
 mod verdict;
 
 fn setup() -> (crate::testkit::TempDir, Store, String) {

@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `USER`（2026-11-10 三档裁定）+ `FACT`（2026-11-26 源码）+ `DESIGN` / `TARGET` / `OPEN` 分项标注 |
-| 代码锚点 | [permission.rs](/crates/apiarist-core/src/permission.rs) · [tools/auth.rs](/crates/apiarist-core/src/tools/auth.rs) · [tools/fs.rs](/crates/apiarist-core/src/tools/fs.rs) · [tools/exec.rs](/crates/apiarist-core/src/tools/exec.rs) · [tools/env.rs](/crates/apiarist-core/src/tools/env.rs) · [tools/mcp.rs](/crates/apiarist-core/src/tools/mcp.rs) · [mcp/registry.rs](/crates/apiarist-core/src/mcp/registry.rs) · [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [permission_panel.rs](/crates/apiarist-view/src/permission_panel.rs) |
+| 代码锚点 | [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) · [tools/auth.rs](/crates/apiarist-core/src/tools/auth.rs) · `tools/fs.rs`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/fs/mod.rs)） · [tools/exec.rs](/crates/apiarist-core/src/tools/exec.rs) · [tools/env.rs](/crates/apiarist-core/src/tools/env.rs) · [tools/mcp.rs](/crates/apiarist-core/src/tools/mcp.rs) · `mcp/registry.rs`（旧稿；[模块入口](../../../crates/apiarist-core/src/mcp/registry/mod.rs)） · [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [permission_panel.rs](/crates/apiarist-view/src/permission_panel.rs) |
 | 本文范围 | 威胁模型、信任边界、三档授权、路径与类别记忆、授权决策流程、门控时序、Broker 状态、审计、残余风险与不变量 |
 | 不在本文 | 协议帧与方法表（03）、表结构（05）、工具输入输出契约（07）、OS 级沙箱（`OPEN`） |
 

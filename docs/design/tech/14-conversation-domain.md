@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（会话 / 消息 / 轮次 / 授权现状）+ `REQ`（需求 §6 的产品语义）+ `PARTIAL`（B8 已落地 `messages.kind`、归档拒绝与恢复）+ `TARGET`（授权模式、四层上下文、归档清单） |
-| 代码锚点 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [state.rs](/crates/apiarist-core/src/state.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [08-view-architecture.md](08-view-architecture.md) · [10-business-flows.md](10-business-flows.md) |
+| 代码锚点 | [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [08-view-architecture.md](08-view-architecture.md) · [10-business-flows.md](10-business-flows.md) |
 | 本文范围 | 对话域的对象、消息模型、会话生命周期、轮次与上下文装配、授权模式映射、并发与恢复、验收映射 |
 | 不在本文 | 协议字段（03）、运行时细节（04）、存储表结构（05）、授权判定（06）、工具契约（07）、端到端动线（10） |
 

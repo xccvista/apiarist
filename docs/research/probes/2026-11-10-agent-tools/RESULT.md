@@ -1,5 +1,7 @@
 # 会话工作目录 / 工具循环 / 授权治理 · 端到端实机证据
 
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
 日期：2026-11-10 · 状态：**全部通过** · 证据等级：本机实机（C）
 
 ## 方法
@@ -52,7 +54,7 @@
 ```
 已读取配置文件: D:\codes\apiarist\apiarist.toml
 端点 main：模型清单已从 /models 拉取（1 个）
-端点 main 已加载: http://172.20.1.58:8000/v1（默认=true）
+端点 main 已加载: http://model.invalid/v1（默认=true）
 apiarist-core 已启动： ws://127.0.0.1:54393/ws
 状态库： D:\codes\apiarist\tmp\verify-agent-2026-11-10T07-29-11-478Z\data\apiarist.db
 按 Ctrl-C 退出

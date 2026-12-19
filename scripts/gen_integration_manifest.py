@@ -26,7 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DISPATCH_DIR = REPO / "crates" / "apiarist-core" / "src" / "endpoint" / "dispatch"
 WS_RS = REPO / "crates" / "apiarist-core" / "src" / "endpoint" / "ws.rs"
-SKILLS_DIR = REPO / ".trae" / "skills"
+SKILLS_DIR = REPO / ".agents" / "skills"
 MANIFEST_PATH = REPO / "docs" / "integration" / "manifest.json"
 GUIDE_PATH = REPO / "docs" / "integration" / "README.md"
 
@@ -83,7 +83,7 @@ def extract_rpc_methods() -> list[dict]:
 
 
 def extract_skills() -> list[dict]:
-    """解析 .trae/skills/*/SKILL.md 的 frontmatter，refs 只保留仓库内真实存在的文件。"""
+    """解析 .agents/skills/*/SKILL.md（宿主无关真相源）的 frontmatter，refs 只保留仓库内真实存在的文件。"""
     ref_pat = re.compile(r"(?:docs|scripts|crates)/[A-Za-z0-9_./-]+\.(?:md|py|sh|rs|mjs)")
     skills = []
     for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
@@ -251,12 +251,33 @@ DOCS_INDEX = [
     {"path": "docs/requirements/development-guide.md", "role": "现行 FR / NFR 与开发追溯", "status": "基线"},
     {"path": "docs/requirements/ui-specification.md", "role": "原生界面与既有场景", "status": "现状快照"},
     {"path": "docs/requirements/ui-v2-contract.md", "role": "V2 目标与验收", "status": "DESIGN"},
-    {"path": "docs/design/apiarist-ui-v2.html", "role": "交互原型，非产品实现", "status": "DEMO"},
+    {"path": "docs/requirements/ui-v2.20.md", "role": "V2.20 设计定稿与操作步骤", "status": "DESIGN"},
+    {"path": "docs/design/apiarist-ui-v2.20.html", "role": "V2.20 离线交互稿", "status": "DEMO"},
+    {"path": "docs/requirements/ui-v2-handoff.md", "role": "UI 与知识投影开发交接", "status": "入口"},
     {"path": "docs/architecture.md", "role": "内核与客户端职责", "status": "基线"},
     {"path": "docs/design/tech/README.md", "role": "技术分册适用范围", "status": "入口"},
     {"path": "docs/decisions/0021-knowledge-verdict-w1.md", "role": "知识裁决范围", "status": "裁定"},
     {"path": "docs/decisions/0022-model-pairing.md", "role": "模型配对", "status": "裁定"},
     {"path": "docs/decisions/0023-portable-portal-form.md", "role": "便携形态和分阶段平台", "status": "裁定"},
+    {"path": "docs/decisions/0024-knowledge-current-tree.md", "role": "当前知识树目标与实施边界", "status": "DESIGN"},
+    {"path": "docs/decisions/0025-knowledge-identity.md", "role": "问题身份、出处与采纳", "status": "裁定"},
+    {"path": "docs/decisions/0026-knowledge-publication.md", "role": "当前版发布与恢复", "status": "裁定"},
+    {"path": "docs/decisions/0027-knowledge-visibility.md", "role": "共享读取与模型可见范围", "status": "裁定"},
+    {"path": "docs/decisions/0028-knowledge-sharing.md", "role": "多 Spec 引用、拆并与导出", "status": "裁定"},
+    {"path": "docs/design/tech/18-knowledge-current-tree.md", "role": "知识投影开发流程与回放验收", "status": "DESIGN"},
+    {"path": "docs/research/knowledge-k05-acceptance.md", "role": "本机知识回读、采纳与发布 RPC", "status": "实测"},
+    {"path": "docs/research/knowledge-k06-acceptance.md", "role": "会话知识授权 RPC 与出站复验", "status": "实测"},
+    {"path": "docs/research/knowledge-k07-acceptance.md", "role": "编排知识授权 RPC 与多轮复验", "status": "实测"},
+    {"path": "docs/research/knowledge-k08-acceptance.md", "role": "知识候选来源、会话授权与自动回放", "status": "实测"},
+    {"path": "docs/research/knowledge-k09-acceptance.md", "role": "多 Spec 发布、引用与导出复验", "status": "实测"},
+    {"path": "docs/research/knowledge-native-acceptance.md", "role": "原生知识工作流与授权复验", "status": "实测"},
+    {"path": "docs/research/knowledge-live-acceptance.md", "role": "原生视图与真实内核联调", "status": "实测"},
+    {"path": "docs/research/knowledge-reshape-acceptance.md", "role": "原生知识节点拆分与合并复验", "status": "实测"},
+    {"path": "docs/research/knowledge-inbox-contract.md", "role": "未归类候选基线与反例", "status": "实测"},
+    {"path": "docs/research/requirement-sources-acceptance.md", "role": "需求来源手动标记与关联复验", "status": "实测"},
+    {"path": "docs/research/requirement-sources-native.md", "role": "原生需求来源与失效回包复验", "status": "实测"},
+    {"path": "docs/research/workbench-v2-baseline.md", "role": "原生工作台切换与窄窗基线", "status": "实测"},
+    {"path": "docs/design/tech/19-knowledge-k01.md", "role": "知识投影兼容矩阵与迁移预演", "status": "DESIGN"},
     {"path": "docs/design/tech/03-protocol-api.md", "role": "线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误", "status": "技术参考"},
     {"path": "docs/design/tech/07-tools-and-mcp.md", "role": "内建工具与 MCP 接入契约", "status": "技术参考"},
     {"path": "docs/design/tech/15-orchestration-domain.md", "role": "编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox", "status": "技术参考"},
@@ -268,8 +289,23 @@ DOCS_INDEX = [
     {"path": "docs/design/worktree-collab-spec.md", "role": "产品运行时层 worktree 实现契约", "status": "DESIGN"},
     {"path": "docs/design/worker-execution-spec.md", "role": "worker 执行规范", "status": "DESIGN"},
     {"path": "docs/design/orch-task-granularity-spec.md", "role": "编排任务粒度规范", "status": "DESIGN"},
+    {"path": "docs/design/local-model-delegation-prompt.md", "role": "本地模型社区发现与专项任务委派提示词（v2.2，DAG 波次并发）", "status": "DESIGN"},
+    {"path": "docs/decisions/0033-local-model-delegation-routing-and-single-flight.md", "role": "本地双模型委派：角色绑定优先 / 内置 prompt / 推理闸门（D3/D4 由 ADR 0035 修订）", "status": "裁定"},
+    {"path": "docs/decisions/0035-local-model-fleet-wave-concurrency.md", "role": "本地模型 fleet 波次并发：每波单模型 / 同模型 8 并发 / 按网关模型互斥", "status": "裁定"},
     {"path": "docs/design/rust-test-authoring-spec.md", "role": "Rust 测试编写规范（分层 / 命名 / 反模式）", "status": "DESIGN"},
     {"path": "docs/plugin-and-capability-boundary.md", "role": "插件 / Skill / MCP 能力边界设计稿", "status": "DESIGN"},
+    {"path": "docs/decisions/0032-external-agent-service.md", "role": "对外 Agent 服务（本地 MCP stdio + machine-readable CLI）裁定", "status": "提案"},
+    {"path": "docs/design/agent-service-architecture.md", "role": "对外 Agent 服务架构、生命周期与安全边界", "status": "DESIGN"},
+    {"path": "docs/design/agent-service-contract.md", "role": "对外 Agent 服务 10 工具、信封、错误码契约", "status": "DESIGN"},
+    {"path": "docs/design/agent-service-mcp.md", "role": "MCP stdio 接入与客户端配置", "status": "入口"},
+    {"path": "docs/design/agent-service-usage.md", "role": "外部 Agent 调用闭环与运行限制", "status": "入口"},
+    {"path": "docs/design/agent-service-acceptance.md", "role": "对外 Agent 服务实测验收与门禁记录", "status": "实测"},
+    {"path": "docs/design/agent-service-test-cases.md", "role": "对外 Agent 服务用例清单与符合性", "status": "实测"},
+    {"path": "docs/design/agent-service-traceability.md", "role": "对外 Agent 服务需求追踪", "status": "基线"},
+    {"path": "docs/handoff/agent-service/README.md", "role": "对外 Agent 服务交接包与验收清单", "status": "入口"},
+    {"path": "docs/handoff/agent-service/external-agent-prompt.md", "role": "外部 Agent 接入提示词（可直接投喂）", "status": "入口"},
+    {"path": "docs/handoff/agent-service-review/README.md", "role": "对外 Agent 服务独立复核交接包（基线/能力矩阵/追踪表）", "status": "入口"},
+    {"path": "docs/research/agent-service-efficiency.md", "role": "对外 Agent 服务成本与效率对照实测（需求 §14）", "status": "实测"},
     {"path": "AGENTS.md", "role": "agent 工作约定：红线 / 提交门禁 / 编码惯例", "status": "约定"},
 ]
 
@@ -305,11 +341,11 @@ TASK_CARD = {
     "endpoint_env": {
         "APIARIST_CARD_API": "OpenAI 兼容 chat/completions 端点",
         "APIARIST_CARD_MODEL": "私有服务返回的精确模型 ID，分工见 ADR 0022",
-        "APIARIST_CARD_MAX_TOKENS": "显式设为 32768（含思考）；不要依赖旧脚本的 32000 默认值",
+        "APIARIST_CARD_MAX_TOKENS": "默认 32768（含思考），显式设置也须为 32768",
     },
     "parallel_discipline": [
         "按冲突组分波调度：会改同一批文件的卡不在同一波派发，避免多文件编辑冲突",
-        "并发卡各自开独立 worktree（落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .trae/skills/apiarist-worktree-isolation/",
+        "并发卡各自开独立 worktree 与任务分支（分支 agent/<任务号>，worktree 落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .agents/skills/apiarist-worktree-isolation/",
         "执行 → 反审是串行接力：执行者与审查者必须是两个独立会话（默认不同模型），不得同会话自审",
         "共享 GPU 从并发 1 开始，不跨模型并发大批量；执行与反审分开",
         "按本批依赖图和写集分波，旧台账不是待派发命令",
@@ -338,7 +374,7 @@ def render(manifest: dict) -> str:
 # ---------------------------------------------------------------- 链接自检 --
 
 LINK_CANDIDATE = re.compile(
-    r"(?:docs|scripts|crates|\.trae|\.githooks)/[A-Za-z0-9_./-]+"
+    r"(?:docs|scripts|crates|\.agents|\.trae|\.githooks)/[A-Za-z0-9_./-]+"
     r"|\b(?:AGENTS|README)\.md\b"
 )
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")

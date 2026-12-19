@@ -62,7 +62,7 @@ pub(crate) fn measure(
     model: &str,
     pending: &str,
 ) -> Result<Occupancy> {
-    let all = store.list_messages(session_id, None)?;
+    let all = crate::knowledge::delivery::history(store, session_id)?;
     let kept: Vec<&MessageRow> = all
         .iter()
         .filter(|m| matches!(m.role.as_str(), "user" | "assistant" | "tool") && m.kind != "intent")

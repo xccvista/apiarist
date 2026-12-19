@@ -1,7 +1,9 @@
 # Strata / Qwen3.8-Flash-Next 函数调用契约实机探测
 
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
 - 时间：2026-12-09T14:30:22.743Z
-- 端点：`http://172.20.1.58:8000/v1` · 模型：`qwen3.8-27b`（PROBE_MODEL 可覆盖）
+- 端点：`http://model.invalid/v1` · 模型：`qwen3.8-27b`（PROBE_MODEL 可覆盖）
 - 模式：完整；单场景超时 150s。
 - 说明：共享部署 4 slots 且常有其他长请求占满，探测用 `reasoning_effort=low` 缩短思考；
   超时且服务端 `output_tokens=0 / first_engine_token=null` 属**排队未准入**，不得据此判定契约不兼容。

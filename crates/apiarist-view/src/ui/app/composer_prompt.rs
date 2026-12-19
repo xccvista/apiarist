@@ -26,7 +26,8 @@ impl ApiaristView {
         if !text.starts_with('/') && self.block_send_if_model_offline(cx) {
             return;
         }
-        // 乐观把用户消息插进界面（内核随后也会落库；命令输入除外，内核不落命令）
+        self.message_load += 1; // 新发送优先于旧的消息刷新。
+                                // 乐观把用户消息插进界面（内核随后也会落库；命令输入除外，内核不落命令）
         if !text.starts_with('/') {
             let key = self.next_local_key();
             self.messages.push(MessageItem {

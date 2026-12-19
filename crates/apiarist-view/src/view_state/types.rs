@@ -4,7 +4,7 @@
 pub const VERSION: u64 = 1;
 
 /// 窗口宽高下限：低于此值的几何视为损坏，不应用（回退默认窗口）。
-pub const MIN_WIDTH: u32 = 640;
+pub const MIN_WIDTH: u32 = 390;
 pub const MIN_HEIGHT: u32 = 400;
 /// 宽高上限：挡住明显的坏值（防 i32 溢出、超大多显示器拼接）。
 pub const MAX_WIDTH: u32 = 16384;

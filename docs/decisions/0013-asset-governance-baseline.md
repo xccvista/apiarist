@@ -1,10 +1,10 @@
 # ADR 0013 · 资产治理基线：共享路径仲裁、授权记忆、破坏性操作
 
-日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R4](../../research/open-items/R4-shared-path-arbitration.md) / [R5](../../research/open-items/R5-permission-memory.md) / [R6](../../research/open-items/R6-destructive-ops-rollback.md) 的建议）
+日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R4](../research/open-items/R4-shared-path-arbitration.md) / [R5](../research/open-items/R5-permission-memory.md) / [R6](../research/open-items/R6-destructive-ops-rollback.md) 的建议）
 
 ## 1. 背景
 
-[R4–R6 调研](../../research/open-items/PLAN.md) 给出了机制候选与判据。用户裁定「按照建议采纳」，本节把结论固化为实现依据；**数值项不随之关闭**，仍按观测后定值。
+[R4–R6 调研](../research/open-items/PLAN.md) 给出了机制候选与判据。用户裁定「按照建议采纳」，本节把结论固化为实现依据；**数值项不随之关闭**，仍按观测后定值。
 
 ## 2. 裁定
 

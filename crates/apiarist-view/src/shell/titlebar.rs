@@ -21,19 +21,29 @@ pub(crate) fn begin_window_move(window: &mut Window) {
     let _ = window;
 }
 
+pub(crate) struct TitleStatus<'a> {
+    pub text: &'a str,
+    pub notice: Option<&'a str>,
+    pub compact: bool,
+}
+
 /// 标题栏：品牌 / 内核状态胶囊 / 行业·项目胶囊 / 运行状态提示 / 窗口按钮。
 ///
 /// `on_project` 是「点项目胶囊」的回调（打开切换项目弹窗）。用普通闭包而不是
 /// `Entity<ApiaristView>`，与 [`rail`] 一致，便于无头测试替换宿主。
 pub fn titlebar(
     connected: bool,
-    status: &str,
-    notice: Option<&str>,
+    state: TitleStatus<'_>,
     project: Option<ProjectCapsule<'_>>,
     maximized: bool,
     drag: &DragArmed,
     on_project: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    let TitleStatus {
+        text: status,
+        notice,
+        compact,
+    } = state;
     let on_project: ShellActionCb = Rc::new(on_project);
     let state_color = if connected { OK } else { DANGER };
     // 拖动要等指针真正移动后才交给合成器：若按下就 start_window_move，
@@ -75,7 +85,7 @@ pub fn titlebar(
                 begin_window_move(window);
             }
         })
-        .child(
+        .children((!compact).then(|| {
             div()
                 .flex()
                 .items_center()
@@ -93,25 +103,27 @@ pub fn titlebar(
                         .text_xs()
                         .text_color(rgb(MUTED))
                         .child("个人 Agent 工作台"),
-                ),
-        )
-        .child(kernel_pill(connected))
+                )
+        }))
+        .children((!compact).then(|| kernel_pill(connected)))
         .child(project_pill(project, on_project))
         .child(div().flex_1().min_w(px(0.)))
-        .child(
+        .children((!compact).then(|| {
             div()
                 .text_xs()
                 .text_color(rgb(state_color))
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .min_w(px(0.))
-                .child(SharedString::from(status.to_string())),
-        )
+                .child(SharedString::from(status.to_string()))
+        }))
         .child(
             div()
                 .text_xs()
                 .text_color(rgb(ACCENT))
-                .flex_shrink_0()
+                .min_w(px(0.))
+                .whitespace_nowrap()
+                .text_ellipsis()
                 .child(SharedString::from(notice.unwrap_or_default().to_string())),
         )
         .child(window_controls(maximized))

@@ -2,7 +2,7 @@
 /**
  * 代码 / CLI 治理假设的本地模型对照实验（零依赖，只读，不改治理数据域）
  *
- * 端点：OpenAI 兼容本地模型，默认 http://172.20.1.58:8000/v1/chat/completions，模型 radiance
+ * 端点：通过 PROBE_MODEL_URL 提供完整的 /v1/chat/completions URL；模型可由 PROBE_MODEL 覆盖。
  * 目的：用实测读数检验「强制力只能落在本地可执行门禁」这一设计判断，并量化
  *       规则形态、skill 描述形态、MCP 只读契约、独立复核四项变量的影响。
  *
@@ -19,7 +19,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const API = process.env.PROBE_MODEL_URL ?? 'http://172.20.1.58:8000/v1/chat/completions';
+const API = process.env.PROBE_MODEL_URL?.trim();
+if (!API) {
+  console.error('请通过 PROBE_MODEL_URL 指定模型服务的完整 chat/completions 地址。');
+  process.exit(1);
+}
 const MODEL = process.env.PROBE_MODEL ?? 'radiance';
 const DEFAULT_OUT = path.join(ROOT, 'plans', 'evidence', '2026-11-11-model-governance-probe.json');
 
@@ -638,7 +642,7 @@ async function main() {
   if (suites.includes('e0')) cases = cases.filter((c, i, arr) => c.suite !== 'e0' || arr.findIndex((x) => x.id === c.id) === i);
 
   console.log(`开始：${cases.length} 次调用，suite=[${suites.join(',')}]，repeat=${REPEAT}，并发=${JOBS}，模型=${MODEL}`);
-  console.log(`端点：${API}`);
+  console.log('端点：由 PROBE_MODEL_URL 指定（已隐藏）');
 
   const records = new Array(cases.length);
   let next = 0;
@@ -665,7 +669,7 @@ async function main() {
   const payload = {
     meta: {
       generatedAt: new Date().toISOString(),
-      endpoint: API,
+      endpoint: '[redacted]',
       model: MODEL,
       node: process.version,
       suites,

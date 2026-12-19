@@ -30,6 +30,7 @@ pub(crate) fn domain_area_for_method(method: &str) -> Option<&'static str> {
         | "session/mark_read" => Some("sessions"),
         "project/create" | "project/rename" | "project/archive" | "project/delete"
         | "project/select" | "project/scaffold" | "project/rebind-dir" => Some("projects"),
+        "project/intake/confirm" => Some("knowledge"),
         "orchestration/chaos"
         | "orchestration/reset"
         | "orchestration/export"

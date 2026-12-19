@@ -11,14 +11,14 @@ ADR 0007 只定义了「单视图进程 ↔ 一个内核子进程」的绑定。
 | 项 | 现状 | 位置 |
 |---|---|---|
 | 进程模型 | 视图是父进程，内核是直接子进程；Windows 用 Job Object `KILL_ON_JOB_CLOSE` | ADR 0007 D1 / D2 |
-| 单实例内核 | `endpoint.json` + `probe_port`，已有活内核则拒绝启动 | [server.rs:44-56](/crates/apiarist-core/src/server.rs#L44-L56) |
-| 端口 | 绑定 `127.0.0.1:0`，端口随机 | [server.rs:96-100](/crates/apiarist-core/src/server.rs#L96-L100) |
+| 单实例内核 | `endpoint.json` + `probe_port`，已有活内核则拒绝启动 | `server.rs:44-56`（旧稿；[模块入口](../../../crates/apiarist-core/src/server/mod.rs)） |
+| 端口 | 绑定 `127.0.0.1:0`，端口随机 | `server.rs:96-100`（旧稿；[模块入口](../../../crates/apiarist-core/src/server/mod.rs)） |
 | 复用外部内核 | 视图检测到活内核即借用（borrow），关窗不杀 | ADR 0007 D5 |
 | Linux 强杀兜底 | **没有 Job 等价物**；Unix 分支只 `Child::kill()` | ADR 0007 §5.3 |
 | Linux 残留 | 视图收到 SIGTERM 后内核残留，已复现 | [R2](R2-linux-runtime-port.md) |
 | 视图进程单实例 | **无**；启动第二个视图会走 borrow 路径 | 代码无锁文件 |
 | 窗口 | 单一 GPUI 窗口；窗口几何不持久化 | [main.rs:248](/crates/apiarist-view/src/main.rs#L248) |
-| 授权面板 | 由接到 `permission/request` 的客户端渲染；多客户端时归属未定义 | [permission.rs:166-178](/crates/apiarist-core/src/permission.rs#L166-L178) |
+| 授权面板 | 由接到 `permission/request` 的客户端渲染；多客户端时归属未定义 | `permission.rs:166-178`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
 
 > 结论：内核侧天然支持多客户端（WS 广播 + `pending` 按 requestId），缺的是**视图侧所有权与关闭语义**，以及 Linux 的进程回收兜底。
 

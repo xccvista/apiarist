@@ -4,19 +4,20 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 use crate::ui::*;
-use crate::*;
+use apiarist_core::logging::LogErr;
 
 impl ApiaristView {
     pub(crate) fn refresh_assets(&mut self, cx: &mut Context<Self>) {
+        let project_ticket = self.reader.project_request;
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let projects = client.call("project/list", json!({})).await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request {
+                    return;
+                }
                 if let Ok(v) = &projects {
-                    this.projects = parse_projects(v);
-                    if let Some(id) = v.get("activeProjectId").and_then(|v| v.as_str()) {
-                        this.active_project = id.to_string();
-                    }
+                    this.apply_project_list(v, cx);
                 }
                 this.load_assets(cx);
             })
@@ -37,6 +38,7 @@ impl ApiaristView {
         } else {
             None
         };
+        let project_ticket = self.reader.project_request;
         cx.spawn(async move |this, cx| {
             let mut params = json!({});
             if !project.is_empty() {
@@ -62,36 +64,43 @@ impl ApiaristView {
                     .ok(),
                 _ => None,
             };
-            this.update(cx, |this, _cx| match listed {
-                Ok(v) => {
-                    this.assets = v["assets"].as_array().cloned().unwrap_or_default();
-                    match this.asset_sort.as_str() {
-                        "size" => this.assets.sort_by_key(|a| {
-                            std::cmp::Reverse(a.get("size").and_then(|v| v.as_i64()).unwrap_or(0))
-                        }),
-                        "name" => this.assets.sort_by_key(|a| {
-                            a.get("name")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string()
-                        }),
-                        _ => {}
-                    }
-                    this.asset_stats = v["stats"].clone();
-                    this.asset_detail = detail.and_then(|d| d.get("detail").cloned());
-                    if this.asset_detail.is_none() {
-                        this.asset_detail = None;
-                    }
-                    let ids: HashSet<String> = this
-                        .assets
-                        .iter()
-                        .filter_map(|a| a["id"].as_str().map(|s| s.to_string()))
-                        .collect();
-                    this.asset_selected.retain(|id| ids.contains(id));
+            this.update(cx, |this, _cx| {
+                if project_ticket != this.reader.project_request || this.active_project != project {
+                    return;
                 }
-                Err(e) => this.status = format!("读取资产失败：{e}"),
+                match listed {
+                    Ok(v) => {
+                        this.assets = v["assets"].as_array().cloned().unwrap_or_default();
+                        match this.asset_sort.as_str() {
+                            "size" => this.assets.sort_by_key(|a| {
+                                std::cmp::Reverse(
+                                    a.get("size").and_then(|v| v.as_i64()).unwrap_or(0),
+                                )
+                            }),
+                            "name" => this.assets.sort_by_key(|a| {
+                                a.get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string()
+                            }),
+                            _ => {}
+                        }
+                        this.asset_stats = v["stats"].clone();
+                        this.asset_detail = detail.and_then(|d| d.get("detail").cloned());
+                        if this.asset_detail.is_none() {
+                            this.asset_detail = None;
+                        }
+                        let ids: HashSet<String> = this
+                            .assets
+                            .iter()
+                            .filter_map(|a| a["id"].as_str().map(|s| s.to_string()))
+                            .collect();
+                        this.asset_selected.retain(|id| ids.contains(id));
+                    }
+                    Err(e) => this.status = format!("读取资产失败：{e}"),
+                }
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }

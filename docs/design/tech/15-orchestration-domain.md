@@ -6,7 +6,7 @@
 |---|---|
 | 文档状态 | `PARTIAL`（B8 落地账本 / 调度器 / 双时钟 / 证据门禁 / outbox / CLI / 视图编排页；已补 cron 自动 tick、进程内 worker 执行（含子会话）、任务级与合并窗口级 LLM 核对、项目级导出与混沌注入）；独立进程级上下文隔离与统一脱敏仍 `TARGET` |
 | 依据 | [需求 §10](../../requirements/apiarist-requirements.md#L1244-L1448)（FR-ORCH-01~29）· [11 §4.5](11-target-domain-architecture.md) · ADR 0009（编排边界）· ADR 0014（产品语义） |
-| 代码锚点 | [orchestrator.rs](/crates/apiarist-core/src/orchestrator.rs) · [state.rs](/crates/apiarist-core/src/state.rs)（v6/v7 迁移）· [endpoint.rs](/crates/apiarist-core/src/endpoint.rs)（`orchestration/*`）· [main.rs](/crates/apiarist-cli/src/main.rs)（`apiarist orch`） · [apiarist-view main.rs](/crates/apiarist-view/src/main.rs)（编排页） |
+| 代码锚点 | [orchestrator/mod.rs](../../../crates/apiarist-core/src/orchestrator/mod.rs) · [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs)（v6/v7 迁移）· [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs)（`orchestration/*`）· [main.rs](/crates/apiarist-cli/src/main.rs)（`apiarist orch`） · [apiarist-view main.rs](/crates/apiarist-view/src/main.rs)（编排页） |
 | 本文范围 | 对象与表、状态机、双时钟、调度循环、事件日志与 outbox、幂等/围栏、权限、恢复、混沌验收、UI 映射 |
 | 不在本文 | 对话域（14）、项目/行业包（11）、通用存储（05）、NFR 汇总（13） |
 
@@ -89,7 +89,7 @@ erDiagram
 | `project_id` | TEXT | NOT NULL | 冗余过滤，避免联表 |
 | `epoch` | INTEGER | NOT NULL，默认 1 | 重试递增；旧 epoch 不得覆盖 |
 | `title` | TEXT | NOT NULL | 标题 |
-| `model` | TEXT | — | 模型标识 |
+| `model` | TEXT | — | 模型标识；为空时 worker `resolve_for` 按 角色绑定 → 父会话 → 默认端点 解析（ADR 0022 / ADR 0033 D1） |
 | `status` | TEXT | CHECK in 状态机全集 | 见 §4 |
 | `lease_until` | INTEGER? | — | 存活租约到期（ms）；终态置 NULL |
 | `budget_remaining_ms` | INTEGER? | — | 进度预算；等待授权时 NULL = ∞ |
@@ -269,6 +269,7 @@ loop {
 3. **重试**：生成新 `epoch`；旧 epoch 的完成事件只记录，不覆盖新状态。
 4. **睡眠**：无事件时不调用模型；定时与租约检查属于纯代码。
 5. **磁盘满**：事件写入失败必须显式失败并告警，不得静默丢弃（混沌验收）。
+6. **模型波次闸门**：scope 的 `concurrency` 只约束本 scope 内 `running` 任务数，不等于全局模型并发上限；所有流式 chat completion 经 `provider::stream_checked` 的进程级 fleet 闸门（ADR 0035，修订 ADR 0033 D3）：按 `base_url` 分组，同一网关任意时刻只允许一个 active 模型，同模型最多 8 并发；不同模型等待当前模型在途归零才放行。派发层按 DAG 同一级（波次）确保同波只用同一模型、波次内可并发；元数据探测 `/props`、`/models` 不经过该闸门。
 
 ---
 

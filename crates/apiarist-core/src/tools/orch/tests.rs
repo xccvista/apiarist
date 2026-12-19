@@ -185,13 +185,13 @@ fn orch_cancel_task_marks_cancelled() {
 }
 
 #[test]
-fn orch_create_parses_command_tasks_and_default_model() {
+fn orch_create_keeps_explicit_model_and_leaves_default_to_resolver() {
     let dir =
         std::env::temp_dir().join(format!("apiarist-orch-tool-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = std::sync::Arc::new(Store::open(&dir.join("apiarist.db")).unwrap());
     let pid = store.ensure_default_project().unwrap().id;
-    // 会话带模型：未指定的子任务默认跟随会话模型。
+    // 会话带模型：工具层不得把它预拷进 task.model，否则会抢占角色绑定模型。
     let session = store
         .create_session(
             "编排测试",
@@ -212,7 +212,7 @@ fn orch_create_parses_command_tasks_and_default_model() {
         serde_json::json!({
             "name": "混合任务",
             "tasks": [
-                "总结日志",
+                { "title": "总结日志", "role": "implement" },
                 { "title": "下载文件", "kind": "command", "command": "curl -fsSL -o out.bin https://example.com/f" },
                 { "title": "指定模型", "model": "gpt-x" }
             ]
@@ -225,16 +225,20 @@ fn orch_create_parses_command_tasks_and_default_model() {
     let tasks = store.list_tasks(&pid, Some(&scope.id)).unwrap();
     assert_eq!(tasks[0].kind, "llm");
     assert_eq!(
-        tasks[0].model.as_deref(),
-        Some("session-model"),
-        "未指定模型应跟随会话模型"
+        tasks[0].model, None,
+        "未指定模型时须留空，由 resolve_for 先走角色绑定再回落父会话"
+    );
+    assert_eq!(
+        tasks[0].role.as_deref(),
+        Some("implement"),
+        "role 应原样落库供解析链使用"
     );
     assert_eq!(tasks[1].kind, "command");
     assert!(tasks[1].command.as_deref().unwrap().starts_with("curl"));
     assert_eq!(
         tasks[2].model.as_deref(),
         Some("gpt-x"),
-        "子任务自带模型优先于会话"
+        "子任务显式自带模型应原样保留"
     );
 
     // 状态查询把命令子任务与命令本身亮出来。

@@ -9,17 +9,22 @@
 | 临时桌面 | 启动 `apiarist-view`，两个二进制放在一起 | 正常退出时只关自拉的内核 |
 | 长任务或脚本 | 先在独立终端运行 `apiarist serve`，再打开 GUI / CLI | GUI 退出后 `apiarist session list` 仍能连接；停机前先核对活跃任务 |
 | 独立试验 | 在启动前指定新的私有 `APIARIST_DATA_DIR`、`APIARIST_CONFIG`；各终端保持一致 | `project list` 与 `model list` 符合预期；不得用真实项目验证删除、审批和恢复 |
-| Linux 便携 | `bash scripts/package.sh` 生成归档和校验文件；检查归档内配置已脱敏 | 可执行文件旁有 `APIARIST_PORTABLE`，目录可写，数据落 `data/` |
+| Linux 便携 | `bash scripts/package.sh` 生成归档和校验文件；同名组装目录会被清空重建，不能用作运行目录。检查包内配置已脱敏并核对 LICENSE | 可执行文件旁有 `APIARIST_PORTABLE`，目录可写，数据落 `data/` |
 
 数据根优先级：显式 `APIARIST_DATA_DIR` → 便携标记 → Windows `%LOCALAPPDATA%\apiarist` 或 Linux `~/.apiarist`。不要让多个内核同时写同一数据根。连接信息含令牌，Windows 注意继承 ACL，Linux 注意私有权限；不要放到共享盘或提交到 Git。
 
-**配置位置与数据位置不同。** 先查 `APIARIST_CONFIG`，普通模式还会从当前目录、可执行文件目录向上搜寻，再查数据目录。仓库模板可能先于数据目录命中。便携模式限制自动搜索范围，仍允许显式覆盖。显式路径失效时先修路径，不以“程序已启动”推断载入了正确配置。Windows 凭据按端点名区分，不同服务不要复用同名端点；导入失败先看告警，不把密钥写入示例逃避错误。
+**配置位置与数据位置不同。** 先查 `APIARIST_CONFIG`，普通模式还会从当前目录、可执行文件目录向上搜寻，再查数据目录。仓库模板可能先于数据目录命中。它不是最小配置：预设 `tool_profile="generic"`、`context_window=262144`、`vision=true` 和 `[browser] engine="obscura"`。别据此认定服务支持图片或该窗口大小；不需要浏览器时，从 README 的最小私有配置开始。便携模式限制自动搜索范围，仍允许显式覆盖。显式路径失效时先修路径，不以“程序已启动”推断载入了正确配置。Windows 凭据按端点名区分，不同服务不要复用同名端点；导入失败先看告警，不把密钥写入示例逃避错误。
 
 升级或迁移前停止写入，备份整个数据根和私有配置，另行保护项目原件与凭据。便携升级保留 `data/` 和个人配置，替换配套二进制；先在副本核对会话、资产与审计再使用。只读介质不能作为可写数据根；外部进程的缓存、系统凭据与项目内 `.apiarist/` 不随便携包自动迁移。见 [ADR 0023](decisions/0023-portable-portal-form.md)。
 
 ## 从会话到验收
 
 1. `apiarist model list`、`apiarist model check` 检查服务和精确模型 ID；`apiarist project list` 确认项目。需要时在行业页先查看包及修订，再绑定项目。改绑不应用于重写历史。
+
+   新建项目会向工作目录写入 `.apiarist/`。若已有 project.json 或孤立的 project.json.bak，先从项目列表核对归属，选择已有项目或换目录。不要删除原件或备份来绕过提示。改绑或补建只接受匹配当前项目 ID 的已有元数据。
+
+   若提示“项目已登记”且目录初始化失败，请先用 `apiarist project list` 核对记录，不要重复新建。检查同名文件和写入权限，保护并核对原文件后，再对该项目 ID 调用 `project/scaffold` 补建。CLI 新建仍返回成功，警告输出到标准错误。图形界面保留原活动项目。
+
 2. `apiarist session new --dir <已有目录>` 建会话；用 `apiarist session workspace <会话ID>` 核实目录。通过 `apiarist chat --session <会话ID> "只描述目录用途，不修改文件"` 试用。先确认工具请求的对象和范围；不确定时拒绝。
 3. 多任务用[原生编排](../CONTRIBUTING.md)。`apiarist orch task list` 查看状态；答题、工具授权和异步审批不能互换。`apiarist inbox list --state pending` 只列待决，不批量同意。
 4. `apiarist asset list --state artifact` 查产物；对照实际文件、差异和任务证据。删除申请不等于文件已移除，恢复后也应回读。结束会话前核对资产清单。

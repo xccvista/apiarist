@@ -5,6 +5,7 @@ use gpui_kit::StatefulInteractiveElement;
 use serde_json::{json, Value};
 
 use crate::ui::*;
+use apiarist_core::logging::LogErr;
 
 /// 按档拉取的条数窗口：对齐 `orchestration/status` 的事件窗口（最近 50 条），
 /// 展示层仍取最近 40 行——条数上限语义保持（台账 C7b）。
@@ -39,6 +40,7 @@ impl ApiaristView {
         }
         let client = self.client.clone();
         let project = self.active_project.clone();
+        let project_ticket = self.reader.project_request;
         cx.spawn(async move |this, cx| {
             let r = client
                 .call(
@@ -51,6 +53,9 @@ impl ApiaristView {
                 )
                 .await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request || this.active_project != project {
+                    return;
+                }
                 match r {
                     Ok(v) => {
                         this.orch_event_log = v["events"].as_array().cloned().unwrap_or_default();
@@ -59,7 +64,7 @@ impl ApiaristView {
                 }
                 cx.notify();
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }

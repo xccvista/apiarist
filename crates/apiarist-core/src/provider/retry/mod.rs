@@ -46,9 +46,15 @@ const RETRY_WAIT_CAP_SECS: u64 = 10;
 pub(crate) async fn send_with_retry(
     make: impl Fn() -> reqwest::RequestBuilder,
 ) -> Result<reqwest::Response> {
+    send_checked(|| Ok(make())).await
+}
+/// 权限检查失败直接停止，不按连接失败重试。
+pub(super) async fn send_checked(
+    make: impl Fn() -> Result<reqwest::RequestBuilder>,
+) -> Result<reqwest::Response> {
     let mut attempt = 0usize;
     loop {
-        match make().send().await {
+        match make()?.send().await {
             Ok(resp) => {
                 let status = resp.status();
                 if status.is_success() {

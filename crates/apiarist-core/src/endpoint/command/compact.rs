@@ -82,6 +82,11 @@ pub(crate) async fn run_compact(
     fallback_endpoint_id: Option<&str>,
 ) -> Result<String> {
     let session_id = sess.id.clone();
+    // 旧摘要没有逐句授权，知识会话在本地按本轮边界收缩，不把原文交给摘要模型。
+    if crate::knowledge::delivery::compact(&runtime.store, &session_id)? {
+        runtime.window.clear(&session_id);
+        return Ok("已按知识授权隔离历史，下一轮将重新核验知识。本地原文保留。".into());
+    }
     let history = runtime.store.list_messages(&session_id, None)?;
     if history.len() < 2 {
         return Ok("消息太少，无需压缩。".into());

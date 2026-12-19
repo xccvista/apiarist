@@ -104,6 +104,11 @@ pub(crate) enum IndustryCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum ProjectCmd {
+    /// 仅在本机盘点指定 UTF-8 文件，不登记、不发布。文件路径相对于根目录
+    Preview(super::PreviewArgs),
+    /// 确认保存当前资料/仅保留历史待复核/查询待复核；需连接内核
+    #[command(subcommand)]
+    Intake(super::ProjectIntakeCmd),
     /// 列出项目（含当前选择）
     List,
     /// 新建项目

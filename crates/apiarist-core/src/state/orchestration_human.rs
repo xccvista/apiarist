@@ -16,10 +16,28 @@ const MAX_HUMAN_TASKS: i64 = 2;
 impl Store {
     /// 建 human 决策节点（D7）：kind='human' + ask_json 创建期定稿（B4）。
     /// scope 状态 / 父会话来源校验与 `create_task` 同口径；另查单 scope human ≤ 2（A3）。
+    ///
+    /// 兼容入口：不收显式 model（按 None 落库）；需要透传 tasks[].model 的创建面
+    /// （RPC `orchestration/scope/create`、`orch_create` 工具）走
+    /// [`create_human_task_with_model`]。
     pub fn create_human_task(
         &self,
         scope_id: &str,
         title: &str,
+        parent_session_id: Option<&str>,
+        ask: &Value,
+    ) -> Result<TaskRow> {
+        self.create_human_task_with_model(scope_id, title, None, parent_session_id, ask)
+    }
+
+    /// 建 human 决策节点并落显式 model（D7）：校验与行为与 [`create_human_task`]
+    /// 完全一致（title trim / validate_ask / max_tasks / MAX_HUMAN_TASKS /
+    /// 父会话来源校验），仅 INSERT 时多写 model 列（tasks[].model 透传）。
+    pub fn create_human_task_with_model(
+        &self,
+        scope_id: &str,
+        title: &str,
+        model: Option<&str>,
         parent_session_id: Option<&str>,
         ask: &Value,
     ) -> Result<TaskRow> {
@@ -62,14 +80,15 @@ impl Store {
             );
             let now = now_ms();
             conn.execute(
-                "INSERT INTO tasks(id, scope_id, project_id, epoch, title, kind, status,
+                "INSERT INTO tasks(id, scope_id, project_id, epoch, title, model, kind, status,
                                    ask_json, parent_session_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 1, ?4, 'human', 'pending', ?5, ?6, ?7, ?7)",
+                  VALUES (?1, ?2, ?3, 1, ?4, ?5, 'human', 'pending', ?6, ?7, ?8, ?8)",
                 params![
                     id,
                     scope_id,
                     project_id,
                     title.trim(),
+                    model,
                     ask.to_string(),
                     parent_session_id,
                     now

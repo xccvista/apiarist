@@ -19,6 +19,11 @@ impl ApiaristView {
     /// 会话列显隐开关（#12，原型 2870 头部 `#hamburger` 的 `toggle-sesscol`）。
     /// 折叠后由一条窄条上的展开按钮恢复，保证不会把自己锁死在「看不见会话列表」的状态。
     pub(crate) fn toggle_session_column(&mut self, cx: &mut Context<Self>) {
+        if crate::shell::auto_fold_sessions(self.viewport_w) {
+            self.overlay.narrow_sessions_open = !self.overlay.narrow_sessions_open;
+            cx.notify();
+            return;
+        }
         self.overlay.sess_col_collapsed = !self.overlay.sess_col_collapsed;
         self.status = if self.overlay.sess_col_collapsed {
             "会话列表已隐藏，点左侧窄条上的「»」可恢复".into()

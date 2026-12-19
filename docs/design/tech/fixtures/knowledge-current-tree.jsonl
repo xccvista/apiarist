@@ -1,0 +1,22 @@
+{"step":1,"action":"seed","input":"在项目 A 建立导出范围、文件格式和容量节点，确认 CSV 格式证据 E01。","expect":{"scope":"unknown","scopeEvidence":null,"goal":null,"formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":2,"action":"set_goal","input":"用户确认要导出所有有权查看的筛选结果。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":3,"action":"observe","input":"确认仅导出当前页的复现 E03，保留范围缺口。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":4,"action":"question","input":"用户质疑第二页漏单，记录原话。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":5,"action":"propose","input":"模型声称已修复，尚无测试。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":6,"action":"edit","input":"编辑方案文档并保存，不改测试证据。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":7,"action":"lock","input":"锁定新方案原文。E01 与 E03 是独立有效资产。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":8,"action":"reject","input":"否定无证据的修复提案，记录反证 E03。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":9,"action":"branch","input":"另一个工作区提交实验代码，尚未合入。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":10,"action":"conflict","input":"同一构建出现经核对的相反观测 E10，暂停有争议的结论。","expect":{"scope":"disputed","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":11,"action":"resolve","input":"核实 E10 使用了不同配置，排除该证据，重新确认 E03。","expect":{"scope":"page","scopeEvidence":"E03","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":12,"action":"apply","input":"切换到已合入修复的新构建，仅范围实现变化。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":13,"action":"test","input":"确认当前构建跨页和权限过滤测试 E13。","expect":{"scope":"all","scopeEvidence":"E13","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":14,"action":"repeat","input":"重复提交上一步采纳请求，使用同一操作标识。","expect":{"scope":"all","scopeEvidence":"E13","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":15,"action":"withdraw","input":"撤回 E13 对应裁决，源文档未变。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":16,"action":"late","input":"旧工作区基于第 9 步的提案晚到，拒绝覆盖。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":17,"action":"restore","input":"补充独立跨页与权限验证 E17，确认新结论。","expect":{"scope":"all","scopeEvidence":"E17","goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":18,"action":"stale","input":"E17 证据资产失效，不重新发布，立即重读。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":19,"action":"history","input":"仅在追溯模式回看第 13 步，再返回当前范围。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":20,"action":"switch","input":"切到同名项目 B，再回 A，丢弃 B 的迟到结果。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":null,"capacityVerified":false}}
+{"step":21,"action":"capacity","input":"用户明确十万行目标，暂无对应测试。","expect":{"scope":"unknown","scopeEvidence":null,"goal":"all","formatEvidence":"E01","capacityGoal":100000,"capacityVerified":false}}
+{"step":22,"action":"verify","input":"确认新证据 E22，重启并从新会话和 worker 查询。","expect":{"scope":"all","scopeEvidence":"E22","goal":"all","formatEvidence":"E01","capacityGoal":100000,"capacityVerified":false}}

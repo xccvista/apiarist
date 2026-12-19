@@ -8,7 +8,7 @@
 # 产物：dist/apiarist-<版本>-linux-<arch>.tar.gz + 同名 .sha256
 # 包内布局（ADR 0023 §2）：
 #   apiarist / apiarist-view / APIARIST_PORTABLE（空标记）/ apiarist.toml（脱敏模板）
-#   VERSION / NOTICE.txt / data/（空目录，运行时由 ensure_data_dir 落内容）
+#   VERSION / LICENSE / NOTICE.txt / data/（空目录，运行时由 ensure_data_dir 落内容）
 #
 # 红线：apiarist.toml 一律用内联脱敏模板生成，绝不拷贝仓库根的真实配置
 # （可能含明文密钥）；包内绝不含运行态产物（apiarist.db / endpoint.json / kernel.pid / logs）。
@@ -76,8 +76,9 @@ GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 } > "$STAGE/VERSION"
 
 # 许可与第三方组件声明
+cp LICENSE "$STAGE/LICENSE"
 cat > "$STAGE/NOTICE.txt" <<'EOF'
-apiarist — Apache-2.0（workspace Cargo.toml 的 license 字段；仓库暂未随附 LICENSE 全文）。
+apiarist — Apache-2.0（全文见同目录 LICENSE）。
 
 第三方组件（完整清单以 Cargo.lock 与上游仓库为准）：
 - GPUI / GPUI Kit — Zed Industries，Apache-2.0

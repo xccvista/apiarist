@@ -62,6 +62,7 @@ impl Store {
         let canonicalize =
             |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         let root = canonicalize(raw);
+        crate::project_dir::check_owner(&root, None)?;
         let pack = self
             .get_industry_pack(pack_id)?
             .ok_or_else(|| anyhow::anyhow!("行业包不存在: {pack_id}"))?;

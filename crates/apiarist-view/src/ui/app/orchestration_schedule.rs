@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use crate::ui::*;
+use apiarist_core::logging::LogErr;
 
 impl ApiaristView {
     /// 编排页「新建定时」：orchestration/schedule/create（cron 合法性由内核校验）。
@@ -196,6 +197,7 @@ impl ApiaristView {
     pub(crate) fn refresh_orchestration(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let project = self.active_project.clone();
+        let project_ticket = self.reader.project_request;
         cx.spawn(async move |this, cx| {
             let stage_client = client.clone();
             let stage_project = project.clone();
@@ -203,6 +205,9 @@ impl ApiaristView {
                 .call("industry/stage", json!({ "projectId": stage_project }))
                 .await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request || this.active_project != project {
+                    return;
+                }
                 if let Ok(v) = stage_r {
                     this.stage_strip = v;
                 } else {
@@ -210,7 +215,7 @@ impl ApiaristView {
                 }
                 cx.notify();
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
             let params = if project.is_empty() {
                 json!({})
             } else {
@@ -221,6 +226,9 @@ impl ApiaristView {
                 .call("orchestration/schedule/list", params)
                 .await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request || this.active_project != project {
+                    return;
+                }
                 if let Ok(v) = &schedules {
                     this.orch_schedules =
                         v["schedules"].as_array().cloned().unwrap_or_default();
@@ -249,7 +257,7 @@ impl ApiaristView {
                     }
                 }
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }

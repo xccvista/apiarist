@@ -1,6 +1,6 @@
 # ADR 0015 · 插件边界与终端入口
 
-日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R13](../../research/open-items/R13-plugin-host-p1-p7.md) / [R14](../../research/open-items/R14-ratatui.md) 的建议）
+日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R13](../research/open-items/R13-plugin-host-p1-p7.md) / [R14](../research/open-items/R14-ratatui.md) 的建议）
 
 ## 1. 背景
 

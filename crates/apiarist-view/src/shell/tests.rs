@@ -85,9 +85,9 @@ mod shell_tests {
     }
 
     #[test]
-    fn inspector_hidden_below_1100px() {
-        assert!(!inspector_visible_at(1099.0));
-        assert!(inspector_visible_at(1100.0));
+    fn inspector_hidden_below_1180px() {
+        assert!(!inspector_visible_at(1179.0));
+        assert!(!inspector_visible_at(1100.0));
         assert!(inspector_visible_at(1180.0));
     }
 

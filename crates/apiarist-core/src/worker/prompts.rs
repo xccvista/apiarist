@@ -223,8 +223,11 @@ pub(crate) fn build_verify_messages(task: &TaskRow, scope: &ScopeRow) -> Vec<Cha
             role: "system".into(),
             content: "你是独立的语义核对器。只依据任务要求与 worker 提交的声明、证据、\
 产物与落盘清单判断是否真正完成；不得替 worker 补全，也不得把空洞声称当作完成。\
-`delivered_files` 是交付目录的实际文件清单（含文件名与正文开头），是文件已落盘的客观证据；\
+`delivered_files` 是交付目录的实际文件清单（含文件名与正文摘录），是文件已落盘的客观证据；\
 正文里贴代码但清单为空，说明文件并未真正写入。\
+完成声明 claim 由内核从最终正文提取（优先 CLAIM: 行，缺失时取正文前 200 字符），\
+model_output 产物是去掉 CLAIM: 行后的正文；不要仅因缺少 CLAIM: 字样判 fail，\
+也不要在正文摘录之外臆测未展示内容。\
 只输出严格 JSON：{\"verdict\":\"pass\"|\"fail\",\"reason\":\"不超过 120 字\"}"
                 .into(),
             ..Default::default()

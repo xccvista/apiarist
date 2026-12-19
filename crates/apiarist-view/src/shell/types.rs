@@ -16,7 +16,7 @@ pub const SESSION_COL_W: f32 = 292.0;
 /// 检查器宽度（需求 §6.1）。
 pub const INSPECTOR_W: f32 = 328.0;
 /// 窄屏断点：视口宽度低于此值收起检查器（需求 §5.7）。
-pub const INSPECTOR_MIN_W: f32 = 1100.0;
+pub const INSPECTOR_MIN_W: f32 = 1180.0;
 
 /// 一级视图（rail 入口）。会话是当前批次的完整实现，其余为占位页。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +133,15 @@ impl View {
     }
 }
 
-/// 视口宽度是否足以放下检查器（门槛：≥1100px）。
+pub fn bottom_nav_at(width: f32) -> bool {
+    width <= 630.
+}
+
+pub fn auto_fold_sessions(width: f32) -> bool {
+    width <= 880.
+}
+
+/// 视口宽度是否足以放下检查器（V2.20）。
 pub fn inspector_visible_at(width: f32) -> bool {
     width >= INSPECTOR_MIN_W
 }

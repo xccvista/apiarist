@@ -2,13 +2,13 @@
 //!
 //! 裁定公式：`min(500, 8 + len(files_allow) + len(selfcheck))`（cap 2026-12-10
 //! 自 24 放宽到 40，2026-12-12 再放宽到 500），卡 JSON 取自 `TaskRow.description`；
-//! 非卡 JSON 回退基线 8。
+//! 非 JSON 纯文本按字符数给额度：`min(24, 8 + 字符数 / 200)`（base + 封顶 16 加成）。
 //! 期望值全部按裁定公式手算（独立真值来源，见 rust-test-authoring-spec §4.2
 //! 禁自证预言），不复算被测函数。端到端接线验收在 `tests/worker_tool_loop/rounds.rs`。
 
 use serde_json::json;
 
-use super::{empty_delivery_reason, round_budget, CONTINUE_TEXT};
+use super::limits::{empty_delivery_reason, round_budget, CONTINUE_TEXT};
 
 /// A8：续跑话术必须携带截断原因与续读指引——只说「继续。」模型不知道
 /// 上一轮停在哪儿，容易复读已输出内容或从头再来（MC3 续跑教训）。
@@ -49,14 +49,47 @@ fn missing_or_blank_description_uses_base_rounds() {
     assert_eq!(round_budget(Some("   \n ")), 8, "纯空白应回退基线");
 }
 
-/// 人写的自由文本（非 JSON）回退基线 8。
+/// 不足 200 字符的纯文本（非 JSON）仍回退基线 8。
 #[test]
-fn plain_text_description_falls_back_to_base_rounds() {
+fn short_plain_text_description_stays_at_base_rounds() {
     assert_eq!(
         round_budget(Some("把三个函数拆成目录模块，纯搬移")),
         8,
-        "非卡 JSON 应回退基线"
+        "不足 200 字符的纯文本应保持基线"
     );
+    let just_below = "a".repeat(199);
+    assert_eq!(round_budget(Some(&just_below)), 8, "199 字符不触发加成");
+}
+
+/// 纯文本每 200 字符 +1 轮；计数按 Unicode 字符而非字节。
+#[test]
+fn plain_text_description_scales_per_200_chars() {
+    // 恰在界上 +1：200 字符 → 8 + 1 = 9。
+    let at_boundary = "a".repeat(200);
+    assert_eq!(round_budget(Some(&at_boundary)), 9, "200 字符应 +1 轮");
+
+    // 650 字符：650 / 200 = 3 → 8 + 3 = 11。
+    let mid = "a".repeat(650);
+    assert_eq!(round_budget(Some(&mid)), 11, "650 字符应 +3 轮");
+
+    // 中文 400 字符（1200 字节）：按 chars 计 400 / 200 = 2 → 8 + 2 = 10。
+    let chinese = "字".repeat(400);
+    assert_eq!(
+        round_budget(Some(&chinese)),
+        10,
+        "应按字符数计数而非 UTF-8 字节数"
+    );
+}
+
+/// 纯文本轮次加成封顶 16：3199 字符 → 8 + 15 = 23，3200 字符及以上 → 24。
+#[test]
+fn plain_text_description_budget_is_capped_at_24() {
+    let below_cap = "a".repeat(3_199);
+    assert_eq!(round_budget(Some(&below_cap)), 23, "3199 字符应 +15 轮");
+    let at_cap = "a".repeat(3_200);
+    assert_eq!(round_budget(Some(&at_cap)), 24, "3200 字符应到封顶 24");
+    let oversized = "a".repeat(10_000);
+    assert_eq!(round_budget(Some(&oversized)), 24, "超长文本仍封顶 24");
 }
 
 /// 卡 JSON 但无规模条目（字段缺失或空数组）回退基线 8。
@@ -149,6 +182,18 @@ fn empty_delivery_after_empty_stop_reports_still_empty() {
         empty_delivery_reason("empty", true, true),
         Some("模型返回空响应（无正文、无工具调用），续跑后仍为空")
     );
+}
+
+/// delivered_files 摘录上限 10000 字符：改动在文件尾部的常见单文件交付需完整可见。
+#[test]
+fn delivered_files_keeps_long_single_file_tail() {
+    let dir = crate::testkit::temp_dir("worker-head");
+    let body = format!("{}末尾改动标记", "x".repeat(9_000));
+    std::fs::write(dir.join("long.rs"), &body).unwrap();
+    let files = super::tool_run::delivered_files(&dir);
+    assert_eq!(files.len(), 1, "应扫描到一个交付文件");
+    let head = files[0]["head"].as_str().unwrap_or("");
+    assert!(head.ends_with("末尾改动标记"), "尾部改动不得被摘录截掉");
 }
 
 /// 其余停轮原因（正常收尾 / 取消等）零交付落通用文案。

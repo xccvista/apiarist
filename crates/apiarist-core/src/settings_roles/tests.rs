@@ -25,6 +25,37 @@ fn builtin_has_four_roles() {
     }
 }
 
+/// 内置四档 prompt 必须把范围钉在任务卡内，不得诱导 worker 跑全量门禁或补测试覆盖。
+/// 依据：ADR 0033 D2、docs/design/orch-task-granularity-spec.md。
+#[test]
+fn builtin_role_prompts_stay_within_task_card_scope() {
+    let v = builtin();
+    let roles = v["roles"].as_array().unwrap();
+    for entry in roles {
+        let role = entry["role"].as_str().unwrap();
+        let prompt = entry["prompt"].as_str().unwrap();
+        assert!(
+            prompt.contains("任务卡"),
+            "{role} prompt 应把范围钉在任务卡：{prompt}"
+        );
+        for banned in ["全绿", "测试覆盖", "检查正确性、可读性"] {
+            assert!(
+                !prompt.contains(banned),
+                "{role} prompt 不应包含超范围要求「{banned}」：{prompt}"
+            );
+        }
+    }
+    let review = roles
+        .iter()
+        .find(|r| r["role"] == "review")
+        .and_then(|r| r["prompt"].as_str())
+        .unwrap();
+    assert!(
+        review.contains("最多列 3 条问题"),
+        "review prompt 应限制问题条数：{review}"
+    );
+}
+
 #[test]
 fn validate_accepts_builtin_and_imported() {
     validate(&builtin()).unwrap();

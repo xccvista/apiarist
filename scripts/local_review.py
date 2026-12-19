@@ -23,8 +23,8 @@ import urllib.request
 from pathlib import Path
 
 ENDPOINT = "http://localhost:8000/v1/chat/completions"
-# 角色分工（README「模型角色分工」）：review/反审属通用角色，默认 qwen4-35b-a3b-iq8r，
-# 与代码执行器 qwen3.8-27b 错开，避免执行者自审；需要换模型时用 APIARIST_REVIEW_MODEL 覆盖。
+# 遗留脚本直连模型，预算和默认模型不代表现行编排规则，见 CONTRIBUTING.md §3。
+# APIARIST_REVIEW_MODEL 只覆盖本脚本的模型，不保证执行者和审查者不同。
 MODEL = os.environ.get("APIARIST_REVIEW_MODEL", "qwen4-35b-a3b-iq8r")
 MAX_API_CHARS = 20000
 

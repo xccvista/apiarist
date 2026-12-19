@@ -16,7 +16,7 @@
 | 生成流程 | 生成 → 草稿 → 沙箱试跑 → 人批准 → 发布后才注册 | 需求 §8.9 |
 | 硬约束 | 生成工具只能进草稿；沙箱试跑是必要条件；批准人必须是用户 | FR-IND-27 / 28 / 29 |
 | 检查器类型 | 行业包声明 `checkers`，含机械与跨模型两类 | 需求 §8.2 / §8.9 |
-| 当前执行能力 | 只有 `run_script`，**固定调用 `powershell`，Linux 上会失败** | [tools.rs:491-536](/crates/apiarist-core/src/tools.rs#L491-L536)；[R2](R2-linux-runtime-port.md) |
+| 当前执行能力 | 只有 `run_script`，**固定调用 `powershell`，Linux 上会失败** | `tools.rs:491-536`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)）；[R2](R2-linux-runtime-port.md) |
 | 执行隔离 | 仅进程内门控；**OS 级沙箱已后置** | [security.md](../../security.md) §2 / §8 |
 | 网络 | 设计为工具进程零网络，出网走受控检索代理 | [security.md](../../security.md) §7 |
 | 跨模型差异 | 需求只给了 verdict 行，裁定粒度 `OPEN` | OPEN-08 |

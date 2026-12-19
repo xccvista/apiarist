@@ -65,3 +65,16 @@ mcode 明确「无需脆弱的按任务选模型矩阵」。apiarist 保持现�
   `crates/apiarist-core/src/endpoint/prompt/mod.rs`（会话绑定模型）
 - 质量点估计不构成等价证明（0.676–0.689 vs 0.700）——mcode 如实注明，
   本 ADR 的收益口径同样以 [效率台账](../research/efficiency-ledger.md) 后续两臂对照为准。
+
+## 4. 修订记录
+
+- **2026-12-19 — D1 解析链落地修复，见 [ADR 0033](0033-local-model-delegation-routing-and-single-flight.md)**：
+  审计发现 `tools/orch/create.rs` 曾把父会话模型预填进 `task.model`，使 `resolve_for` 第一级就命中
+  父会话、角色绑定档从未生效。ADR 0033 D1 删除该预填，恢复 D1 既定解析优先级
+  （`tasks[].model` → 角色绑定 → 父会话 → 默认端点）；本 ADR 的配对策略、D2/D3/D4 裁定不变。
+  同时 ADR 0033 D2 收紧内置角色 prompt、D3 在 `provider::stream_checked` 加进程级单飞闸门，
+  用于单槽本地模型部署；D4「本 ADR 零代码改动」仅指 2026-12-10 当时状态，后续代码改动以 ADR 0033 为准。
+- **2026-12-19 — 并发语义更正，见 [ADR 0035](0035-local-model-fleet-wave-concurrency.md)**：
+  ADR 0033 D3 的「全局单槽 / 容量 1」与 D4 的 `concurrency=1` 被用户纠正为 radiance fleet
+  （轮转）语义：每波次（DAG 同一级）只用一个模型、波次内可并发（服务支持 8 并发），
+  不同模型分波次串行。模型配对策略、D1 解析链与 D3「不做内核级难度启发式」不变。

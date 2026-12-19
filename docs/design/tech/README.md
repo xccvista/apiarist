@@ -29,6 +29,8 @@ FACT 是当时观察；DESIGN / TARGET 是设计；PARTIAL 为部分覆盖；OPE
 | [15 · 编排与事件](15-orchestration-domain.md) | FR-ORCH、ADR 0019/0022 |
 | [16 · 知识裁决 W1](16-knowledge-verdict-w1.md) | FR-KN、ADR 0021 |
 | [17 · W1 实施分解](17-knowledge-verdict-w1-impl-plan.md) | 历史计划，不是 W2 实现证据 |
+| [18 · 当前知识树开发流程](18-knowledge-current-tree.md) | V2-09、ADR 0021/0024。按依赖拆卡，附 22 轮回放数据、异常与验收方法 |
+| [19 · K01 工程决策](19-knowledge-k01.md) | V2-09、ADR 0025–0027。兼容矩阵、只读迁移预演、权限与恢复反例 |
 
 ## 4. 开发顺序
 

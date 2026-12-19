@@ -78,6 +78,7 @@ impl ApiaristView {
                 .child(new_project_form)
                 .into_any(),
         );
+        cards.push(self.render_ind_preview(&view));
         for p in &self.projects {
             self.push_ind_project_card(&view, &mut cards, p);
         }

@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `REQ`（[需求文档](../../requirements/apiarist-requirements.md) §16–§19）+ `FACT`（测试与代码现状 2026-11-29）+ `OPEN`（未裁定项全部保留） |
-| 代码锚点 | [apiarist-core](/crates/apiarist-core/src) · [apiarist-view](/crates/apiarist-view/src) · [apiarist-cli](/crates/apiarist-cli/src) · [state.rs](/crates/apiarist-core/src/state.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) |
+| 代码锚点 | [apiarist-core](/crates/apiarist-core/src) · [apiarist-view](/crates/apiarist-view/src) · [apiarist-cli](/crates/apiarist-cli/src) · [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) |
 | 本文范围 | NFR 对照与差距、验收标准映射、需求追溯、测试资产与策略、OPEN/UNKNOWN 汇总、批次完成度 |
 | 不在本文 | 各域的机制细节（03–12）、产品交互（需求 §5–§13） |
 
@@ -31,7 +31,7 @@
 |---|---|---|---|
 | NFR-01 | 单用户、本机、长期在线；不依赖公网账号 | `FACT` | loopback + token；无账号体系 |
 | NFR-02 | Ubuntu 26.04 与 Windows x64 MSVC 分平台验证 | `DESIGN` | 平台范围以 ADR 0023 D9、现行 NFR-PL1 为准 |
-| NFR-03 | 原生 GUI（GPUI + GPUI Kit）；不做浏览器 / WebView | `FACT` | `apiarist-view` 只依赖 GPUI；无静态页托管 |
+| NFR-03 | 原生 GUI（GPUI + GPUI Kit）应用壳；不以浏览器 / WebView 作为应用壳（内置浏览器内容页不在此限，见 ADR 0003 D2 口径澄清） | `FACT` | `apiarist-view` 只依赖 GPUI；无静态页托管 |
 | NFR-04 | 内核作为视图子进程，在视图会话期内常驻；正常关窗优雅停机；视图重开时重新拉起；复用外部 `apiarist serve` 不接管 | `FACT` | 需求 v1.1 已按 ADR 0007 回写；P0-3 以 `kernel.pid` + 启动分类回收覆盖 Linux 强杀残留（2026-11-29） |
 | NFR-05 | 推理全部远端；本机不部署模型 | `FACT` | 只调用 OpenAI 兼容 HTTP；无本地推理 |
 
@@ -106,6 +106,8 @@
 ---
 
 ## 4. 需求追溯矩阵
+
+下表使用历史需求编号。开发知识投影按[现行指南 §4.5](../../requirements/development-guide.md)与[分册 18 §5–6](18-knowledge-current-tree.md)跟踪，原生旧场景和新增回放分别报告。
 
 | 能力域 | 需求编号 | 机制文档 | 实现状态 |
 |---|---|---|---|

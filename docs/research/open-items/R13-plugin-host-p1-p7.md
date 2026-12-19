@@ -15,7 +15,7 @@
 | 生命周期 | 发现 / 校验 / 惰性激活 / 更新撤权 / 收编 | 边界文档 §3.3 |
 | 安全不变量 | 插件无写句柄、无状态、无网络、不绕复检、外部文本不可信 | 边界文档 §3.4 |
 | 前置未决 | OS 沙箱与数据契约为 `OPEN`；P2 明确不建议在前置前启动 | 边界文档 §5 |
-| 已有可复用机制 | MCP 工具定义 pin + 变更撤权（`revoke_mcp`） | [registry.rs:252](/crates/apiarist-core/src/mcp/registry.rs#L252) |
+| 已有可复用机制 | MCP 工具定义 pin + 变更撤权（`revoke_mcp`） | `registry.rs:252`（旧稿；[模块入口](../../../crates/apiarist-core/src/mcp/registry/mod.rs)） |
 | 视图形态 | 单一 GPUI 视图，9 个主入口平铺；无模块化注册机制 | 需求 §4.1 |
 
 ## 3. 逐项建议（`DESIGN`，待确认）

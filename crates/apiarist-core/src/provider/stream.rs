@@ -14,8 +14,34 @@ pub async fn stream_chat(
     api_key: Option<&str>,
     req: &ChatRequest,
 ) -> Result<mpsc::Receiver<Result<Delta>>> {
+    stream_checked(base_url, api_key, req, None).await
+}
+pub(crate) trait RequestCheck: Sync {
+    fn prepare(&self, body: &serde_json::Value) -> Result<serde_json::Value>;
+}
+impl RequestCheck for crate::knowledge::delivery::Delivery<'_> {
+    fn prepare(&self, body: &serde_json::Value) -> Result<serde_json::Value> {
+        self.prepare(body)
+    }
+}
+pub(crate) async fn stream_checked(
+    base_url: &str,
+    api_key: Option<&str>,
+    req: &ChatRequest,
+    delivery: Option<&dyn RequestCheck>,
+) -> Result<mpsc::Receiver<Result<Delta>>> {
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
-    let client = build_client()?;
+    // 授权仅对原地址有效，禁止底层自动转发或绕过复检重发。
+    let client = if delivery.is_some() {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(UPSTREAM_CONNECT_SECS))
+            .read_timeout(std::time::Duration::from_secs(UPSTREAM_READ_SECS))
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .build()?
+    } else {
+        build_client()?
+    };
     // 消息序列先按端点档位整形（Qwen3/Strata：并行结果加标签；通用档保持原样）。
     let mut messages = serde_json::to_value(&req.messages)?;
     if let Some(arr) = messages.as_array_mut() {
@@ -53,19 +79,25 @@ pub async fn stream_chat(
             body["tool_choice"] = serde_json::json!("auto");
         }
     }
+    // 进程级 fleet 闸门（ADR 0035）：同一网关当前波次只允许一个模型在途，
+    // 同模型最多 8 并发；其他模型或第 9 条请求在此排队而非报错。
+    let slot = super::inference_gate::acquire(base_url, &req.model).await;
     // 请求阶段走统一重试预算（A1）：429/5xx/连接抖动在预算内重发；
     // 拿到 2xx 之后流断开不再重发（首 token 前才可重试，见 retry 模块顶裁定 1）。
-    let resp = send_with_retry(|| {
-        let mut builder = client.post(&url).json(&body);
+    let resp = super::retry::send_checked(|| {
+        let fresh = delivery.map(|d| d.prepare(&body)).transpose()?;
+        let mut builder = client.post(&url).json(fresh.as_ref().unwrap_or(&body));
         if let Some(key) = api_key {
             builder = builder.bearer_auth(key);
         }
-        builder
+        Ok(builder)
     })
     .await?;
 
     let (tx, rx) = mpsc::channel(64);
     tokio::spawn(async move {
+        // permit 必须随解析任务活到流结束，不能只守到响应头返回。
+        let _slot = slot;
         let mut think = ThinkFilter::default();
         let mut stream = resp.bytes_stream();
         let mut buffer = String::new();

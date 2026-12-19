@@ -131,12 +131,13 @@ impl SessionFilter {
     }
 }
 
-/// 会话列的视图态：筛选 + 排序。
-///
-/// 两个字段都只影响左栏渲染，不发内核请求。合在一处是因为 `ApiaristView` 已顶到
-/// 单文件 300 行红线，再加一个字段就得从别处挤行——按职责合并比压缩注释干净。
+/// 会话列表请求代次、项目切换后的草稿同步及本地筛选排序。
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SessionListState {
+    pub(crate) request: u64,
+    pub(crate) sync_draft: bool,
+    /// 切项目时先清输入框，列表异步选中会话后再恢复其草稿。
+    pub(crate) awaiting_selection: bool,
     pub(crate) filter: SessionFilter,
     /// 组内排序档（#8 / #117）；默认「最近活跃」= 保持内核顺序。
     pub(crate) sort: SessionSort,
@@ -237,6 +238,9 @@ pub enum ModalKind {
 /// （见 `view_state::ViewState`）。
 #[derive(Default)]
 pub(crate) struct OverlayState {
+    // 仅在对应窄窗区间内有效，不落盘。
+    pub(crate) nav_more_open: bool,
+    pub(crate) narrow_sessions_open: bool,
     /// 资产清单对应的会话 id（归档卡点「资产清单」时写入）
     pub(crate) manifest_session: String,
     /// 清单行：`asset/list` 按 `sessionId` 过滤后的 `assets`

@@ -26,6 +26,18 @@ mod view_state_tests {
     }
 
     #[test]
+    fn narrow_window_roundtrip_keeps_independent_fold_preferences() {
+        let saved = r#"{"version":1,"tabs":[],"window":{"x":0,"y":0,"w":390,"h":900},"inspectorCollapsed":true,"sessionListCollapsed":false}"#;
+        let state = parse(saved).unwrap();
+
+        let restored = parse(&encode(&state)).unwrap();
+
+        assert_eq!(restored.window.unwrap().w, 390);
+        assert!(restored.inspector_collapsed);
+        assert!(!restored.session_list_collapsed);
+    }
+
+    #[test]
     fn parse_rejects_unknown_version_and_garbage() {
         assert!(parse(r#"{"version":2,"tabs":["a"]}"#).is_none());
         assert!(parse(r#"{"tabs":["a"]}"#).is_none());
@@ -105,6 +117,11 @@ mod view_state_tests {
             h: 760,
         };
         assert_eq!(sanitize_window(ok), Some(ok));
+        assert_eq!(sanitize_window(WindowRect { w: 389, ..ok }), None);
+        for w in [390, 630] {
+            let narrow = WindowRect { w, ..ok };
+            assert_eq!(sanitize_window(narrow), Some(narrow));
+        }
     }
 
     #[test]

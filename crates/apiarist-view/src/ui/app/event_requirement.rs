@@ -144,6 +144,7 @@ impl ApiaristView {
         self.refresh_projects(cx);
         match self.view {
             shell::View::Assets => self.refresh_assets(cx),
+            shell::View::Industry if self.ind_tab == "chain" => self.refresh_knowledge(cx),
             shell::View::Knowledge => self.refresh_knowledge(cx),
             shell::View::Orchestration => self.refresh_orchestration(cx),
             _ => {}

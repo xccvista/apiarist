@@ -102,6 +102,7 @@ async fn run_batch(
         orch_task_id: None,
         orch_scope_id: None,
         max_rounds: 8,
+        tools_enabled: true,
     };
     let batch = crate::agent::tools::run_tool_batch(
         &fx.rt,

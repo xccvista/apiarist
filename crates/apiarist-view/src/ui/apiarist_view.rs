@@ -27,6 +27,7 @@ pub(crate) struct ApiaristView {
     pub(crate) viewport_w: f32,
     pub(crate) sessions: Vec<SessionItem>,
     pub(crate) selected: Option<String>,
+    pub(crate) message_load: u64,
     pub(crate) messages: Vec<MessageItem>,
     /// 流式接收：当前会话的正文 / 思考，以及切走会话攒下的 `bg_streams` 预览（#124）
     pub(crate) streaming: Option<String>,
@@ -90,8 +91,7 @@ pub(crate) struct ApiaristView {
     pub(crate) orch_tasks: Vec<Value>,
     pub(crate) orch_events: Vec<Value>,
     pub(crate) orch_event_category: String, // 事件日志分类过滤（空 = 全部）
-    /// 筛选档生效时的事件日志展示列表（台账 C7b）：`orch_event_category` 非空时
-    /// 由 `orchestration/event/list` 服务端过滤后填入；「全部」档仍直读 `orch_events` 快照。
+    /// 筛选档生效时的事件日志（台账 C7b）：非空分类由内核过滤后填入；全部档读快照。
     pub(crate) orch_event_log: Vec<Value>,
     pub(crate) orch_scope_delete: Option<String>, // 删除二次确认的待删 scope id
     /// 当前选中的 scope id（只读参数坞的数据源）
@@ -128,6 +128,8 @@ pub(crate) struct ApiaristView {
     pub(crate) asset_edit_id: Option<String>,
     /// 知识页：项目概览 / 需求 / 源文档 / 快照 / 知识卡（需求 §9）。
     pub(crate) kn_summary: Value,
+    pub(crate) intake: crate::ui::app::intake::Intake,
+    pub(crate) reader: crate::ui::app::knowledge_reader::Reader,
     pub(crate) kn_specs: Vec<Value>,
     pub(crate) kn_selected_spec: String,
     /// 知识页「新建需求」：表单是否展开 / 名称输入。
@@ -164,8 +166,6 @@ pub(crate) struct ApiaristView {
     pub(crate) ind_detail: Option<Value>,
     /// 行业页「需求链路」：当前需求的 8 段投影（`chain/projection`）。
     pub(crate) ind_chain: Option<Value>,
-    /// `ind_chain` 对应的 Spec id，避免切换需求时展示旧投影。
-    pub(crate) ind_chain_spec: String,
     /// 字段级编辑：JSON Pointer 与 JSON 值（仅作用于选中包的草稿）。
     pub(crate) ind_field_pointer: Entity<InputState>,
     pub(crate) ind_field_value: Entity<InputState>,
@@ -202,6 +202,7 @@ pub(crate) struct ApiaristView {
     pub(crate) ind_auto_follow: bool,
     /// 行业页「检查工具」：最近一次试跑结果（多行文本）。
     pub(crate) ind_toolgen_result: Option<String>,
+    pub(crate) preview: crate::ui::app::project_preview::PreviewPanel,
     /// 收件箱：待决条目与类型筛选（需求 §11.1）。
     pub(crate) inbox_items: Vec<Value>,
     pub(crate) inbox_pending: i64,

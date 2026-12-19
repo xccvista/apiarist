@@ -8,18 +8,24 @@ use crate::ui::*;
 
 impl ApiaristView {
     pub(crate) fn refresh_sessions(&mut self, auto_create: bool, cx: &mut Context<Self>) {
-        let client = self.client.clone();
         let project_id = self.active_project.clone();
+        if project_id.is_empty() {
+            return;
+        }
+        self.sess_list.request += 1;
+        let ticket = self.sess_list.request;
+        let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            let params = if project_id.is_empty() {
-                json!({})
-            } else {
-                json!({ "projectId": project_id })
-            };
+            let params = json!({ "projectId": project_id });
             let r = client.call("session/list", params).await;
             this.update(cx, |this, cx| {
+                if this.sess_list.request != ticket || this.active_project != project_id {
+                    return;
+                }
                 if let Ok(v) = r {
                     this.sessions = parse_sessions(&v);
+                    this.sessions
+                        .retain(|s| s.project_id.as_ref().is_none_or(|pid| pid == &project_id));
                     let existing: Vec<String> =
                         this.sessions.iter().map(|s| s.id.clone()).collect();
                     if !this.view_state_applied {
@@ -70,9 +76,12 @@ impl ApiaristView {
                             this.select_session(id, cx);
                         }
                     }
+                } else {
+                    this.status = "无法读取当前项目会话，请重试".into();
+                    cx.notify();
                 }
             })
-            .ok();
+            .ignore_with_log("会话列表返回时窗口已关闭");
         })
         .detach();
     }

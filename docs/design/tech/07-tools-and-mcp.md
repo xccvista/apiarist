@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（工具定义、参数、限制、MCP 生命周期取自 2026-11-26 源码）；`DESIGN` / `TARGET` / `OPEN` 分项标注 |
-| 代码锚点 | [tools/mod.rs](/crates/apiarist-core/src/tools/mod.rs) · [tools/fs.rs](/crates/apiarist-core/src/tools/fs.rs) · [tools/exec.rs](/crates/apiarist-core/src/tools/exec.rs) · [tools/env.rs](/crates/apiarist-core/src/tools/env.rs) · [tools/mcp.rs](/crates/apiarist-core/src/tools/mcp.rs) · [mcp/](/crates/apiarist-core/src/mcp/) · [tool_profile.rs](/crates/apiarist-core/src/tool_profile.rs) · [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [context.rs](/crates/apiarist-core/src/context.rs) |
+| 代码锚点 | [tools/mod.rs](/crates/apiarist-core/src/tools/mod.rs) · `tools/fs.rs`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/fs/mod.rs)） · [tools/exec.rs](/crates/apiarist-core/src/tools/exec.rs) · [tools/env.rs](/crates/apiarist-core/src/tools/env.rs) · [tools/mcp.rs](/crates/apiarist-core/src/tools/mcp.rs) · [mcp/](/crates/apiarist-core/src/mcp/) · [tool_profile/mod.rs](../../../crates/apiarist-core/src/tool_profile/mod.rs) · [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [context.rs](/crates/apiarist-core/src/context.rs) |
 | 本文范围 | 六个内建工具的输入/输出/限制/错误、工具执行封装、工具循环接入、上下文回灌、契约档位、MCP 配置/生命周期/发现/归一化/调用/管理端点 |
 | 不在本文 | 授权判定（06）、轮次状态机与取消（04）、协议帧（03）、视图渲染（08） |
 

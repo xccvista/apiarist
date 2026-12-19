@@ -2,6 +2,7 @@
 //! CommandRunner 行为见 [`command_runner`]，角色路由与可用性见 [`role_routing`]。
 mod command_runner;
 mod prompts;
+mod role_binding_priority;
 mod role_routing;
 mod verify_input;
 

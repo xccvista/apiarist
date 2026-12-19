@@ -6,7 +6,7 @@ use crate::ui::*;
 use crate::*;
 
 impl ApiaristView {
-    /// 检查器只在会话视图、未被用户折叠、且视口足够宽时显示（§5.7：≤1100px 收起）。
+    /// 检查器只在会话视图、未被用户折叠、且视口足够宽时显示（V2.20：<1180px 收起）。
     pub(crate) fn inspector_visible(&self) -> bool {
         self.view == shell::View::Sessions
             && !self.overlay.insp_collapsed
@@ -17,15 +17,22 @@ impl ApiaristView {
 
     /// 首次连接才走全量快照；重连不走这里，避免把用户正在看的页面整页重置。
     pub(crate) fn refresh_all_snapshots(&mut self, cx: &mut Context<Self>) {
-        self.refresh_sessions(true, cx);
         self.refresh_endpoints(cx);
-        self.refresh_projects(cx);
+        self.load_projects(true, cx);
         // 启动即装配一次：插件视图贡献点在会话/资产/收件箱页也要可见。
         self.refresh_capabilities(cx);
         self.load_persisted_state(cx);
     }
 
     pub(crate) fn refresh_knowledge(&mut self, cx: &mut Context<Self>) {
+        if self.on_chain() {
+            self.intake.clear_rows();
+            self.ind_chain = None;
+        }
+        self.reader.selection += 1;
+        let ticket = self.reader.selection;
+        self.reader.invalidate();
+        cx.notify();
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let projects = client.call("project/list", json!({})).await;
@@ -43,11 +50,25 @@ impl ApiaristView {
             };
             let summary = client.call("knowledge/summary", params).await;
             this.update(cx, |this, cx| {
+                if ticket != this.reader.selection {
+                    return;
+                }
+                if projects.is_err()
+                    || summary.is_err()
+                    || (project.is_empty()
+                        && (this.view == shell::View::Knowledge || this.on_chain()))
+                {
+                    this.clear_knowledge();
+                    this.reader.page = json!({"error":"知识列表未刷新"});
+                    cx.notify();
+                    return;
+                }
                 if let Ok(v) = &projects {
                     this.projects = parse_projects(v);
-                    if !project.is_empty() {
-                        this.active_project = project.clone();
-                    }
+                }
+                if !project.is_empty() && this.active_project != project {
+                    this.enter_project(project, cx);
+                    this.refresh_sessions(false, cx);
                 }
                 if let Ok(v) = summary {
                     this.kn_summary = v["summary"].clone();
@@ -71,7 +92,7 @@ impl ApiaristView {
                     }
                 }
                 this.load_kn_spec(cx);
-                if this.ind_tab == "chain" {
+                if this.on_chain() {
                     this.load_ind_chain(cx);
                 }
             })
@@ -82,6 +103,11 @@ impl ApiaristView {
 
     pub(crate) fn load_kn_spec(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        self.reader.detail += 1;
+        let ticket = self.reader.detail;
+        if self.view == shell::View::Knowledge {
+            self.read_current(cx);
+        }
         let spec = self.kn_selected_spec.clone();
         let current = self.kn_selected_snapshot.clone();
         if spec.is_empty() {
@@ -124,7 +150,11 @@ impl ApiaristView {
                     .ok(),
                 None => None,
             };
-            this.update(cx, |this, _cx| {
+            this.update(cx, |this, cx| {
+                if this.reader.detail != ticket || this.kn_selected_spec != spec {
+                    return;
+                }
+                cx.notify();
                 if let Ok(v) = &sources {
                     this.kn_sources = v["sources"].as_array().cloned().unwrap_or_default();
                 }
@@ -157,22 +187,27 @@ impl ApiaristView {
                     json!({ "projectId": project_id, "name": name }),
                 )
                 .await;
-            this.update(cx, |this, cx| match r {
-                Ok(v) => {
-                    let id = v["spec"]["id"].as_str().unwrap_or("").to_string();
-                    let label = v["spec"]["name"].as_str().unwrap_or("").to_string();
-                    this.kn_new_spec_open = false;
-                    this.status = format!("已新建需求 {label}");
-                    this.load_kn_spec_list(cx);
-                    if !id.is_empty() {
-                        this.select_kn_spec(id, cx);
-                    } else {
+            this.update(cx, |this, cx| {
+                if this.active_project != project_id {
+                    return;
+                }
+                match r {
+                    Ok(v) => {
+                        let id = v["spec"]["id"].as_str().unwrap_or("").to_string();
+                        let label = v["spec"]["name"].as_str().unwrap_or("").to_string();
+                        this.kn_new_spec_open = false;
+                        this.status = format!("已新建需求 {label}");
+                        this.load_kn_spec_list(cx);
+                        if !id.is_empty() {
+                            this.select_kn_spec(id, cx);
+                        } else {
+                            cx.notify();
+                        }
+                    }
+                    Err(e) => {
+                        this.status = format!("新建需求失败：{e}");
                         cx.notify();
                     }
-                }
-                Err(e) => {
-                    this.status = format!("新建需求失败：{e}");
-                    cx.notify();
                 }
             })
             .ok();
@@ -184,6 +219,10 @@ impl ApiaristView {
         if self.kn_selected_spec == spec_id {
             return;
         }
+        self.reader.selection += 1;
+        self.reader.expanded.clear();
+        self.kn_sources.clear();
+        self.kn_snapshots.clear();
         self.kn_selected_spec = spec_id;
         self.kn_selected_snapshot = None;
         self.kn_detail = None;
@@ -191,7 +230,7 @@ impl ApiaristView {
         self.kn_focus_card = None;
         self.kn_edit_source = None;
         self.load_kn_spec(cx);
-        if self.ind_tab == "chain" {
+        if self.on_chain() {
             self.load_ind_chain(cx);
         }
     }
@@ -218,6 +257,9 @@ impl ApiaristView {
             };
             let r = client.call("knowledge/spec/list", params).await;
             this.update(cx, |this, cx| {
+                if this.active_project != project {
+                    return;
+                }
                 if let Ok(v) = r {
                     this.kn_spec_list = v["specs"].as_array().cloned().unwrap_or_default();
                 }

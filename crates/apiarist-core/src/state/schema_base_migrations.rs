@@ -1,4 +1,13 @@
-pub const SCHEMA_VERSION: i64 = 32;
+pub const SCHEMA_VERSION: i64 = 42;
+
+/// 每张卡一条出处处理结果，不改变 W1 内容态或裁决。
+pub(crate) const MIGRATION_V33: &str = r#"
+CREATE TABLE IF NOT EXISTS kn_origin_checks (
+    card_id TEXT PRIMARY KEY REFERENCES kn_cards(id) ON DELETE CASCADE,
+    outcome TEXT NOT NULL CHECK(outcome IN ('gap','invalid','verified')),
+    anchor_count INTEGER NOT NULL CHECK(anchor_count >= 0)
+);
+"#;
 
 /// V0 基础表（幂等创建；新库直接建，旧库已存在则无变化）。
 pub(crate) const BASE_SCHEMA: &str = r#"

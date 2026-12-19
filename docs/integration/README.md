@@ -22,12 +22,14 @@ RPC 通道（JSON-RPC 2.0 变体），CLI / GUI / 第三方共用同一套方法
 
 | 你要做的事 | 先读这些 |
 |---|---|
-| 改 / 重构本仓 Rust 代码 | [AGENTS.md](../../AGENTS.md)（红线与门禁）+ `rust-best-practices` skill + [apiarist-rust-patterns](../../.trae/skills/apiarist-rust-patterns/SKILL.md)（模式选型 / 拆文件） |
-| **并发派发任务卡**（开发层） | [apiarist-worktree-isolation skill](../../.trae/skills/apiarist-worktree-isolation/SKILL.md) + 本指南 §4 + manifest `task_card.parallel_discipline`（冲突组分波、执行→反审串行接力） |
+| 改 / 重构本仓 Rust 代码 | [AGENTS.md](../../AGENTS.md)（红线与门禁）+ [rust-best-practices](../../.agents/skills/rust-best-practices/SKILL.md) + [apiarist-rust-patterns](../../.agents/skills/apiarist-rust-patterns/SKILL.md)（模式选型 / 拆文件） |
+| **并发派发任务卡**（开发层） | [apiarist-worktree-isolation skill](../../.agents/skills/apiarist-worktree-isolation/SKILL.md)（git 分支 + worktree）+ 本指南 §4 + manifest `task_card.parallel_discipline`（冲突组分波、执行→反审串行接力、分支 `agent/<任务号>`） |
 | **调用编排 RPC / 组 DAG 并行**（产品层） | 本指南 §2–§3（含 §3.1 并行与串行机制）+ manifest `rpc` / `orchestration_flows.parallel_and_serial` |
-| 设计 / 补测试用例 | [apiarist-test-case-design skill](../../.trae/skills/apiarist-test-case-design/SKILL.md) + [rust-test-authoring-spec](../design/rust-test-authoring-spec.md) |
-| 界面观测 / 模拟点击 | [apiarist-ui-automation skill](../../.trae/skills/apiarist-ui-automation/SKILL.md) |
-| 视觉走查 / 声称「UI 已验证」前 | [design-review-visual](../../.trae/skills/design-review-visual/SKILL.md) + [ui-visual-audit](../../.trae/skills/ui-visual-audit/SKILL.md) |
+| **把任务派给本地模型 / 外部 Agent 提交本地任务** | [apiarist-local-model-delegation skill](../../.agents/skills/apiarist-local-model-delegation/SKILL.md) + [本地模型委派提示词](../design/local-model-delegation-prompt.md) + [ADR 0035](../decisions/0035-local-model-fleet-wave-concurrency.md)（先做难度识别与 G1–G7 闸门，再按 DAG 同层波次派发：同波同一模型，波次内可并发，跨模型分波串行） |
+| **其他 Agent 接入 / 使用 apiarist（MCP / CLI）** | [apiarist-usage skill](../../.agents/skills/apiarist-usage/SKILL.md) + [使用说明](../design/agent-service-usage.md) + [MCP 接入](../design/agent-service-mcp.md)（10 个工具、调用闭环、错误重试与知识边界；外部 Agent 按需加载） |
+| 设计 / 补测试用例 | [apiarist-test-case-design skill](../../.agents/skills/apiarist-test-case-design/SKILL.md) + [rust-test-authoring-spec](../design/rust-test-authoring-spec.md) |
+| 界面观测 / 模拟点击 | [apiarist-ui-automation skill](../../.agents/skills/apiarist-ui-automation/SKILL.md) |
+| 视觉走查 / 声称「UI 已验证」前 | [design-review-visual](../../.agents/skills/design-review-visual/SKILL.md) + [ui-visual-audit](../../.agents/skills/ui-visual-audit/SKILL.md) |
 
 ## 2. 三种接入路径（按成本排序）
 
@@ -63,9 +65,29 @@ apiarist rpc orchestration/task/list '{"projectId":"<pid>"}'
 `apiarist_core::client`：`Client`（请求 / 响应）与 `EventClient`（多路复用订阅通知）。
 内核不区分对端是 GUI 还是 CLI。
 
+### 2.4 对外 Agent 服务（受控 MCP stdio / machine-readable CLI）
+
+外部 Agent 不直接持有内核 token，而由本地策略文件授权后通过同一套 10 个工具调用（默认拒绝，按能力开关逐项放开）：
+
+```bash
+apiarist mcp serve --config <仓库外策略.toml>                  # MCP stdio server
+apiarist agent tools --config <仓库外策略.toml>                # 查看允许工具与 schema
+apiarist agent call apiarist_capabilities --json '{}' --config <仓库外策略.toml>
+```
+
+接入路径：其他 Agent 按需加载 [apiarist-usage skill](../../.agents/skills/apiarist-usage/SKILL.md)（可执行守则：发现 → 提交 → 跟踪 → 结果/控制/知识）；10 个对外工具各有专项 skill（位于 `.agents/skills/`，名称与工具同名，如 `apiarist-task-submit`；由 `apiarist-usage` 与 manifest 索引）。CLI 速查与调用闭环见[使用说明](../design/agent-service-usage.md)；MCP 客户端配置见 [MCP 说明](../design/agent-service-mcp.md)；工具/错误码见[契约](../design/agent-service-contract.md)；交接包见 [handoff/agent-service](../handoff/agent-service/README.md)。
+
+> 外部 Agent 要通过本服务把任务交给本机本地模型时，先按需加载
+> [apiarist-local-model-delegation skill](../../.agents/skills/apiarist-local-model-delegation/SKILL.md)：
+> 用 `apiarist_capabilities` / `apiarist_models` 确认授权项目、本地端点与 `maxConcurrency` 后，
+> 按 DAG 同一级=波次分层：同一波次所有 LLM 任务显式同一模型，波次内可用 `fanout` / `custom` + `deps` / `pipeline` 并发
+> （`concurrency` ≤ min(本波任务数, 5, 策略 `maxConcurrency`)；内核 fleet 闸门同模型 ≤8 并发（`provider::inference_gate`，ADR 0035）是内核 Provider 层限制，不是对外服务上限）；不同模型分属不同波次，用 deps barrier 等上一波全部 `verified` 后放行，
+> 不在同一波次混用或同时派发 `qwen3.8-27b`、`qwen4-35b-a3b-iq8r`。
+
 ## 3. 编排域调用流程
 
 要调用本地模型，优先使用[可执行编排示例](../../CONTRIBUTING.md)：指定隔离项目、任务模型和材料，创建 scope 后查询，内核负责派发、心跳和核对。不要替内置 worker 发声明或写 verdict。CLI 创建作用域使用 `apiarist orch scope new`，批量带依赖用下面的 RPC。
+若目标是本机本地模型（`qwen3.8-27b` / `qwen4-35b-a3b-iq8r`），先读 [apiarist-local-model-delegation skill](../../.agents/skills/apiarist-local-model-delegation/SKILL.md)：按 **DAG 同一级=波次** 分层，同一波次所有 LLM 任务显式同一模型，波次内可并发（`concurrency` 取 `1..=min(本波任务数, apiarist 上限 5, 策略 maxConcurrency)`（内核 fleet 闸门同模型 ≤8 并发（ADR 0035）只是 Provider 层限制，不写入对外服务并发公式）；`mode` 单层并行用 `fanout`、线性链用 `pipeline`、多层多节点用 `custom` + 显式 `deps`）；不同模型放到下一层波次并用 deps barrier 串行放行，不在同一波次混用或同时派发两个模型；同一时刻只保留一个活跃 scope。外部 Agent 服务受策略 `maxConcurrency` / `maxTasksPerWorkflow` 约束，以 `apiarist_capabilities` 返回值为准。内核的进程级 fleet 闸门（`provider::inference_gate`，ADR 0035 修订 ADR 0033 D3）按 `base_url` 分组限制同模型 ≤8 并发、不同模型等待当前模型在途归零，但不读取 DAG，不替代派发层的同波同模型纪律。
 
 完整方法目录见 [manifest.json](manifest.json) 的 `rpc` 与 `orchestration_flows` 段。
 典型时序：
@@ -157,11 +179,12 @@ apiarist rpc orchestration/scope/create '{
 - **输出收据**（JSON）：`changed_files` / `edits`（SEARCH/REPLACE 块）/
   `verification`（自述，仅参考）/ `leftovers`。
 - **端点环境变量**：`APIARIST_CARD_API` / `APIARIST_CARD_MODEL` / `APIARIST_CARD_MAX_TOKENS`
-  （旧脚本默认 32000；按 AGENTS §3 **必须显式设 `APIARIST_CARD_MAX_TOKENS=32768`**，不要沿用旧默认）。
+  （默认 32768，显式配置也须为 32768）。
 - **并行 / 串行纪律**（同步收录在 manifest 的 `task_card.parallel_discipline`）：
-  按**冲突组分波**派发——会改同一批文件的卡不在同一波；并发卡各自开独立 worktree
-  （落 `<repo>/.worktrees/`，操作见 [git-worktree-isolation-spec](../design/git-worktree-isolation-spec.md)
-  与 `apiarist-worktree-isolation` skill）；**执行 → 反审是串行接力**，执行者与审查者必须
+  按**冲突组分波**派发——会改同一批文件的卡不在同一波；并发卡各自开独立 worktree 与任务分支
+  （分支 `agent/<任务号>`，worktree 落 `<repo>/.worktrees/`，操作见
+  [git-worktree-isolation-spec](../design/git-worktree-isolation-spec.md) 与
+  `apiarist-worktree-isolation` skill）；**执行 → 反审是串行接力**，执行者与审查者必须
   是两个独立会话；不跨模型并发大批量（共享 GPU），卡间依赖用任务台账的依赖图表达。
 - **纪律**：代码交付按 AGENTS §1 过固定与条件门禁，
   不以模型自述为准；协调、校对与验收见 [协作指南](../../CONTRIBUTING.md)。
@@ -179,12 +202,33 @@ apiarist rpc orchestration/scope/create '{
 | [docs/requirements/development-guide.md](../requirements/development-guide.md) | 现行 FR / NFR 与开发追溯 | 基线 |
 | [docs/requirements/ui-specification.md](../requirements/ui-specification.md) | 原生界面与既有场景 | 现状快照 |
 | [docs/requirements/ui-v2-contract.md](../requirements/ui-v2-contract.md) | V2 目标与验收 | DESIGN |
-| [docs/design/apiarist-ui-v2.html](../design/apiarist-ui-v2.html) | 交互原型，非产品实现 | DEMO |
+| [docs/requirements/ui-v2.20.md](../requirements/ui-v2.20.md) | V2.20 设计定稿与操作步骤 | DESIGN |
+| [docs/design/apiarist-ui-v2.20.html](../design/apiarist-ui-v2.20.html) | V2.20 离线交互稿 | DEMO |
+| [docs/requirements/ui-v2-handoff.md](../requirements/ui-v2-handoff.md) | UI 与知识投影开发交接 | 入口 |
 | [docs/architecture.md](../architecture.md) | 内核与客户端职责 | 基线 |
 | [docs/design/tech/README.md](../design/tech/README.md) | 技术分册适用范围 | 入口 |
 | [docs/decisions/0021-knowledge-verdict-w1.md](../decisions/0021-knowledge-verdict-w1.md) | 知识裁决范围 | 裁定 |
 | [docs/decisions/0022-model-pairing.md](../decisions/0022-model-pairing.md) | 模型配对 | 裁定 |
 | [docs/decisions/0023-portable-portal-form.md](../decisions/0023-portable-portal-form.md) | 便携形态和分阶段平台 | 裁定 |
+| [docs/decisions/0024-knowledge-current-tree.md](../decisions/0024-knowledge-current-tree.md) | 当前知识树目标与实施边界 | DESIGN |
+| [docs/decisions/0025-knowledge-identity.md](../decisions/0025-knowledge-identity.md) | 问题身份、出处与采纳 | 裁定 |
+| [docs/decisions/0026-knowledge-publication.md](../decisions/0026-knowledge-publication.md) | 当前版发布与恢复 | 裁定 |
+| [docs/decisions/0027-knowledge-visibility.md](../decisions/0027-knowledge-visibility.md) | 共享读取与模型可见范围 | 裁定 |
+| [docs/decisions/0028-knowledge-sharing.md](../decisions/0028-knowledge-sharing.md) | 多 Spec 引用、拆并与导出 | 裁定 |
+| [docs/design/tech/18-knowledge-current-tree.md](../design/tech/18-knowledge-current-tree.md) | 知识投影开发流程与回放验收 | DESIGN |
+| [docs/research/knowledge-k05-acceptance.md](../research/knowledge-k05-acceptance.md) | 本机知识回读、采纳与发布 RPC | 实测 |
+| [docs/research/knowledge-k06-acceptance.md](../research/knowledge-k06-acceptance.md) | 会话知识授权 RPC 与出站复验 | 实测 |
+| [docs/research/knowledge-k07-acceptance.md](../research/knowledge-k07-acceptance.md) | 编排知识授权 RPC 与多轮复验 | 实测 |
+| [docs/research/knowledge-k08-acceptance.md](../research/knowledge-k08-acceptance.md) | 知识候选来源、会话授权与自动回放 | 实测 |
+| [docs/research/knowledge-k09-acceptance.md](../research/knowledge-k09-acceptance.md) | 多 Spec 发布、引用与导出复验 | 实测 |
+| [docs/research/knowledge-native-acceptance.md](../research/knowledge-native-acceptance.md) | 原生知识工作流与授权复验 | 实测 |
+| [docs/research/knowledge-live-acceptance.md](../research/knowledge-live-acceptance.md) | 原生视图与真实内核联调 | 实测 |
+| [docs/research/knowledge-reshape-acceptance.md](../research/knowledge-reshape-acceptance.md) | 原生知识节点拆分与合并复验 | 实测 |
+| [docs/research/knowledge-inbox-contract.md](../research/knowledge-inbox-contract.md) | 未归类候选基线与反例 | 实测 |
+| [docs/research/requirement-sources-acceptance.md](../research/requirement-sources-acceptance.md) | 需求来源手动标记与关联复验 | 实测 |
+| [docs/research/requirement-sources-native.md](../research/requirement-sources-native.md) | 原生需求来源与失效回包复验 | 实测 |
+| [docs/research/workbench-v2-baseline.md](../research/workbench-v2-baseline.md) | 原生工作台切换与窄窗基线 | 实测 |
+| [docs/design/tech/19-knowledge-k01.md](../design/tech/19-knowledge-k01.md) | 知识投影兼容矩阵与迁移预演 | DESIGN |
 | [docs/design/tech/03-protocol-api.md](../design/tech/03-protocol-api.md) | 线协议：传输 / 帧 / 握手 / 方法契约 / 通知 / 错误 | 技术参考 |
 | [docs/design/tech/07-tools-and-mcp.md](../design/tech/07-tools-and-mcp.md) | 内建工具与 MCP 接入契约 | 技术参考 |
 | [docs/design/tech/15-orchestration-domain.md](../design/tech/15-orchestration-domain.md) | 编排域：对象与表 / 状态机 / 双时钟 / 调度 / outbox | 技术参考 |
@@ -196,27 +240,68 @@ apiarist rpc orchestration/scope/create '{
 | [docs/design/worktree-collab-spec.md](../design/worktree-collab-spec.md) | 产品运行时层 worktree 实现契约 | DESIGN |
 | [docs/design/worker-execution-spec.md](../design/worker-execution-spec.md) | worker 执行规范 | DESIGN |
 | [docs/design/orch-task-granularity-spec.md](../design/orch-task-granularity-spec.md) | 编排任务粒度规范 | DESIGN |
+| [docs/design/local-model-delegation-prompt.md](../design/local-model-delegation-prompt.md) | 本地模型社区发现与专项任务委派提示词（v2.2，DAG 波次并发） | DESIGN |
+| [docs/decisions/0033-local-model-delegation-routing-and-single-flight.md](../decisions/0033-local-model-delegation-routing-and-single-flight.md) | 本地双模型委派：角色绑定优先 / 内置 prompt / 推理闸门（D3/D4 由 ADR 0035 修订） | 裁定 |
+| [docs/decisions/0035-local-model-fleet-wave-concurrency.md](../decisions/0035-local-model-fleet-wave-concurrency.md) | 本地模型 fleet 波次并发：每波单模型 / 同模型 8 并发 / 按网关模型互斥 | 裁定 |
 | [docs/design/rust-test-authoring-spec.md](../design/rust-test-authoring-spec.md) | Rust 测试编写规范（分层 / 命名 / 反模式） | DESIGN |
 | [docs/plugin-and-capability-boundary.md](../plugin-and-capability-boundary.md) | 插件 / Skill / MCP 能力边界设计稿 | DESIGN |
+| [docs/decisions/0032-external-agent-service.md](../decisions/0032-external-agent-service.md) | 对外 Agent 服务（本地 MCP stdio + machine-readable CLI）裁定 | 提案 |
+| [docs/design/agent-service-architecture.md](../design/agent-service-architecture.md) | 对外 Agent 服务架构、生命周期与安全边界 | DESIGN |
+| [docs/design/agent-service-contract.md](../design/agent-service-contract.md) | 对外 Agent 服务 10 工具、信封、错误码契约 | DESIGN |
+| [docs/design/agent-service-mcp.md](../design/agent-service-mcp.md) | MCP stdio 接入与客户端配置 | 入口 |
+| [docs/design/agent-service-usage.md](../design/agent-service-usage.md) | 外部 Agent 调用闭环与运行限制 | 入口 |
+| [docs/design/agent-service-acceptance.md](../design/agent-service-acceptance.md) | 对外 Agent 服务实测验收与门禁记录 | 实测 |
+| [docs/design/agent-service-test-cases.md](../design/agent-service-test-cases.md) | 对外 Agent 服务用例清单与符合性 | 实测 |
+| [docs/design/agent-service-traceability.md](../design/agent-service-traceability.md) | 对外 Agent 服务需求追踪 | 基线 |
+| [docs/handoff/agent-service/README.md](../handoff/agent-service/README.md) | 对外 Agent 服务交接包与验收清单 | 入口 |
+| [docs/handoff/agent-service/external-agent-prompt.md](../handoff/agent-service/external-agent-prompt.md) | 外部 Agent 接入提示词（可直接投喂） | 入口 |
+| [docs/handoff/agent-service-review/README.md](../handoff/agent-service-review/README.md) | 对外 Agent 服务独立复核交接包（基线/能力矩阵/追踪表） | 入口 |
+| [docs/research/agent-service-efficiency.md](../research/agent-service-efficiency.md) | 对外 Agent 服务成本与效率对照实测（需求 §14） | 实测 |
 | [AGENTS.md](../../AGENTS.md) | agent 工作约定：红线 / 提交门禁 / 编码惯例 | 约定 |
 
 ## 6. skill 索引
 
-仓内 skill 位于 `.trae/skills/`（frontmatter 的 `description` 即触发条件，
+仓内 skill 位于 `.agents/skills/`（frontmatter 的 `description` 即触发条件，
 下表只列常用项，完整清单及描述见 [manifest.json](manifest.json) 的 `skills` 段）：
 
 | skill | 用途 | 路径 |
 |---|---|---|
-| apiarist-rust-patterns | Rust 设计模式选型、模块重构与大文件拆分 | [.trae/skills/apiarist-rust-patterns/SKILL.md](../../.trae/skills/apiarist-rust-patterns/SKILL.md) |
-| apiarist-test-case-design | 测试用例设计与自动化落地（先清单后代码） | [.trae/skills/apiarist-test-case-design/SKILL.md](../../.trae/skills/apiarist-test-case-design/SKILL.md) |
-| apiarist-ui-automation | GPUI 界面无头观测与点击模拟 | [.trae/skills/apiarist-ui-automation/SKILL.md](../../.trae/skills/apiarist-ui-automation/SKILL.md) |
-| apiarist-worktree-isolation | 多 agent 并发派卡的 worktree 隔离操作手册 | [.trae/skills/apiarist-worktree-isolation/SKILL.md](../../.trae/skills/apiarist-worktree-isolation/SKILL.md) |
-| design-review-visual | 七维视觉质量走查与严重度分级 | [.trae/skills/design-review-visual/SKILL.md](../../.trae/skills/design-review-visual/SKILL.md) |
-| ui-visual-audit | 声明「UI 已验证」前的二次全屏扫描纪律 | [.trae/skills/ui-visual-audit/SKILL.md](../../.trae/skills/ui-visual-audit/SKILL.md) |
+| rust-best-practices | Rust 新写、重构与审查前必读 | [.agents/skills/rust-best-practices/SKILL.md](../../.agents/skills/rust-best-practices/SKILL.md) |
+| apiarist-rust-patterns | Rust 设计模式选型、模块重构与大文件拆分 | [.agents/skills/apiarist-rust-patterns/SKILL.md](../../.agents/skills/apiarist-rust-patterns/SKILL.md) |
+| apiarist-test-case-design | 测试用例设计与自动化落地（先清单后代码） | [.agents/skills/apiarist-test-case-design/SKILL.md](../../.agents/skills/apiarist-test-case-design/SKILL.md) |
+| apiarist-ui-automation | GPUI 界面无头观测与点击模拟 | [.agents/skills/apiarist-ui-automation/SKILL.md](../../.agents/skills/apiarist-ui-automation/SKILL.md) |
+| apiarist-worktree-isolation | 多 agent 并发派卡的 git 分支 + worktree 隔离操作手册（含主线同步、冲突裁定、push/PR 边界） | [.agents/skills/apiarist-worktree-isolation/SKILL.md](../../.agents/skills/apiarist-worktree-isolation/SKILL.md) |
+| apiarist-local-model-delegation | 本地模型派发原则：难度识别、角色/模型路由、粒度闸门、DAG 同级波次单模型并发（同波同模型、波次内可并发、跨模型分波）与失败诊断（外部 Agent 按需加载） | [.agents/skills/apiarist-local-model-delegation/SKILL.md](../../.agents/skills/apiarist-local-model-delegation/SKILL.md) |
+| apiarist-usage | 其他 Agent 使用 apiarist：MCP/CLI 10 工具调用闭环、幂等与错误处理、本地模型波次约束、知识边界（外部 Agent 按需加载；并索引下列 10 个工具专项 skill） | [.agents/skills/apiarist-usage/SKILL.md](../../.agents/skills/apiarist-usage/SKILL.md) |
 
-另有一个**仓外前置 skill**：`rust-best-practices`（安装于用户级 skill 目录，
-`~/.workbuddy/skills/rust-best-practices/`）——[AGENTS.md](../../AGENTS.md) §0 要求
-任何 Rust 代码新写 / 重构 / review 先加载它；不随本仓库分发，第三方需自行获取。
+对外 Agent 服务的 10 个工具各有一份专项 skill，按需加载：`apiarist-capabilities`、`apiarist-project-list`、`apiarist-models`、`apiarist-task-submit`、`apiarist-task-status`、`apiarist-task-result`、`apiarist-events`、`apiarist-task-control`、`apiarist-knowledge-query`、`apiarist-knowledge-propose`（位于 `.agents/skills/` 同名目录，说明见 [manifest.json](manifest.json) 的 `skills` 段）。
+| design-review-visual | 七维视觉质量走查与严重度分级 | [.agents/skills/design-review-visual/SKILL.md](../../.agents/skills/design-review-visual/SKILL.md) |
+| ui-visual-audit | 声明「UI 已验证」前的二次全屏扫描纪律 | [.agents/skills/ui-visual-audit/SKILL.md](../../.agents/skills/ui-visual-audit/SKILL.md) |
+
+`scripts/run_card.py` 自动附加[派卡规则](../../.agents/skills/rust-best-practices/references/card.md)。直接调用编排 RPC 时由调用方按[协作指南 §3](../../CONTRIBUTING.md)显式加入任务描述。
+
+### 6.1 跨宿主发现与适配
+
+`.agents/skills/` 是仓内**唯一真相源**（Agent Skills 规范约定的跨工具目录，理由见
+[ADR 0034](../decisions/0034-host-neutral-agent-skills.md)）。外部宿主的默认技能目录各自专有，
+按宿主加一层本地适配即可，不复制第二份真相源：
+
+| 宿主 | 项目级技能目录 | 本仓处理 |
+|---|---|---|
+| Codex | `.agents/skills/` | 原生命中真相源，无需适配 |
+| Trae | `.agents/skills/`（启用 `.agents` 技能目录开关）或 `--host trae` 生成的适配目录 | 原生命中；旧版或需要覆盖时运行同步脚本 |
+| Claude Code | `.claude/skills/` | 运行同步脚本生成 `.claude/skills/` 适配副本 |
+| WorkBuddy | `.workbuddy/skills/` | 运行同步脚本生成 `.workbuddy/skills/` 适配副本 |
+
+```bash
+python3 scripts/sync_agent_skills.py --host all              # copy 适配副本（默认，跨平台）
+python3 scripts/sync_agent_skills.py --host claude --mode link  # 符号链接 / Windows 目录联接
+python3 scripts/sync_agent_skills.py --host all --check      # 校验适配副本是否漂移
+```
+
+适配目录只作本地缓存（已列入 `.gitignore`），不提交副本，也不要直接编辑副本；
+其它宿主用 `--dest <目录>` 扩展。外部 Agent 若不做原生目录扫描，可直接按
+[manifest.json](manifest.json) 的 `skills[].path` 发现并读取真相源。
 
 ## 7. 安全红线（调用前必读）
 
@@ -233,7 +318,7 @@ apiarist rpc orchestration/scope/create '{
 ## 8. 防漂移
 
 `manifest.json` 的 `rpc` / `skills` 段由脚本从源码提取。改了 dispatch 域文件或
-`.trae/skills/` 后重新生成：
+`.agents/skills/` 后重新生成：
 
 ```bash
 python3 scripts/gen_integration_manifest.py          # 重新生成

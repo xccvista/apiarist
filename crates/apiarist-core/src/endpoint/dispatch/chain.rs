@@ -14,6 +14,12 @@ pub(super) async fn dispatch_chain_1(
     id: Value,
 ) -> String {
     match method {
+        "chain/source/list" | "chain/source/mark" | "chain/source/decide" => {
+            match crate::chain::source::call(&app.store, method, params) {
+                Ok(v) => result_frame(id, v),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
         "chain/projection" => {
             let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
             match crate::chain::project(&app.store, spec_id) {

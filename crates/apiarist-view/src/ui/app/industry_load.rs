@@ -3,13 +3,14 @@
 //! 与 `industry_toolgen` 分开：那边是「发起工具生成并试用」，这边只负责
 //! 把内核数据取回来填进面板状态。
 
+use apiarist_core::logging::LogErr;
 use serde_json::json;
 
 use crate::ui::*;
-use crate::*;
 
 impl ApiaristView {
     pub(crate) fn refresh_industry(&mut self, cx: &mut Context<Self>) {
+        let project_ticket = self.reader.project_request;
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let contract = client.call("industry/contract", json!({})).await;
@@ -37,11 +38,11 @@ impl ApiaristView {
                             .map(str::to_string);
                     }
                 }
+                if project_ticket != this.reader.project_request {
+                    return;
+                }
                 if let Ok(v) = &projects {
-                    this.projects = parse_projects(v);
-                    if let Some(id) = v.get("activeProjectId").and_then(|v| v.as_str()) {
-                        this.active_project = id.to_string();
-                    }
+                    this.apply_project_list(v, cx);
                 }
                 this.load_ind_detail(cx);
             })
@@ -71,12 +72,17 @@ impl ApiaristView {
     }
 
     pub(crate) fn set_ind_tab(&mut self, tab: &'static str, cx: &mut Context<Self>) {
+        self.intake.reset();
+        if self.ind_tab != tab {
+            self.preview.flow.reset();
+            self.preview.pending.reset();
+        }
         self.ind_tab = tab.to_string();
         match tab {
             "packs" => self.refresh_industry(cx),
             "chain" => {
                 self.refresh_knowledge(cx);
-                self.load_ind_chain(cx);
+                cx.notify();
             }
             _ => cx.notify(),
         }
@@ -84,11 +90,10 @@ impl ApiaristView {
 
     /// 读取当前需求的 8 段链路投影；行业页链路页签与切换需求时调用。
     pub(crate) fn load_ind_chain(&mut self, cx: &mut Context<Self>) {
+        self.ind_chain = None;
+        let ticket = self.refresh_sources(cx);
         let spec = self.kn_selected_spec.clone();
         if spec.is_empty() {
-            self.ind_chain = None;
-            self.ind_chain_spec.clear();
-            cx.notify();
             return;
         }
         let client = self.client.clone();
@@ -98,19 +103,18 @@ impl ApiaristView {
                 .call("chain/projection", json!({ "specId": spec }))
                 .await;
             this.update(cx, |this, cx| {
-                match r {
-                    Ok(v) => {
-                        this.ind_chain = Some(v["projection"].clone());
-                        this.ind_chain_spec = target;
-                    }
-                    Err(_) => {
-                        this.ind_chain = None;
-                        this.ind_chain_spec.clear();
+                if ticket != this.intake.read || target != this.kn_selected_spec {
+                    return;
+                }
+                if let Ok(v) = r {
+                    let p = &v["projection"];
+                    if p["spec"]["id"] == target && p["spec"]["project_id"] == this.active_project {
+                        this.ind_chain = Some(p.clone());
                     }
                 }
                 cx.notify();
             })
-            .ok();
+            .ignore_with_log("需求链路返回时窗口已关闭");
         })
         .detach();
     }

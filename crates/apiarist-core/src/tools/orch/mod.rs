@@ -61,7 +61,7 @@ pub(super) fn definitions() -> Vec<Value> {
                                             "description": { "type": "string", "description": "子任务正文：执行者能看到的全部任务定义。写清要做什么、验收标准、参考文件与约束；缺省时执行者只能看到标题，信息会严重不足。" },
                                             "kind": { "type": "string", "enum": ["llm", "command", "human"], "description": "llm=模型补全（默认）；command=直接执行 shell 命令/工具（如 curl 下载文件）；human=待用户作答的决策节点（需 ask）。" },
                                             "command": { "type": "string", "description": "命令文本，kind=command 时必填（如 curl -fsSL -o out.bin <url>）。" },
-                                            "model": { "type": "string", "description": "执行该子任务的模型；缺省跟随当前会话模型。" },
+                                            "model": { "type": "string", "description": "执行该子任务的模型；缺省走角色绑定模型，再回落当前会话模型。" },
                                             "role": { "type": "string", "description": "角色绑定键（如 research / implement / review / refactor）：worker 按角色绑定表解析执行模型与角色要求；未绑定或绑定的模型不存在时自动回落。" },
                                             "ask": {
                                                 "type": "object",

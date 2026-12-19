@@ -13,6 +13,6 @@ mod ui_tests;
 
 pub(crate) use placeholder::placeholder;
 pub(crate) use project::{dot, project_pill};
-pub(crate) use rail::rail;
-pub(crate) use titlebar::titlebar;
+pub(crate) use rail::{bottom_rail, rail, RailBadges};
+pub(crate) use titlebar::{titlebar, TitleStatus};
 pub use types::*;

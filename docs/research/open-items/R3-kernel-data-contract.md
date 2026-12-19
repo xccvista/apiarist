@@ -10,10 +10,10 @@
 
 | 项 | 现状 | 位置 |
 |---|---|---|
-| 版本 | `SCHEMA_VERSION = 3` | [state.rs:12](/crates/apiarist-core/src/state.rs#L12) |
-| 表 | `schema_version` / `sessions` / `messages` / `model_endpoints`，共 4 张 | [state.rs:79-114](/crates/apiarist-core/src/state.rs#L79-L114) |
-| 迁移 | 按 `current < N` 的 if 块，用 `pragma_table_info` 判列是否存在，再 `ALTER TABLE`；最后 `INSERT OR REPLACE` 版本号 | [state.rs:122-168](/crates/apiarist-core/src/state.rs#L122-L168) |
-| 连接 | 单连接 + `Mutex`，所有写串行；WAL、`foreign_keys=ON`、`busy_timeout=5s` | [state.rs:61-75](/crates/apiarist-core/src/state.rs#L61-L75) |
+| 版本 | `SCHEMA_VERSION = 3` | `state.rs:12`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
+| 表 | `schema_version` / `sessions` / `messages` / `model_endpoints`，共 4 张 | `state.rs:79-114`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
+| 迁移 | 按 `current < N` 的 if 块，用 `pragma_table_info` 判列是否存在，再 `ALTER TABLE`；最后 `INSERT OR REPLACE` 版本号 | `state.rs:122-168`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
+| 连接 | 单连接 + `Mutex`，所有写串行；WAL、`foreign_keys=ON`、`busy_timeout=5s` | `state.rs:61-75`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
 | 备份 / 恢复 | **无** | — |
 | 资产 / 审计 / 写意图 / 知识 / 编排表 | **未建** | — |
 | 写入方 | 只有内核进程写库；CLI / 视图走 loopback WS | 架构 §2 |
@@ -155,7 +155,7 @@
 
 ### 8.4 备份生命周期与恢复演练（实现遗留）
 
-`FACT`：`backup_before_upgrade` 每次升级生成 `apiarist-backup-v<旧>-<时间戳>.db`，**从不清理**（[state.rs:630-643](/crates/apiarist-core/src/state.rs#L630-L643)）；备份为 `644`；单测覆盖「备份保留旧结构、旧行保留」，但没有真实恢复脚本；库备份不含工作区文件（资产以路径 + hash 关联）。
+`FACT`：`backup_before_upgrade` 每次升级生成 `apiarist-backup-v<旧>-<时间戳>.db`，**从不清理**（`state.rs:630-643`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)））；备份为 `644`；单测覆盖「备份保留旧结构、旧行保留」，但没有真实恢复脚本；库备份不含工作区文件（资产以路径 + hash 关联）。
 
 **建议**：
 

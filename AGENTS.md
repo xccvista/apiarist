@@ -8,8 +8,7 @@
 
 ## 0. 强制：加载 rust-best-practices skill
 
-任何 Rust 代码的**新写、重构、review**，第一步都调用 `rust-best-practices` skill
-（`~/.workbuddy/skills/rust-best-practices/`）并按其工作流执行。这是默认技能，
+任何 Rust 代码的**新写、重构、review**，第一步都加载仓内 [rust-best-practices](.agents/skills/rust-best-practices/SKILL.md)并按其工作流执行。这是默认技能，
 不需要用户显式点名，也不允许以「改动很小」为由跳过。
 
 该 skill 的核心红线（违反任意一条即不得交付）：
@@ -125,20 +124,22 @@ skill 是通用规范，本仓有三处已经做出不同的技术决定。**照
   一条作废）。缺能力就加，不为「零新增依赖」牺牲功能。引入时必须在交付说明里写清 crate 名、
   版本、用途，以及它带来的新构建面——平台相关 crate（FFI、系统对话框、 portal）要单独点出
   来并说明降级行为。不顺手升级无关依赖的版本。
-- 工作分支 `git checkout -b refactor/<卡号>`，保持 `git status` 干净。
+- 工作分支统一命名 `agent/<任务号>`（如 `agent/V2-01`；历史 `refactor/*` 仅存量，不再新建），
+  保持 `git status` 干净；push 由人操作，agent 可协助准备 PR 材料。
 
 ## 5. 进一步阅读
 
-- `rust-best-practices/references/checklist.md` — 交付前逐条自查表（结论以表格附在回复末尾）
+- [Rust 自查表](.agents/skills/rust-best-practices/references/checklist.md) — 交付前逐条自查表（结论以表格附在回复末尾）
 - 既有豁免仅按需查 `docs/design/refactor-tasks-for-local-model.md` 的具体登记，历史任务不自动重派。
-- [协作指南 §3](CONTRIBUTING.md) — 本地模型编排、纠偏提示、验收与私有配置边界
+- [协作指南 §3](CONTRIBUTING.md) — 本地模型编排、纠偏提示、验收与私有配置边界。同模型纠偏不算独立反审，反审须换模型和干净会话
 - `docs/integration/README.md` — 对外集成指南：第三方工具 / agent IDE 读取和调用
   apiarist 的统一入口（编排 RPC 时序、线协议接入、任务卡派发协议、文档与 skill 索引；
   机器可读清单 `docs/integration/manifest.json` 由 `scripts/gen_integration_manifest.py` 生成）
 - worktree 隔离分**两层，互不替代**，别引错依据：
   - **开发工作流层**（在 apiarist 之外派任务卡给人 / 本地模型）：
     `docs/design/git-worktree-isolation-spec.md` + `apiarist-worktree-isolation` skill —
-    worktree 落 `<repo>/.worktrees/`，编排者手工合并，禁止并发时共写主线工作区。
+    worktree 落 `<repo>/.worktrees/`，任务分支 `agent/<任务号>`，编排者手工合并，
+    禁止并发时共写主线工作区；push 由人操作，agent 可协助准备 PR 材料。
   - **产品运行时层**（apiarist 内核给用户的并发 agent 任务开隔离区）：
     `docs/decisions/0019-worktree-multi-agent-collaboration.md`（裁定）+
     `docs/design/worktree-collab-spec.md`（实现契约）—

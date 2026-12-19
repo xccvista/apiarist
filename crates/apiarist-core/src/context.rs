@@ -26,7 +26,7 @@ pub fn build_messages(
     working_dir: &Path,
     caps: EndpointCaps,
 ) -> Result<Vec<ChatMessage>> {
-    let all = store.list_messages(session_id, None)?;
+    let all = crate::knowledge::delivery::history(store, session_id)?;
     // `kind='intent'` 是意图判定的界面投影（落库形态 role="assistant"），刻意排除：
     // 结论只在首轮/压缩那一刻有意义，留在历史里会之后每轮反复回灌。见 ADR 0018 D3。
     let kept: Vec<&MessageRow> = all

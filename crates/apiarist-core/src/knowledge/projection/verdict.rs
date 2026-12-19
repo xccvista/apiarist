@@ -32,7 +32,7 @@ pub struct AnchorFacts {
     pub found: bool,
     pub recorded_hash: Option<String>,
     pub current_hash: Option<String>,
-    /// snapshot_doc：快照 status='locked'；asset：state 未 tombstone/deleted。
+    /// snapshot_doc：冻结版本未撤销。asset：已保留或归档。
     pub anchor_live: bool,
 }
 

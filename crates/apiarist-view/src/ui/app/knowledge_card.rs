@@ -6,6 +6,8 @@ use crate::ui::*;
 
 impl ApiaristView {
     pub(crate) fn select_kn_snapshot(&mut self, snapshot_id: String, cx: &mut Context<Self>) {
+        self.reader.detail += 1;
+        let ticket = self.reader.detail;
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let r = client
@@ -15,6 +17,9 @@ impl ApiaristView {
                 )
                 .await;
             this.update(cx, |this, cx| {
+                if this.reader.detail != ticket {
+                    return;
+                }
                 if let Ok(v) = r {
                     this.kn_selected_snapshot = v["snapshot"]["id"].as_str().map(str::to_string);
                     this.kn_detail = Some(v);

@@ -169,19 +169,23 @@ impl ApiaristView {
             .into_any()
     }
 
-    // -- 视图切换（rail） ----------------------------------------------------
-
     /// 切换一级视图：只改内存状态，各视图自己的选中 / 滚动 / 草稿都保留。
     pub(crate) fn set_view(&mut self, view: shell::View, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.overlay.nav_more_open) {
+            cx.notify();
+        }
         if self.view != view {
+            self.overlay.narrow_sessions_open = false;
+            self.intake.reset();
+            self.leave_preview_for(view);
             self.view = view;
-            // F6：切视图时清掉上一视图的残留文案（「等待授权：…」「已绑定」等），
-            // 目标视图自己的刷新分支随后按需覆写。
+            // 清掉上一视图残留的状态，目标视图随后按需覆写。
             self.status = "已切换视图".into();
             match view {
                 shell::View::Orchestration => self.refresh_projects(cx),
                 shell::View::Assets => self.refresh_assets(cx),
                 shell::View::Knowledge => self.refresh_knowledge(cx),
+                shell::View::Industry if self.ind_tab == "chain" => self.refresh_knowledge(cx),
                 shell::View::Industry => self.refresh_industry(cx),
                 shell::View::Inbox => self.refresh_inbox(cx),
                 shell::View::Audit => self.refresh_audit(cx),
@@ -275,6 +279,9 @@ impl ApiaristView {
                 "projects" => self.refresh_projects(cx),
                 "assets" => {
                     self.refresh_assets(cx);
+                    if self.view == shell::View::Knowledge {
+                        self.refresh_knowledge(cx);
+                    }
                     self.refresh_projects(cx);
                 }
                 "knowledge" => self.refresh_knowledge(cx),

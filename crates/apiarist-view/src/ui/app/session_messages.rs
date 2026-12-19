@@ -18,8 +18,14 @@ impl ApiaristView {
     }
 
     pub(crate) fn select_session(&mut self, id: String, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.sess_list.awaiting_selection) {
+            self.sess_list.sync_draft = true;
+        }
         self.stash_current_draft(cx);
         self.stash_active_stream();
+        if self.view == shell::View::Sessions {
+            self.intake.reset();
+        }
         self.selected = Some(id.clone());
         // #130 打开即已读：游标交给内核推进，徽标本地先归零，不等下一轮列表刷新。
         self.mark_session_read(id.clone(), cx);
@@ -71,11 +77,16 @@ impl ApiaristView {
     pub(crate) fn load_messages(&mut self, session_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let sid = session_id.clone();
+        self.message_load += 1;
+        let ticket = self.message_load;
         cx.spawn(async move |this, cx| {
             let r = client
                 .call("session/load", json!({ "sessionId": session_id }))
                 .await;
             this.update(cx, |this, cx| {
+                if this.message_load != ticket || this.selected.as_deref() != Some(&session_id) {
+                    return;
+                }
                 match r {
                     Ok(v) => {
                         if let Some(wd) = v["session"]["working_dir"].as_str() {

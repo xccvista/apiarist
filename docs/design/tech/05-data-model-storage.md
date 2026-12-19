@@ -1,11 +1,13 @@
 # 05 数据模型与存储
 
+2026-12-17 · K02 补充。当前版本 v33，新增 kn_origin_checks，升级时在迁移事务内核验旧卡，沿用 v29 出处表与裁决表。见 [K02 升级与回退](../../research/knowledge-k02-acceptance.md)。下文旧版本号保留为历史说明。
+
 > **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：实际迁移与 ADR 0016。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
 
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（表结构、迁移、备份、事务边界、审计写入均取自 2026-11-26 源码）；`DESIGN` / `TARGET` / `OPEN` 单独标注 |
-| 代码锚点 | [state.rs](/crates/apiarist-core/src/state.rs) · [paths.rs](/crates/apiarist-core/src/paths.rs) · [audit.rs](/crates/apiarist-core/src/audit.rs) · [models.rs](/crates/apiarist-core/src/models.rs) · [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [tools/fs.rs](/crates/apiarist-core/src/tools/fs.rs) |
+| 代码锚点 | [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [paths.rs](/crates/apiarist-core/src/paths.rs) · [audit/mod.rs](../../../crates/apiarist-core/src/audit/mod.rs) · [models.rs](/crates/apiarist-core/src/models.rs) · [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · `tools/fs.rs`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/fs/mod.rs)） |
 | 本文范围 | 状态库 schema v15、逐表字段与约束、迁移与备份、事务边界、审计只追加、回收区与资产账本、知识投影、行业包、收件箱、能力账本、授权记忆 / 客户端事件游标、待审批项 / 会话参数 / 草稿 / MCP pin（v15）、保留与恢复 |
 | 不在本文 | 协议字段（03）、轮次与工具循环（04）、授权判定（06）、工具语义（07）、CLI 运维（09） |
 
@@ -60,7 +62,7 @@ apiarist 的持久化只有两个位置：**SQLite 状态库**与**数据目录�
 
 | 路径 | 生产者 | 权限事实 |
 |---|---|---|
-| `apiarist.db` / `-wal` / `-shm` | `Store::open` → `restrict_db_perms` | 显式 `0600`（[state.rs](/crates/apiarist-core/src/state.rs#L836-L843)） |
+| `apiarist.db` / `-wal` / `-shm` | `Store::open` → `restrict_db_perms` | 显式 `0600`（`state.rs L836-L843`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)）） |
 | `data_dir` 本身 | `paths::ensure_data_dir` / `Store::open` | `0700`（[paths.rs](/crates/apiarist-core/src/paths.rs#L42-L47)） |
 | `logs/` | `ensure_data_dir` | `0700` |
 | 迁移备份 | `backup_before_upgrade` | `0600` |
@@ -148,7 +150,7 @@ erDiagram
 读图要点：
 
 - 只有 `messages.session_id → sessions.id` 是真正的数据库外键，且带 `ON DELETE CASCADE`；`sessions.provider_ref → model_endpoints.id` 只是应用层引用，删端点不会级联、也不会阻止删除。
-- `MessageRow.message_count` / `last_snippet` 不是列，而是查询时用子查询算出来的派生字段（[state.rs](/crates/apiarist-core/src/state.rs#L388-L416)）。
+- `MessageRow.message_count` / `last_snippet` 不是列，而是查询时用子查询算出来的派生字段（`state.rs L388-L416`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)））。
 - 消息按 `id ASC` 读取，`id` 是跨会话全局自增，不能用「会话内第几条」推断。
 
 ### 4.2 治理与预留表
@@ -632,7 +634,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 
 ### 9.1 实际实现
 
-覆盖写保护只发生在 `write_file`（`FACT`，[tools/fs.rs](/crates/apiarist-core/src/tools/fs.rs#L121-L154) `archive_before_overwrite`）：
+覆盖写保护只发生在 `write_file`（`FACT`，`tools/fs.rs L121-L154`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/fs/mod.rs)） `archive_before_overwrite`）：
 
 | 步骤 | 行为 |
 |---|---|

@@ -21,6 +21,8 @@ pub(crate) struct Inputs {
     pub(crate) asset_edit_state: Entity<TextareaState>,
     pub(crate) asset_query: Entity<InputState>,
     pub(crate) ind_import_state: Entity<TextareaState>,
+    pub(crate) ind_preview_root: Entity<InputState>,
+    pub(crate) ind_preview_files: Entity<TextareaState>,
     pub(crate) cap_manifest_state: Entity<TextareaState>,
     pub(crate) chaos_kind: Entity<InputState>,
     pub(crate) orch_edit_max_tasks: Entity<InputState>,
@@ -65,6 +67,11 @@ pub(crate) fn init_inputs(window: &mut Window, cx: &mut Context<ApiaristView>) -
         cx.new(|cx| InputState::new(window, cx).placeholder("搜索资产：名称 / 路径 / 用途"));
     let ind_import_state =
         cx.new(|cx| TextareaState::new(window, cx).placeholder("行业包 JSON（导入/注册共用）"));
+    let ind_preview_root = cx.new(|cx| {
+        InputState::new(window, cx).placeholder("已有项目根目录：绝对路径（只读，不登记）")
+    });
+    let ind_preview_files =
+        cx.new(|cx| TextareaState::new(window, cx).placeholder("每行一个相对路径，如 README.md"));
     let cap_manifest_state = cx
         .new(|cx| TextareaState::new(window, cx).placeholder("编辑 manifest JSON（保存走写意图）"));
     let chaos_kind =
@@ -91,6 +98,8 @@ pub(crate) fn init_inputs(window: &mut Window, cx: &mut Context<ApiaristView>) -
         asset_edit_state,
         asset_query,
         ind_import_state,
+        ind_preview_root,
+        ind_preview_files,
         cap_manifest_state,
         chaos_kind,
         orch_edit_max_tasks,

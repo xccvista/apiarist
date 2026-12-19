@@ -60,6 +60,9 @@ pub struct TurnPolicy<'a> {
     pub orch_scope_id: Option<&'a str>,
     /// 工具循环轮次上限。
     pub max_rounds: usize,
+    /// 是否向模型暴露工具定义。默认 true；worker 收尾摘要轮置 false，
+    /// 不给工具、只要求纯正文收尾（避免继续调工具烧轮次）。
+    pub tools_enabled: bool,
 }
 
 /// 采样与输出预算：**显式字段，不从进程配置隐式取**。
@@ -83,6 +86,7 @@ pub struct TurnSampling {
 ///
 /// 刻意**不含** `App`：执行循环只认 [`crate::agent::AgentRuntime`] 加这里传进来的东西。
 pub struct TurnRequest<'a> {
+    pub(crate) binding_revision: Option<crate::knowledge::delivery::BindingAtTurn>,
     /// 会话 id。历史与工具结果都落在这个会话名下。
     pub session_id: &'a str,
     /// 会话行：上下文度量要它的 `model` 标签，压缩要知道它是谁。

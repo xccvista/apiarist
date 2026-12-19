@@ -1,10 +1,10 @@
 # ADR 0016 · 数据治理：审计策略、加密边界、备份生命周期与 v5 表批次
 
-日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R3](../../research/open-items/R3-kernel-data-contract.md) §8 的建议，U20）
+日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R3](../research/open-items/R3-kernel-data-contract.md) §8 的建议，U20）
 
 ## 1. 背景
 
-[R3 待办项调研](../../research/open-items/R3-kernel-data-contract.md#8-待办项调研2026-11-25) 收敛了四项：审计保留与体积、静态加密范围、WAL 调优、备份生命周期；同时明确了 v5 表批次。用户裁定「全部采纳」。
+[R3 待办项调研](../research/open-items/R3-kernel-data-contract.md#8-待办项调研2026-11-25) 收敛了四项：审计保留与体积、静态加密范围、WAL 调优、备份生命周期；同时明确了 v5 表批次。用户裁定「全部采纳」。
 
 实测依据：审计 ~390–486 B/行（50 万行 185 MB）；50 万行时最近事件查询 0.3 ms、近 7 天计数 16 ms；应用自建目录 `775`、库 `644`（`umask 022`）；`audit_events` 当前无任何写入方。
 

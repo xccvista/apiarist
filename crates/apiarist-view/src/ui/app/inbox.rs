@@ -3,13 +3,14 @@
 use serde_json::json;
 
 use crate::ui::*;
-use crate::*;
+use apiarist_core::logging::LogErr;
 
 impl ApiaristView {
     /// 刷新收件箱待决计数（按当前项目过滤）。
     pub(crate) fn refresh_inbox_pending(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let project_id = self.active_project.clone();
+        let project_ticket = self.reader.project_request;
         cx.spawn(async move |this, cx| {
             let params = if project_id.is_empty() {
                 json!({})
@@ -18,17 +19,23 @@ impl ApiaristView {
             };
             let r = client.call("inbox/count", params).await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request
+                    || this.active_project != project_id
+                {
+                    return;
+                }
                 if let Ok(v) = r {
                     this.inbox_pending = v.get("pending").and_then(|p| p.as_i64()).unwrap_or(0);
                     cx.notify();
                 }
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }
 
     pub(crate) fn refresh_inbox(&mut self, cx: &mut Context<Self>) {
+        let project_ticket = self.reader.project_request;
         let client = self.client.clone();
         let filter = self.inbox_filter.clone();
         // A4：列表必须与 rail 徽标同源——徽标显式传 projectId，这里此前靠内核的
@@ -47,11 +54,15 @@ impl ApiaristView {
             }
             let listed = client.call("inbox/list", params).await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request {
+                    return;
+                }
                 if let Ok(v) = &projects {
-                    this.projects = parse_projects(v);
-                    if let Some(id) = v.get("activeProjectId").and_then(|v| v.as_str()) {
-                        this.active_project = id.to_string();
-                    }
+                    this.apply_project_list(v, cx);
+                }
+                if this.active_project != project_id {
+                    this.refresh_inbox(cx);
+                    return;
                 }
                 match listed {
                     Ok(v) => {
@@ -62,7 +73,7 @@ impl ApiaristView {
                 }
                 cx.notify();
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }

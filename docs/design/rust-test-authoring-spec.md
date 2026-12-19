@@ -4,7 +4,7 @@
 |---|---|
 | 文档状态 | `DESIGN`（团队规范，经网络调研 + 仓库现状核对，2026-12-09） |
 | 适用对象 | apiarist 仓全部 Rust 代码的测试作者、评审者、后续接手者；亦适用于本地模型派发的测试任务卡 |
-| 上游约束 | [AGENTS.md](/AGENTS.md) §1 门禁、§3 编码惯例；`rust-best-practices` skill 的 [references/testing.md](file://~/.workbuddy/skills/rust-best-practices/references/testing.md) 与 [checklist.md](file://~/.workbuddy/skills/rust-best-practices/references/checklist.md) |
+| 上游约束 | [AGENTS.md](/AGENTS.md) §1 门禁、§3 编码惯例；`rust-best-practices` skill 的 [references/testing.md](../../.agents/skills/rust-best-practices/references/testing.md) 与 [checklist.md](../../.agents/skills/rust-best-practices/references/checklist.md) |
 | 本文范围 | 测试分层与落点、命名、结构、断言、公共设施、依赖替身、专项手法、可靠性、本仓门禁、反模式、自查表 |
 | 不在本文 | 产品级验收映射与 NFR 追溯（见 [13-nfr-testing-traceability.md](tech/13-nfr-testing-traceability.md)）；UI 无头测试基座细节（见 [tests_harness](/crates/apiarist-view/src/ui/tests_harness)） |
 | 与 testing.md 的关系 | testing.md 给「三层 / 边界矩阵 / 确定性断言」的最小骨架；本文在其上**补全**命名、组织、替身、专项手法与反模式，冲突时以 AGENTS.md 为准 |
@@ -379,7 +379,7 @@ python3 scripts/unwrap_scan.py --gate                   # 生产 panic 点 = 0
 **本仓内部依据**
 
 - [AGENTS.md](/AGENTS.md) §1 门禁、§3 编码惯例与测试基线
-- `rust-best-practices` skill：[references/testing.md](file://~/.workbuddy/skills/rust-best-practices/references/testing.md)、[references/checklist.md](file://~/.workbuddy/skills/rust-best-practices/references/checklist.md)
+- `rust-best-practices` skill：[references/testing.md](../../.agents/skills/rust-best-practices/references/testing.md)、[references/checklist.md](../../.agents/skills/rust-best-practices/references/checklist.md)
 - [13-nfr-testing-traceability.md](tech/13-nfr-testing-traceability.md)（测试资产与缺口台账）
 
 ## 附录 B：未决与边界

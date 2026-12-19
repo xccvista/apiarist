@@ -4,31 +4,10 @@
 //! [`crate::agent::run_turn`]，主会话与 worker **共用同一份**。本文件只做 worker
 //! 特有的三件事：组装任务卡、填策略参数、把 [`Completion`] 翻译回去。
 //!
-//! # 差异全部在策略参数里，循环体内没有 `if worker`
-//!
-//! - 免审批（`audit_only`）：无人值守时审批卡没人应答，挂满 300s 只烧预算；
-//!   对价是每次工具调用落 `orch.worker.tool` 审计（D1）；
-//! - 禁用集：不给 `orch_create`（决策 2，DAG 由编排者创建）与
-//!   `worktree_request_merge`（ADR 0019 D6，合并须人工批准）；
-//! - 无 UI 帧：`out_tx` 是接收端已 drop 的一次性通道，发帧即「对端消失」，
-//!   本就不阻断执行——所以这里不需要一个开关，只需要一条死通道。
-//!
-//! # 刻意不再自持的东西
-//!
-//! 旧实现在这里另有一份收集器副本与两个整轮超时（总预算 600s、单次调用 120s），
-//! 现在都删了。120s 掐死过合法生成：本机端点写 120 行 Rust 实测 210s / 28599 tokens，
-//! 其中 94% 是思考——超时掐掉的是正在干活的模型。判活要看「有没有输出」而不是
-//! 「有没有跑完」，那条判定（Stall / Empty / Looping）是下一步的事。
-//!
-//! 另外三处随共用而消失的 worker 私有行为，都是有意的：
-//!
-//! - 单条工具结果 16K 截断：改由工具层超限归档收口（`tools::archive`，24K 上限 +
-//!   首尾预览 + 归档路径）+ 条数预算 + 自动压缩兜底，不再有一层私有裁剪；
-//! - 轮次用尽后额外补一轮「无工具收尾」：`run_turn` 到顶就停，交付正文取最后一条
-//!   非空正文（[`crate::agent::TurnOutcome::final_text`]），不会因为末轮只有工具调用
-//!   就把已完成的执行判成失败；
-//! - 会话历史落库失败静默吞掉：现在上抛。历史就是 worker 的上下文来源，
-//!   写不进去等于下一轮失忆，继续跑只会烧预算。
+//! 差异均在策略参数里。无人值守按 audit_only 记录审计，禁用二次编排与合并请求，
+//! 不持有 UI 通道。工具归档、空转判定、上下文预算和发送前复检由共享循环负责。
+//! 不设整轮超时，允许思考和大段输出。受管任务只带自己的卡片及用户授权的投影。
+//! 工具交付文件或非空正文均可作为交付，空交付按停轮原因报告。
 
 use crate::agent::policy::{TurnPolicy, TurnRequest, TurnSampling};
 use crate::agent::run_turn;
@@ -41,87 +20,15 @@ use tokio::sync::mpsc;
 use super::{collect_upstream_context, task_card, Completion, LlmWorker};
 use tool_run::{completion_evidence, ensure_session_dir, WORKER_TOOL_DENY};
 
+mod limits;
 #[cfg(test)]
 mod tests;
 mod tool_run;
 
-/// 工具循环轮次上限（基线）。实际预算经 [`round_budget`] 按卡片规模自适应，
-/// 封顶 [`MAX_ROUNDS_CAP`]。
-const MAX_ROUNDS: usize = 8;
-/// 自适应轮次预算的上限（2026-12-09 用户裁定：24 → 40；2026-12-12 用户裁定：
-/// 40 → 500——委派任务经常因撞限额而失败，硬上限不该把已完成的活清零）。
-const MAX_ROUNDS_CAP: usize = 500;
-/// 每轮输出预算：32K 是本地模型单轮输出的甜点（含思考链），不得调低。
-///
-/// 2026-12-09 用户裁定：32K 包含思考链，超过这个大小输出质量下降；预算用不完
-/// 没有代价，真正有害的是更小的预算截断输出——MC3 实测收尾轮 reasoning 吃满
-/// 8192/8192 被截断，三次「继续」续跑同死，交付声明缺失被语义核对判 failed。
-/// 教训已固化进 AGENTS.md §3，全仓单轮输出预算一律不得低于本值。
-/// （前史：同日先从 1400 上调到 8192——1400 连「思考 + 一次大文件写入」都装不下，
-/// 实测 arguments 被掐断在半途、`truncated_tool_calls` 整轮作废后仍装不下。）
-const MAX_TOKENS: u32 = 32768;
-/// 上下文保留条数上限：与主会话 `AppConfig` 默认值同口径。worker 手里没有 `App`，
-/// 显式写死比让它去借一份进程配置更诚实。
-const MAX_CONTEXT_MESSAGES: i64 = 40;
-/// 自动压缩触发阈值（占模型窗口的百分比）：同 [`MAX_CONTEXT_MESSAGES`] 的理由。
-const COMPACT_THRESHOLD_PCT: u8 = 80;
-/// 被 `max_tokens` 截断后的自动续跑次数上限。
-///
-/// 裁定（2026-12-08 用户）：worker 还能继续就发「继续」，**不要强制终止再重派**
-/// ——重派会让它重读一遍上下文、进度对不上。
-///
-/// 次数沿革：初版 3（「同一件事说不完三遍」的极限）→ 2026-12-12 用户裁定放宽到
-/// 30——委派任务经常因撞限额失败，3 次不够把一份需要分多段写完的交付拼完；
-/// 真正的护栏仍是活性判定（空转由 [`crate::agent::liveness`] 拦），不是这个计数。
-/// 卡太大该拆细的告诫不变，见内置编排 skill 的「任务粒度」段。
-///
-/// 续跑**只放在 worker 适配层**：主会话被截断该由用户决定要不要接着说，
-/// 内核替用户决定「自动再问一遍」是越权。
-const MAX_CONTINUES: usize = 30;
-/// 续跑时替用户说的那句话（A8：携带停轮原因与续读指引）。落库成 user 消息，
-/// 账本上能看出「这是内核催的」。只说「继续。」模型不知道上一轮停在哪儿，
-/// 容易复读已输出内容或从头再来，白烧输出预算与轮次。
-const CONTINUE_TEXT: &str = "上一条回复因单轮输出预算（max_tokens）用尽而被截断。请从截断处继续：不要重复已输出的内容，也不要重新开始。";
-/// 空响应（无正文、无工具调用、无 usage——实测的瞬时模型抖动）后的续跑话术：
-/// 与 [`CONTINUE_TEXT`] 一样交代上一轮发生了什么，模型才有机会换条路而不是原样再空一次。
-const EMPTY_CONTINUE_TEXT: &str =
-    "上一轮没有返回任何内容（无正文、无工具调用）。请继续完成任务，直接把交付写出来。";
-
-/// 轮次预算按卡片规模自适应：`min(CAP, BASE + len(files_allow) + len(selfcheck))`。
-///
-/// 基线 8 轮曾连续三次被烧穿、都在收尾轮之前被 `tool_limit` 掐死：MC5 的探索轮、
-/// T3 的自检轮、T2-SEARCH 的写盘轮（取证见台账 §11）。裁定公式从
-/// [`TaskRow::description`] 的卡 JSON 取两个计数：要改的文件越多、自检项越多，
-/// 需要的轮数越多。非卡 JSON（人写的自由文本）、字段缺失或类型不对一律回退基线——
-/// 预算是上限不是承诺，拿不准时宁可少给。
-fn round_budget(description: Option<&str>) -> usize {
-    let Some(text) = description.map(str::trim).filter(|t| !t.is_empty()) else {
-        return MAX_ROUNDS;
-    };
-    let Ok(Value::Object(card)) = serde_json::from_str::<Value>(text) else {
-        return MAX_ROUNDS;
-    };
-    let count = |key: &str| card.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-    (MAX_ROUNDS + count("files_allow") + count("selfcheck")).min(MAX_ROUNDS_CAP)
-}
-
-/// 交付完整性的前置分类：正文或文件有一非空即有交付（None）；皆空才按停轮
-/// 原因拆成可诊断的三类（Some(原因)）。别让笼统文案把诊断带偏——r6 实测
-/// tool_limit 被误读成「模型故障」，多花了一轮排查。
-fn empty_delivery_reason(
-    last_stop: &str,
-    delivered_empty: bool,
-    files_empty: bool,
-) -> Option<&'static str> {
-    if !delivered_empty || !files_empty {
-        return None;
-    }
-    Some(match last_stop {
-        "tool_limit" => "轮次预算耗尽，模型仍在调用工具、未写出交付文件",
-        "empty" => "模型返回空响应（无正文、无工具调用），续跑后仍为空",
-        _ => "模型未产出任何正文或交付文件",
-    })
-}
+use limits::{
+    empty_delivery_reason, round_budget, COMPACT_THRESHOLD_PCT, CONTINUE_TEXT, EMPTY_CONTINUE_TEXT,
+    MAX_CONTEXT_MESSAGES, MAX_CONTINUES, MAX_TOKENS, SUMMARY_CONTINUE_TEXT,
+};
 
 /// 在 worker 子会话中执行任务：一轮 agent → 交付正文。返回与单次补全一致的
 /// [`Completion`]，上层（`impl_backend`）据此构造 TaskResult。
@@ -175,8 +82,17 @@ async fn run_inner(
         .and_then(|p| p.root_dir)
         .filter(|d| !d.trim().is_empty())
         .map(PathBuf::from);
-    let upstream = collect_upstream_context(&rt.store, task);
-    let ledger = super::ledger::collect_ledger(&rt.store, &task.scope_id);
+    let inherited =
+        crate::knowledge::delivery::scope::inherit(&rt.store, task, &session.id, ep, model)?;
+    // 上游声明和账本没有可复检的逐句出处，受管任务只带自身卡片。
+    let (upstream, ledger) = if inherited.is_some() {
+        (String::new(), String::new())
+    } else {
+        (
+            collect_upstream_context(&rt.store, task),
+            super::ledger::collect_ledger(&rt.store, &task.scope_id),
+        )
+    };
     let ctx = super::ExecContext {
         project_root: project_root.as_deref(),
         work_dir: Some(&working_dir),
@@ -193,8 +109,9 @@ async fn run_inner(
     // 落库失败上抛——会话历史就是 worker 的上下文来源，写不进去等于下一轮失忆。
     // 它与 system 里的任务卡是同一份文本：system 那份保证长任务跑久了任务定义不出窗，
     // 这份保证账本完整。重复的只有首轮，代价可忽略。
-    rt.store
-        .add_message(&session.id, "user", &task_card(task, scope, &ctx), None)?;
+    let message_id =
+        rt.store
+            .add_message(&session.id, "user", &task_card(task, scope, &ctx), None)?;
 
     // 无 UI 消费者：一次性通道且立即 drop 接收端——工具发帧即「对端消失」。
     let (out_tx, out_rx) = mpsc::channel::<String>(8);
@@ -218,6 +135,12 @@ async fn run_inner(
         // 续跑发起的是「同一个任务的下半程」：端点、模型、system、采样、策略、
         // 审计归属全部不变，会话里只多了一条「继续」。
         let req = TurnRequest {
+            binding_revision: inherited.filter(|r| *r > 0).map(|revision| {
+                crate::knowledge::delivery::BindingAtTurn {
+                    revision,
+                    message_id,
+                }
+            }),
             session_id: &session.id,
             session: &session,
             endpoint: ep,
@@ -239,6 +162,7 @@ async fn run_inner(
                 orch_task_id: Some(&task.id),
                 orch_scope_id: Some(&task.scope_id),
                 max_rounds: round_budget(task.description.as_deref()),
+                tools_enabled: true,
             },
         };
         let out = match run_turn(rt, req, cancel_rx).await {
@@ -278,6 +202,60 @@ async fn run_inner(
         }
     }
     let files = completion_evidence(scope, &working_dir).await;
+    // 文件已落盘但正文为空（且非取消）：模型全程靠工具干活没写摘要，续写一次收尾
+    // 摘要让交付正文不再是空串。只续一次、单轮预算、禁用工具；失败只告警，
+    // 已落盘文件不清零，继续走空交付判定。
+    if delivered.trim().is_empty() && !files.is_empty() && last_stop != "cancelled" {
+        rt.store
+            .add_message(&session.id, "user", SUMMARY_CONTINUE_TEXT, None)?;
+        let req = TurnRequest {
+            binding_revision: inherited.filter(|r| *r > 0).map(|revision| {
+                crate::knowledge::delivery::BindingAtTurn {
+                    revision,
+                    message_id,
+                }
+            }),
+            session_id: &session.id,
+            session: &session,
+            endpoint: ep,
+            api_key: api_key.as_deref(),
+            model,
+            system_prompt: &system_prompt,
+            caps,
+            sampling: TurnSampling {
+                temperature: Some(0.2),
+                max_tokens: MAX_TOKENS,
+                reasoning_effort: caps.profile.default_effort().map(String::from),
+                max_context_messages: MAX_CONTEXT_MESSAGES,
+                compact_threshold_pct: COMPACT_THRESHOLD_PCT,
+            },
+            policy: TurnPolicy {
+                audit_only: true,
+                deny_tools: &WORKER_TOOL_DENY,
+                out_tx: &out_tx,
+                orch_task_id: Some(&task.id),
+                orch_scope_id: Some(&task.scope_id),
+                max_rounds: 1,
+                tools_enabled: false,
+            },
+        };
+        match run_turn(rt, req, cancel_rx).await {
+            Ok(out) => {
+                if let Some(u) = out.usage {
+                    usage = u;
+                }
+                delivered.push_str(&out.final_text);
+                last_stop = out.stop_reason.clone();
+            }
+            Err(e) => {
+                log::warn!(
+                    "worker 任务 {} 收尾摘要续写失败，保留 {} 个已交付文件：{e}",
+                    task.id,
+                    files.len()
+                );
+            }
+        }
+    }
     // 靠 tool_calls 干活的模型（写交付文件）可能全程不产出正文——qwen4-35b 实测
     // 8 轮 write_file、assistant 正文 0 字，文件已落盘却被旧的「正文非空」判据判死。
     // 文件即交付物、正文只是摘要：两者有一即放行，皆空才算空交付。

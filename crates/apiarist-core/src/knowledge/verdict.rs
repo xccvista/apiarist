@@ -7,7 +7,7 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::knowledge::projection::{
-    check_upgrade, effective_status, AnchorFacts, EffectiveVerdict, EvidenceFacts, StoredVerdict,
+    check_upgrade, effective_status, EffectiveVerdict, EvidenceFacts, StoredVerdict,
     SupersedeFacts, VerdictReject,
 };
 use crate::state::{KnVerdictInput, KnVerdictRow, Store};
@@ -28,13 +28,16 @@ fn parse_stored(status: &str) -> Option<StoredVerdict> {
 /// 证据链事实：recorded = 冻结值（旧裁决），current = assets 现值。
 fn evidence_facts(
     store: &Store,
+    project_id: &str,
     asset_id: Option<&str>,
     recorded: Option<&String>,
 ) -> Result<Option<EvidenceFacts>> {
     let Some(asset_id) = asset_id else {
         return Ok(None);
     };
-    let asset = store.get_asset(asset_id)?;
+    let asset = store
+        .get_asset(asset_id)?
+        .filter(|a| a.project_id == project_id);
     Ok(Some(EvidenceFacts {
         asset_found: asset.is_some(),
         recorded_hash: recorded.cloned(),
@@ -116,13 +119,25 @@ pub fn decide_verdict(
     );
     let target = parse_stored(status)
         .ok_or_else(|| anyhow!("裁决状态取值：unverified | confirmed | rejected | superseded"))?;
-    store
+    let card = store
         .get_kn_card(card_id)?
         .ok_or_else(|| anyhow!("知识卡不存在: {card_id}"))?;
+    let snapshot = store
+        .get_kn_snapshot(&card.snapshot_id)?
+        .ok_or_else(|| anyhow!("知识卡所属快照不存在"))?;
+    if let Some(asset_id) = evidence_asset {
+        if let Some(asset) = store.get_asset(asset_id)? {
+            anyhow::ensure!(
+                asset.project_id == snapshot.project_id,
+                "证据资产不存在或不属于该项目"
+            );
+        }
+    }
     let current = store.get_kn_verdict(card_id)?;
     let current_stored = current.as_ref().and_then(|r| parse_stored(&r.status));
     let evidence = evidence_facts(
         store,
+        &snapshot.project_id,
         evidence_asset,
         current.as_ref().and_then(|r| r.evidence_hash.as_ref()),
     )?;
@@ -130,6 +145,14 @@ pub fn decide_verdict(
         None => None,
         Some(tid) => {
             let target_card = store.get_kn_card(tid)?;
+            if let Some(other) = &target_card {
+                anyhow::ensure!(
+                    store
+                        .get_kn_snapshot(&other.snapshot_id)?
+                        .is_some_and(|s| s.project_id == snapshot.project_id),
+                    "取代目标不存在或不属于该项目"
+                );
+            }
             let target_verdict = store.get_kn_verdict(tid)?;
             Some(SupersedeFacts {
                 target_found: target_card.is_some(),
@@ -193,14 +216,19 @@ pub fn list_verdicts(
             .ok_or_else(|| anyhow!("库内裁决状态非法（数据损坏）: {}", row.status))?;
         let evidence = evidence_facts(
             store,
+            project_id,
             row.evidence_asset.as_deref(),
             row.evidence_hash.as_ref(),
         )?;
-        // W1：provenance 写路径未接线，anchors 恒为空（16 号文 §3.3）；渲染期锚点归 W2。
-        let anchors: Vec<AnchorFacts> = Vec::new();
+        let anchors = store.kn_anchor_facts(&row.card_id)?;
         let supersede_target_found = match row.superseded_by.as_deref() {
             None => true,
-            Some(tid) => store.get_kn_card(tid)?.is_some(),
+            Some(tid) => match store.get_kn_card(tid)? {
+                Some(c) => store
+                    .get_kn_snapshot(&c.snapshot_id)?
+                    .is_some_and(|s| s.project_id == project_id),
+                None => false,
+            },
         };
         let effective =
             effective_status(stored, evidence.as_ref(), &anchors, supersede_target_found);

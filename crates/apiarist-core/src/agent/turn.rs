@@ -1,16 +1,7 @@
 //! 一轮 agent 执行的主循环：**主会话与编排 worker 共用的唯一一份**。
 //!
-//! # 这一层只管「一轮怎么跑」
-//!
-//! 循环体里不允许出现「这是主会话还是 worker」的分支。两边不同的地方全部表达成
-//! [`TurnPolicy`] / [`TurnSampling`] / [`TurnRequest`] 的字段，由适配层填：
-//!
-//! - 免审批与工具禁用集 → [`TurnPolicy`]；
-//! - 采样温度、输出预算、上下文条数、压缩阈值 → [`TurnSampling`]；
-//! - system 提示、能力档位、端点与模型 → [`TurnRequest`]。
-//!
-//! 「发不发 UI 帧」**不是**差异：worker 传的是一条接收端已 drop 的通道，发帧即对端
-//! 消失，本就不阻断执行。所以这里没有 `emit_frames` 开关，只有一条通道。
+//! 策略、采样与会话知识绑定只由适配层传入。共享循环在每次外发时复检，
+//! 不将派生内容写回历史。工具与输出通道的差异见 TurnPolicy。
 //!
 //! # 刻意留在适配层的
 //!
@@ -62,6 +53,7 @@ pub(crate) async fn run_turn(
     // 跨会话写硬边界先算：`sandbox()` 借 `req`，解构会把它移走。
     let sandbox = req.sandbox(rt);
     let TurnRequest {
+        binding_revision,
         session_id,
         session,
         endpoint,
@@ -122,8 +114,11 @@ pub(crate) async fn run_turn(
             ),
         );
     }
-    let tool_defs = tool_allowed(&frozen_defs, policy.deny_tools);
-
+    let tool_defs = if policy.tools_enabled {
+        tool_allowed(&frozen_defs, policy.deny_tools)
+    } else {
+        Vec::new()
+    };
     let build = || -> Result<Vec<provider::ChatMessage>> {
         context::build_messages(
             &rt.store,
@@ -134,7 +129,6 @@ pub(crate) async fn run_turn(
             caps,
         )
     };
-
     let mut total_chars = 0usize;
     let mut total_reasoning = 0usize;
     let mut final_text = String::new();
@@ -163,10 +157,24 @@ pub(crate) async fn run_turn(
             max_tokens: max_tokens.max(caps.profile.min_max_tokens()),
             temperature,
             reasoning_effort: reasoning_effort.clone(),
-            tools: Some(tool_defs.clone()),
+            tools: if tool_defs.is_empty() {
+                None
+            } else {
+                Some(tool_defs.clone())
+            },
             profile: caps.profile,
         };
-        let rx = match overflow::stream(rt, session, endpoint, &chat_req, &build, cancel_rx).await {
+        let rx = match overflow::stream(
+            rt,
+            session,
+            endpoint,
+            &chat_req,
+            &build,
+            cancel_rx,
+            binding_revision,
+        )
+        .await
+        {
             Ok(rx) => rx,
             Err(e) => {
                 record_system_note(&rt.store, session_id, &format!("[系统] 模型调用失败：{e}"));

@@ -24,9 +24,11 @@ mod headless_ui_tests {
                 .child(shell::rail(
                     self.view,
                     true,
-                    self.needs_input,
-                    0,
-                    self.orch_running,
+                    shell::RailBadges {
+                        needs_input: self.needs_input,
+                        inbox_pending: 0,
+                        orch_running: self.orch_running,
+                    },
                     move |next, _, cx| {
                         entity.update(cx, |this, cx| {
                             this.view = next;
@@ -167,8 +169,11 @@ mod headless_ui_tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().size_full().child(shell::titlebar(
                 true,
-                "已连接内核",
-                None,
+                shell::TitleStatus {
+                    text: "已连接内核",
+                    notice: None,
+                    compact: false,
+                },
                 None,
                 false,
                 &self.drag,

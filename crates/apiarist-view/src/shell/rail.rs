@@ -18,9 +18,7 @@ use super::*;
 pub fn rail(
     current: super::View,
     connected: bool,
-    needs_input: usize,
-    inbox_pending: usize,
-    orch_running: usize,
+    badges: RailBadges,
     on_select: impl Fn(super::View, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let on_select: RailSelectCb = Rc::new(on_select);
@@ -28,15 +26,7 @@ pub fn rail(
     for (group, views) in GROUPS {
         items.push(section_label(group));
         for &v in views {
-            let badge = if v == super::View::Sessions && needs_input > 0 {
-                Some(needs_input)
-            } else if v == super::View::Inbox && inbox_pending > 0 {
-                Some(inbox_pending)
-            } else if v == super::View::Orchestration && orch_running > 0 {
-                Some(orch_running)
-            } else {
-                None
-            };
+            let badge = badges.count(v);
             items.push(rail_button(&on_select, v, v == current, badge));
         }
     }
@@ -178,4 +168,111 @@ pub(crate) fn rail_badge(v: super::View, n: usize) -> AnyElement {
         .text_color(rgb(0x8a4b00))
         .child(SharedString::from(text))
         .into_any()
+}
+
+pub(crate) struct RailBadges {
+    pub needs_input: usize,
+    pub inbox_pending: usize,
+    pub orch_running: usize,
+}
+
+impl RailBadges {
+    fn count(&self, view: super::View) -> Option<usize> {
+        let n = match view {
+            super::View::Sessions => self.needs_input,
+            super::View::Inbox => self.inbox_pending,
+            super::View::Orchestration => self.orch_running,
+            _ => 0,
+        };
+        (n > 0).then_some(n)
+    }
+}
+
+// 仅映射现有原生视图，项目选择仍在标题栏。
+const DIRECT: [super::View; 4] = [
+    super::View::Sessions,
+    super::View::Orchestration,
+    super::View::Inbox,
+    super::View::Knowledge,
+];
+
+fn overflow_views() -> impl Iterator<Item = super::View> {
+    ALL.into_iter().filter(|v| !DIRECT.contains(v))
+}
+
+pub(crate) fn bottom_rail(
+    current: super::View,
+    badges: RailBadges,
+    open: bool,
+    on_select: impl Fn(super::View, &mut Window, &mut App) + 'static,
+    toggle: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    use crate::ui::test_selectors::RAIL_MORE;
+    let select: RailSelectCb = Rc::new(on_select);
+    let button = |v| rail_button(&select, v, v == current, badges.count(v));
+    let active = open || !DIRECT.contains(&current);
+    let mut bar = div()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .w_full()
+        .border_t_1()
+        .border_color(rgb(BORDER))
+        .bg(rgb(PANEL));
+    if open {
+        bar = bar.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .w_full()
+                .justify_center()
+                .children(overflow_views().map(button)),
+        );
+    }
+    bar.child(
+        div()
+            .flex()
+            .w_full()
+            .justify_around()
+            .items_center()
+            .children(DIRECT.into_iter().map(button))
+            .child(
+                div()
+                    .id(RAIL_MORE)
+                    .debug_selector(|| RAIL_MORE.to_string())
+                    .test_support()
+                    .aria_label("更多")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(56.))
+                    .h(px(48.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_sm()
+                    .bg(rgb(if active { USER_BUBBLE } else { PANEL }))
+                    .text_color(rgb(if active { ACCENT } else { MUTED }))
+                    .on_click(move |_, _, cx| toggle(cx))
+                    .child("更多"),
+            ),
+    )
+    .into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{overflow_views, ALL, DIRECT};
+
+    #[test]
+    fn bottom_and_more_cover_every_native_destination_once() {
+        let entries: Vec<_> = DIRECT.into_iter().chain(overflow_views()).collect();
+        assert_eq!(entries.len(), 11);
+        for view in ALL {
+            assert_eq!(
+                entries.iter().filter(|&&v| v == view).count(),
+                1,
+                "{view:?}"
+            );
+        }
+    }
 }

@@ -2,6 +2,8 @@
   "name": "industry-pack-select",
   "scene": "rail_only",
   "replies": {
+    "project/list": { "activeProjectId": "p1", "projects": [{ "id": "p1", "name": "项目一" }] },
+    "chain/source/list": { "projectId": "p1", "items": [] },
     "industry/list": {
       "packs": [
         { "id": "pk1", "name": "半导体", "industry": "半导体", "version": "3", "rev": 3, "project_count": 2, "deleted": false },
@@ -35,7 +37,7 @@
     },
     "chain/projection": {
       "projection": {
-        "spec": { "id": "sp1", "name": "导出重构" },
+        "spec": { "id": "sp1", "project_id": "p1", "name": "导出重构" },
         "revision": { "rev": 2 },
         "pending": 1,
         "knowledge_pending": 0,
@@ -86,6 +88,8 @@
     { "op": "assert_selector", "selector": "ind-packs", "present": false },
     { "op": "assert_selector", "selector": "ind-chain", "present": true },
     { "op": "assert_rpc", "method": "chain/projection" },
+    { "op": "assert_rpc", "method": "chain/source/list", "params": { "projectId": "p1" } },
+    { "op": "assert_selector", "selector": "source-refresh", "present": true },
     { "op": "assert_selector", "selector": "ind-chain-sp1", "present": true },
     { "op": "assert_selector", "selector": "ind-chain-seg-intent", "present": true },
     { "op": "assert_selector", "selector": "ind-chain-seg-trace", "present": true },

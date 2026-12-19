@@ -1,10 +1,12 @@
 # 模型端点联调（R2 §5-2）
 
-日期：2026-11-25 · 环境：Ubuntu 26.04 / 内核 `apiarist serve` + CLI `apiarist chat` · 数据目录 `/tmp/r2-integration/data`（已清理） · 关联：[R2](../../open-items/R2-linux-runtime-port.md) · [ADR 0008](../../decisions/0008-tool-call-protocol-profiles.md)
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
+日期：2026-11-25 · 环境：Ubuntu 26.04 / 内核 `apiarist serve` + CLI `apiarist chat` · 数据目录 `/tmp/r2-integration/data`（已清理） · 关联：[R2](../../open-items/R2-linux-runtime-port.md) · [ADR 0008](../../../decisions/0008-tool-call-profile-strata.md)
 
 ## 端点
 
-- `http://172.20.1.58:8000/v1`（[apiarist.toml](../../../apiarist.toml) 的 `main`，默认端点）。
+- `http://model.invalid/v1`（当时私有配置中的 `main`，默认端点）。
 - 模型：`radiance`（由 `/v1/models` 自动拉取）。
 - 工具调用档位：启动日志 `端点 main 工具调用档位：qwen3_strata（自动探测）`。
 

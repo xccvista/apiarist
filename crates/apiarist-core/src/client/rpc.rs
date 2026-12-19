@@ -5,7 +5,26 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
-use super::endpoint::{endpoint_info, ws_url};
+use super::endpoint::endpoint_info;
+
+/// 连接层（传输）失败：连接、发送、读取、对端关闭。
+///
+/// 与内核回的 JSON-RPC 业务 error 帧分开成独立类型，调用方按类型归类可重试性，
+/// 不需要靠比对错误文案的子串猜测（文案一改分类就漂移）。
+#[derive(Debug)]
+pub struct TransportError(pub String);
+
+impl std::fmt::Display for TransportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TransportError {}
+
+fn transport(message: String) -> anyhow::Error {
+    anyhow::Error::new(TransportError(message))
+}
 
 /// 极简 JSON-RPC 客户端：连接内核、握手、发请求、等响应。
 ///
@@ -26,13 +45,23 @@ impl Client {
     /// - WebSocket 握手失败；
     /// - `initialize` 握手被内核拒绝（如 token 失效）。
     pub async fn connect() -> Result<Self> {
-        let info = endpoint_info()?;
-        let (ws, _) = tokio_tungstenite::connect_async(ws_url(&info))
+        let info = endpoint_info().map_err(|e| transport(e.to_string()))?;
+        Self::connect_endpoint(info.port, &info.token).await
+    }
+
+    /// 连接指定地址与握手令牌的本机内核（测试 / 嵌入方显式传入端点）。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Client::connect`]。
+    pub async fn connect_endpoint(port: u16, token: &str) -> Result<Self> {
+        let url = format!("ws://127.0.0.1:{port}/ws");
+        let (ws, _) = tokio_tungstenite::connect_async(url)
             .await
-            .map_err(|e| anyhow!("连接内核失败: {e}"))?;
+            .map_err(|e| transport(format!("连接内核失败: {e}")))?;
         let mut client = Client { ws, next_id: 0 };
         client
-            .call("initialize", json!({ "token": info.token }), |_| {})
+            .call("initialize", json!({ "token": token }), |_| {})
             .await?;
         Ok(client)
     }
@@ -80,15 +109,15 @@ impl Client {
         self.ws
             .send(Message::Text(req.to_string()))
             .await
-            .map_err(|e| anyhow!("发送失败: {e}"))?;
+            .map_err(|e| transport(format!("发送失败: {e}")))?;
 
         loop {
             let Some(msg) = self.ws.next().await else {
-                return Err(anyhow!("连接已关闭"));
+                return Err(transport("连接已关闭".to_string()));
             };
-            let text = match msg.map_err(|e| anyhow!("读取失败: {e}"))? {
+            let text = match msg.map_err(|e| transport(format!("读取失败: {e}")))? {
                 Message::Text(t) => t,
-                Message::Close(_) => return Err(anyhow!("内核关闭了连接")),
+                Message::Close(_) => return Err(transport("内核关闭了连接".to_string())),
                 _ => continue,
             };
             let v: Value = serde_json::from_str(&text)?;
@@ -105,7 +134,7 @@ impl Client {
                     self.ws
                         .send(Message::Text(frame.to_string()))
                         .await
-                        .map_err(|e| anyhow!("发送回执失败: {e}"))?;
+                        .map_err(|e| transport(format!("发送回执失败: {e}")))?;
                 }
                 continue;
             }

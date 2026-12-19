@@ -34,6 +34,13 @@ impl WorkerBackend for LlmWorker {
             let done = match ctx.worker_session {
                 Some(sess) => super::loop_chat::run(self, task, scope, sess, &ep, &model).await?,
                 None => {
+                    anyhow::ensure!(
+                        !crate::knowledge::delivery::scope::protected(
+                            &self.rt.store,
+                            &task.scope_id
+                        )?,
+                        "受管编排需要独立执行会话"
+                    );
                     // 单次补全降级路径（v26）：没有隔离工作目录的写边界语义，
                     // 环境段只带上游结果，项目根与交付目录不注入。
                     // 账本注入与工具循环路径保持一致（D2）。
@@ -49,7 +56,8 @@ impl WorkerBackend for LlmWorker {
                         &ep,
                         &model,
                         build_exec_messages(task, scope, role_prompt.as_deref(), &fallback),
-                        1_400,
+                        32768,
+                        None,
                     )
                     .await?
                 }
@@ -94,7 +102,18 @@ impl WorkerBackend for LlmWorker {
             let messages = build_verify_messages(task, scope);
             // 思考模型（Qwen3.8-27b 最高思考档）推理段可达数千 tokens，
             // 420 会把 verdict JSON 截断（2026-12-08 试点实测），按 32K 给足。
-            let done = complete(&self.rt.models, &ep, &model, messages, 32768).await?;
+            let review = crate::knowledge::delivery::scope::Review {
+                store: &self.rt.store,
+                task,
+                endpoint: &ep,
+            };
+            let check =
+                if crate::knowledge::delivery::scope::protected(&self.rt.store, &task.scope_id)? {
+                    Some(&review as &dyn crate::provider::RequestCheck)
+                } else {
+                    None
+                };
+            let done = complete(&self.rt.models, &ep, &model, messages, 32768, check).await?;
             let (passed, reason) = parse_verdict(&done.text)?;
             Ok(VerifyOutcome {
                 passed,
@@ -110,7 +129,8 @@ impl WorkerBackend for LlmWorker {
             let messages = build_window_messages(batch);
             // 同任务核对同样按 2026-12-09 裁定给足 32K（单轮输出甜点、含思考链；
             // 预算过小会把推理段截断、摘要降级为确定性记录——试点已实测）。
-            let done = complete(&self.rt.models, &ep, &default_model, messages, 32768).await?;
+            let done =
+                complete(&self.rt.models, &ep, &default_model, messages, 32768, None).await?;
             // 窗口核对是建议性的：解析失败也返回原文摘要，不升级为调度失败。
             let summary = parse_window_summary(&done.text);
             Ok(WindowOutcome {

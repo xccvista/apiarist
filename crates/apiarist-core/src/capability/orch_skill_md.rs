@@ -7,7 +7,7 @@
 //! 完整裁定与实测依据在 `docs/design/orch-task-granularity-spec.md`。
 
 /// 版本号（内置资产随内核发布）。
-pub const ORCH_SKILL_VERSION: &str = "1.5.0";
+pub const ORCH_SKILL_VERSION: &str = "1.6.0";
 
 /// SKILL.md 全文：仓库内的真相源，首次启动写入 data_dir（之后以文件为准，用户可改）。
 pub const ORCH_SKILL_MD: &str = r#"# 编排（orchestration）
@@ -38,7 +38,7 @@ pub const ORCH_SKILL_MD: &str = r#"# 编排（orchestration）
 
 ## 子任务执行方式与模型
 - tasks 每项可以是字符串（只有标题，默认 kind=llm），或对象 {"title", "kind", "command", "model", "role", "deps", "ask"}。
-- kind=llm：模型补全，产出可核对的交付正文；model 可指定执行模型，缺省跟随当前会话模型。
+- kind=llm：模型补全，产出可核对的交付正文；model 可指定执行模型，未指定时按「角色绑定模型 → 父会话模型 → 默认端点首个模型」解析（见角色绑定节）。
 - kind=command：直接执行 shell 命令 / 工具（如 curl -fsSL -o out.bin <url>），command 必填、在项目根目录执行。
 - kind=human：人工决策节点（单编排最多 2 个）。ask 必填：question（决策问题）、options（选项文案）、branches（选项文案 → 后续任务模板数组，作答后物化为新子任务）；可选 multi（多选）、default_choice + human_timeout_ms（到点按默认选项放行派生；未配则一直等，不判失败）。
 - 决策节点到 ready 后进入「待用户」（awaiting_input）：问题卡冒泡到收件箱与本会话，调度器不派 worker，其余并行分支照常执行；用户作答（或超时放行）后在决策节点下游派生后续节点，已执行节点不变。
@@ -82,7 +82,7 @@ pub const ORCH_SKILL_MD: &str = r#"# 编排（orchestration）
 - tasks[] 项可带可选字段 role，值为角色绑定键。
 - 内置四档：research 调研、implement 实现、review 审查、refactor 重构。
 - 用户可在设置 orch.roleBindings 里改每档的执行模型与角色 prompt。
-- worker 解析链：任务指定模型 → 角色绑定模型 → 会话模型 → 默认端点首个模型。
+- worker 解析链：任务指定模型 → 角色绑定模型 → 会话模型 → 默认端点首个模型（显式 model 优先于角色绑定；未指定 model 时角色绑定可生效）。
 - 绑定里写了不存在的模型名时告警回落，不报错。
 - 角色命中时，角色 prompt 注入 worker 首条消息（「角色要求：…」）。
 
@@ -94,5 +94,5 @@ pub const ORCH_SKILL_MD: &str = r#"# 编排（orchestration）
 - 摘要给计数（含跳过 / 待启动）与最多 3 条终态明细（标题 + 中文状态）。
 - 编排没有父会话就不通知，只能 orch_status 自查。
 - 内核重启后按已有终态建基线，不回补旧通知。
-<!-- apiarist-orch-skill: 1.5.0 -->
+<!-- apiarist-orch-skill: 1.6.0 -->
 "#;

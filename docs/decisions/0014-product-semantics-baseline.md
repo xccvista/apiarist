@@ -1,10 +1,10 @@
 # ADR 0014 · 产品语义与生命周期基线（R7–R12）
 
-日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R7](../../research/open-items/R7-scheduled-industry-revision.md) – [R12](../../research/open-items/R12-multi-window-lifecycle.md) 的建议）
+日期：2026-11-25 · 状态：`USER` 裁定（采纳 [R7](../research/open-items/R7-scheduled-industry-revision.md) – [R12](../research/open-items/R12-multi-window-lifecycle.md) 的建议）
 
 ## 1. 背景
 
-[R7–R12 调研](../../research/open-items/PLAN.md) 覆盖定时修订、项目归档、会话恢复、检查工具、需求链路与多窗口。用户裁定「按照建议采纳」，本节固化结论；仍缺实测或实现前置的项单独列出。
+[R7–R12 调研](../research/open-items/PLAN.md) 覆盖定时修订、项目归档、会话恢复、检查工具、需求链路与多窗口。用户裁定「按照建议采纳」，本节固化结论；仍缺实测或实现前置的项单独列出。
 
 ## 2. 裁定
 

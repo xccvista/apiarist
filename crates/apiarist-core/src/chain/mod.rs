@@ -5,6 +5,7 @@ mod project;
 mod requirements;
 mod segments;
 mod session;
+pub(crate) mod source;
 #[cfg(test)]
 mod tests;
 mod types;

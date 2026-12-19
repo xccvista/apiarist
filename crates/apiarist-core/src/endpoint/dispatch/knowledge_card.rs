@@ -25,6 +25,13 @@ pub(super) async fn dispatch_knowledge_card(
                 .and_then(|v| v.as_str())
                 .unwrap_or("draft");
             let provenance = params.get("provenance");
+            if let Some(project) = params.get("projectId").filter(|v| !v.is_null()) {
+                match app.store.get_kn_snapshot(snapshot_id) {
+                    Ok(Some(s)) if project.as_str() == Some(s.project_id.as_str()) => {}
+                    Ok(_) => return error_frame(id, "快照不存在或不属于该项目"),
+                    Err(e) => return error_frame(id, &e.to_string()),
+                }
+            }
             match crate::knowledge::add_card(
                 &app.store,
                 snapshot_id,

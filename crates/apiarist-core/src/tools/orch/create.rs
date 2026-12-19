@@ -93,14 +93,10 @@ pub(super) fn create(env: &ToolEnv<'_>, args: &serde_json::Value) -> Result<Tool
         notify_session: Some(env.session_id),
     })?;
 
-    // 默认模型 = 创建编排的会话所用模型；子任务自带的 model 优先。
-    // 两者都没有时留 None，由 worker 退回默认端点（resolve_for）。
-    let session_model = env
-        .store
-        .get_session(env.session_id)?
-        .and_then(|s| s.model)
-        .filter(|m| !m.trim().is_empty());
-
+    // 只落任务显式指定的模型；未指定时留 None，由 worker 的 `resolve_for`
+    // 依次走「角色绑定模型 → 父会话模型 → 默认端点」。
+    // 不在此预拷父会话模型：`task.model` 优先于角色绑定，预拷会让 ADR 0022 D1
+    // 的「任务指定 → 角色绑定 → 会话 → 默认」链在工具创建面失效。
     let mut task_ids: Vec<String> = Vec::with_capacity(specs.len());
     let command_count = specs.iter().filter(|s| s.kind == "command").count();
     let human_count = specs.iter().filter(|s| s.kind == "human").count();
@@ -108,23 +104,23 @@ pub(super) fn create(env: &ToolEnv<'_>, args: &serde_json::Value) -> Result<Tool
         // D7：human 决策节点走 create_human_task（ask 创建期定稿、内核校验，台账 B4）；
         // parse_task_specs 已保证 human 必带 ask，None 分支只是类型收窄兜底。
         let task = match (spec.kind, spec.ask.as_ref()) {
-            ("human", Some(ask)) => {
-                env.store
-                    .create_human_task(&scope.id, &spec.title, Some(env.session_id), ask)?
-            }
-            _ => {
-                let model = spec.model.clone().or_else(|| session_model.clone());
-                env.store.create_task(TaskInput {
-                    scope_id: &scope.id,
-                    title: &spec.title,
-                    description: spec.description.as_deref(),
-                    model: model.as_deref(),
-                    role: spec.role.as_deref(),
-                    parent_session_id: Some(env.session_id),
-                    kind: spec.kind,
-                    command: spec.command.as_deref(),
-                })?
-            }
+            ("human", Some(ask)) => env.store.create_human_task_with_model(
+                &scope.id,
+                &spec.title,
+                spec.model.as_deref(),
+                Some(env.session_id),
+                ask,
+            )?,
+            _ => env.store.create_task(TaskInput {
+                scope_id: &scope.id,
+                title: &spec.title,
+                description: spec.description.as_deref(),
+                model: spec.model.as_deref(),
+                role: spec.role.as_deref(),
+                parent_session_id: Some(env.session_id),
+                kind: spec.kind,
+                command: spec.command.as_deref(),
+            })?,
         };
         task_ids.push(task.id);
     }

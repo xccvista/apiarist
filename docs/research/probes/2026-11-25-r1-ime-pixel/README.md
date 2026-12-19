@@ -1,5 +1,7 @@
 # R1 窗口像素与中文 IME 验证（G-L4 / G-L6）
 
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
 日期：2026-11-25 · 会话：GNOME Wayland（eDP-1 1920×1080，scale 1.0）· 关联：[R1 计划 §5](../../open-items/R1-linux-gpui.md#5-验证计划窗口像素与中文-imeg-l4--g-l6)
 
 ## 窗口像素结论（A0–A4）
@@ -11,7 +13,7 @@
 | P-3 | 中心水平偏差 ≤ 5% 屏宽 | 26 px（1.35%） | **通过** |
 | P-4 | 3 s 后 bbox 边界差 ≤ 4 px | 0/0/0/0 | **通过** |
 
-窗口内容经人工目检（[crop-window.png](crop-window.png)）：标题栏「apiarist」与模型校验提示、左侧「新建会话 / 新会话」侧栏、空态文案、底部模型/思考/温度与输入框、「发送」按钮均正常绘制，无空白、花屏或黑块。
+窗口内容经人工目检（`crop-window.png`（历史文件，未随附））：标题栏「apiarist」与模型校验提示、左侧「新建会话 / 新会话」侧栏、空态文案、底部模型/思考/温度与输入框、「发送」按钮均正常绘制，无空白、花屏或黑块。
 
 期望逻辑尺寸 1180×760（[main.rs:2188](/crates/apiarist-view/src/main.rs#L2188)）与 bbox 的 1156×728 差异来自圆角/阴影与变化阈值（>8），属预期。
 
@@ -26,8 +28,8 @@
 | I-3 | 中文落库 | 发送后 `messages` 新增 `user` 消息「你好」（id=2） | **通过** |
 | I-4 | ASCII 对照 | 切到英文输入源后 `hello` 直接上屏并落库（id=3），无候选依赖 | **通过** |
 
-- 预编辑由 GPUI 在输入框内渲染，候选窗为 IBus 的独立弹窗，二者同时出现（见 [10-preedit.png](10-preedit.png)），说明 Wayland text-input 通路完整。
-- 首次发送时界面出现 `连接失败: error sending request for url (http://172.20.10.8:8000/v1/chat/completions)`：属模型端点不可达，与 IME 无关；`user` 消息已正常落库。
+- 预编辑由 GPUI 在输入框内渲染，候选窗为 IBus 的独立弹窗，二者同时出现（见 `10-preedit.png`（历史文件，未随附）），说明 Wayland text-input 通路完整。
+- 首次发送时界面出现 `连接失败: error sending request for url (http://model.invalid/v1/chat/completions)`：属模型端点不可达，与 IME 无关；`user` 消息已正常落库。
 - 输入法与会话数据均按 `APIARIST_DATA_DIR=/tmp/r1-ime/data` 隔离；测试结束后已 `kill` 视图与内核（内核再次需要手工回收，印证 R2）。
 
 ## 关键发现：GNOME Shell 截图接口被拒，改走 portal
@@ -102,4 +104,4 @@ python3 -c "import sqlite3;print(list(sqlite3.connect('/tmp/r1-ime/data/apiarist
 
 - 窗口装饰/阴影、字体抗锯齿不在 bbox 判定内；HiDPI（scale ≠ 1）未测（当前环境单屏 1.0）。
 - 候选窗内翻页、多候选选择、光标跟随位置（Wayland 下由合成器决定）未单独断言。
-- 模型回复链路未验证（端点 `172.20.10.8:8000` 不可达，属配置问题）。
+- 模型回复链路未验证（端点 `model.invalid` 不可达，属配置问题）。

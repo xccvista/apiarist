@@ -14,7 +14,7 @@
 | 硬约束 | 映射必须由内核外键提供，视图不得自建关联表 | FR-IND-35 |
 | 非目标 | Spec 不是第二套任务状态库 | 需求 §1.4 |
 | 状态判定 | 各段 done / warn 由数据推导，不预置占位 | FR-IND-34 |
-| 现有表 | 只有 `sessions` / `messages` / `model_endpoints`；无 Spec / 编排 / 资产 / 审计表 | [state.rs:85-113](/crates/apiarist-core/src/state.rs#L85-L113) |
+| 现有表 | 只有 `sessions` / `messages` / `model_endpoints`；无 Spec / 编排 / 资产 / 审计表 | `state.rs:85-113`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
 | R3 草案 | 已列 `requirement_links(req_id, task_id, receipt_id)`，字段未定稿 | [R3](R3-kernel-data-contract.md) §3 |
 
 ## 3. 设计约束

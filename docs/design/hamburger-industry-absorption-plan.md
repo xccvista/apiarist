@@ -43,16 +43,16 @@
 ### 1.3 与 apiarist 已有裁定的关系
 
 - 意图识别已经按 [ADR 0018](../decisions/0018-first-party-intent-default-on.md) 落为内核第一方能力（`crates/apiarist-core/src/endpoint/intent/`），hamburger 在其中只是调研素材来源——这块**已经吸收完毕**，不在本建议范围内重复。
-- apiarist 的 MCP 纪律（[ADR 0010](../decisions/0010-mcp-as-optional-tool-source.md) 口径）：MCP 是内核**可选入站工具来源**，apiarist 不对外暴露 MCP server；对外集成走 RPC 三路径（CLI 透传 / loopback WebSocket / Rust 库，`docs/integration/README.md` §1–2）。
+- apiarist 的 MCP 纪律（[ADR 0010](../decisions/0010-mcp-client-integration.md) 口径）：MCP 是内核**可选入站工具来源**，apiarist 不对外暴露 MCP server；对外集成走 RPC 三路径（CLI 透传 / loopback WebSocket / Rust 库，`docs/integration/README.md` §1–2）。
 
 ---
 
 ## 2. 为什么 MCP 形态是死路：能力限制清单
 
-用户前提是「原先打算设计为 MCP，但 MCP 能力的限制」。以下八条全部有实证或规范出处，前三条来自 hamburger 自己的调研（[intent-recognition-mcp-research.md](industry/hamburger/doc/intent-recognition-mcp-research.md)），后五条来自 apiarist 侧现状：
+用户前提是「原先打算设计为 MCP，但 MCP 能力的限制」。以下八条全部有实证或规范出处，前三条来自 hamburger 自己的调研（[intent-recognition-mcp-research.md](../../industry/hamburger/doc/intent-recognition-mcp-research.md)），后五条来自 apiarist 侧现状：
 
 1. **协议无 intent 原语，治理语义没有协议落点。** MCP 2026-07-28 规范把编排、授权、上下文聚合明确划给 Host，Server 只暴露 resources/tools/prompts（research §0 结论 2、§5.1，规范页面已回读）。hamburger 的核心目标恰是「把模糊提问落到软件工程各环节」——这是意图/路由层工作，MCP 形态下只能靠 Host 自觉，协议不提供任何强制点。apiarist 融合后治理语义走内核注入（行业 brief、意图能力、worker 任务卡），每一层都有确定性落点。
-2. **只读边界切断治理闭环，逼出双入口。** hamburger 的 MCP 侧是只读数据域，所有状态变更必须走看板/CLI 人工动作（README §1「边界」）。结果是人裁入口（看板 HTTP）与数据入口（MCP）分裂，且两套封套实现并不完全一致（[project-structure-design.md](industry/hamburger/doc/2026-11-13-project-structure-design.md) §1.1「HTTP 封套与 MCP 并不完全相同」，FACT）。apiarist 里人工裁定原生就是收件箱 + 知识裁决（`knowledge/verdict/decide`），单入口、带审计。
+2. **只读边界切断治理闭环，逼出双入口。** hamburger 的 MCP 侧是只读数据域，所有状态变更必须走看板/CLI 人工动作（README §1「边界」）。结果是人裁入口（看板 HTTP）与数据入口（MCP）分裂，且两套封套实现并不完全一致（[project-structure-design.md](../../industry/hamburger/doc/2026-11-13-project-structure-design.md) §1.1「HTTP 封套与 MCP 并不完全相同」，FACT）。apiarist 里人工裁定原生就是收件箱 + 知识裁决（`knowledge/verdict/decide`），单入口、带审计。
 3. **工具名白名单不构成边界（实测）。** 去掉提示词禁令后，4/4 越界或写入请求都被「合法工具 + 合法 operation」执行（绝对路径塞进 `read.path`、写台账走 `ledger_read.claims`）；强制力只能落在服务端参数级校验（research §5.4、§6.1，FACT）。MCP 形态要求 hamburger 服务端长期自担这套校验；融进 apiarist 后校验方就是内核本身，这层防线天然内建且受门禁保护。
 4. **模型编造机器字段，outputSchema 拦不住。** 实测 24/24 份结构合规输出把 `observedAt` 编造成 5 个月前，故 hamburger 自己的红线是「机器生成字段必须由本地程序生成」（research §6.1，FACT）。MCP 输出封套无法解决；apiarist 内核内机器字段（水位、哈希、时间、退出码）本就由内核生成。
 5. **项目隔离要重建第二套。** hamburger 库表无 `project_id`，多项目隔离仅靠启动时绑定目录（README §1、§10，FACT）。apiarist 已有全量项目维度隔离：项目作用域、write-intent 单写者仲裁、资产 `root_dir` 门、审计按项目归属。保留 MCP 形态 = 长期维护第二套隔离体系，且永远对不上 apiarist 的审计口径。

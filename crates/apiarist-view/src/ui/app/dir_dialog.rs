@@ -31,6 +31,8 @@ pub(crate) enum DirPick {
     RebindProject,
     /// 新建项目实例的根目录
     ProjectRoot,
+    /// 已有项目只读预览的根目录
+    PreviewRoot,
     /// 资产登记的文件路径（选文件，不是选目录）
     AssetFile,
 }
@@ -43,6 +45,7 @@ impl DirPick {
             Self::RebindSession => "rebind-session",
             Self::RebindProject => "rebind-project",
             Self::ProjectRoot => "project-root",
+            Self::PreviewRoot => "preview-root",
             Self::AssetFile => "asset-file",
         }
     }
@@ -52,7 +55,7 @@ impl DirPick {
         match self {
             Self::AssetFile => "选择要登记的文件",
             Self::NewSession | Self::RebindSession => "选择工作目录",
-            Self::RebindProject | Self::ProjectRoot => "选择项目目录",
+            Self::RebindProject | Self::ProjectRoot | Self::PreviewRoot => "选择项目目录",
         }
     }
 
@@ -70,7 +73,7 @@ impl DirPick {
         match self {
             Self::NewSession => "会话工作目录",
             Self::RebindSession => "新工作目录",
-            Self::RebindProject | Self::ProjectRoot => "项目目录",
+            Self::RebindProject | Self::ProjectRoot | Self::PreviewRoot => "项目目录",
             Self::AssetFile => "登记路径",
         }
     }
@@ -87,6 +90,7 @@ fn target_input(this: &ApiaristView, target: DirPick) -> Entity<InputState> {
         DirPick::RebindSession => this.rb_dir.clone(),
         DirPick::RebindProject => this.pj_dir.clone(),
         DirPick::ProjectRoot => this.ind_project_dir.clone(),
+        DirPick::PreviewRoot => this.preview.root.clone(),
         DirPick::AssetFile => this.asset_reg_path.clone(),
     }
 }

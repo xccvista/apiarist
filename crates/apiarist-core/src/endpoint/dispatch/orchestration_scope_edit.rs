@@ -139,9 +139,13 @@ pub(super) async fn dispatch_orchestration_scope_edit(
                     for spec in &specs {
                         // D7：human 决策节点走 create_human_task（与 orch_create 同一收口）。
                         let created = match (spec.kind, spec.ask.as_ref()) {
-                            ("human", Some(ask)) => {
-                                app.store.create_human_task(&sc.id, &spec.title, None, ask)
-                            }
+                            ("human", Some(ask)) => app.store.create_human_task_with_model(
+                                &sc.id,
+                                &spec.title,
+                                spec.model.as_deref(),
+                                None,
+                                ask,
+                            ),
                             _ => app.store.create_task(TaskInput {
                                 scope_id: &sc.id,
                                 title: &spec.title,
@@ -174,7 +178,13 @@ pub(super) async fn dispatch_orchestration_scope_edit(
                             dedupe_key: None,
                         })
                         .ignore_with_log("任务事件补记");
-                    result_frame(id, json!({ "scope": sc, "projectId": pid }))
+                    match app.store.get_scope(&sc.id) {
+                        Ok(Some(fresh)) => {
+                            result_frame(id, json!({ "scope": fresh, "projectId": pid }))
+                        }
+                        Ok(None) => error_frame(id, "编排读不回"),
+                        Err(e) => error_frame(id, &e.to_string()),
+                    }
                 }
                 Err(e) => error_frame(id, &e.to_string()),
             }

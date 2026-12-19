@@ -11,6 +11,7 @@ mod harness;
 mod looping;
 mod partial_delivery;
 mod rounds;
+mod summary_turn;
 
 use crate::fakes::{text_round, tool_round};
 use crate::fixtures::{scope_row, task_row};

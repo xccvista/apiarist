@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（模式与符号均取自 2026-11-26 源码）+ `DESIGN`（评价与演进建议） |
-| 代码锚点 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [state.rs](/crates/apiarist-core/src/state.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) · [tools/](/crates/apiarist-core/src/tools/) · [mcp/](/crates/apiarist-core/src/mcp/) · [tool_profile.rs](/crates/apiarist-core/src/tool_profile.rs) · [client.rs](/crates/apiarist-core/src/client.rs) · [apiarist-view/main.rs](/crates/apiarist-view/src/main.rs) |
+| 代码锚点 | [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) · [tools/](/crates/apiarist-core/src/tools/) · [mcp/](/crates/apiarist-core/src/mcp/) · [tool_profile/mod.rs](../../../crates/apiarist-core/src/tool_profile/mod.rs) · [client/mod.rs](../../../crates/apiarist-core/src/client/mod.rs) · [apiarist-view/main.rs](/crates/apiarist-view/src/main.rs) |
 | 本文范围 | 分层、端口适配、仓储、状态机、观察者、命令、策略、DTO、错误分类、并发、资源生命周期与测试模式 |
 | 不在本文 | 协议细节（03）、表结构（05）、安全判定（06）、目标域（11） |
 

@@ -194,6 +194,40 @@ impl Store {
             tx.execute_batch(MIGRATION_V32)?;
         }
 
+        if current < 33 {
+            tx.execute_batch(MIGRATION_V33)?;
+            knowledge_capture::migrate(&tx)?;
+        }
+        if current < 34 {
+            tx.execute_batch(knowledge_tree::MIGRATION_V34)?;
+        }
+        if current < 35 {
+            tx.execute_batch(knowledge_publication::MIGRATION_V35)?;
+        }
+        if current < 36 {
+            tx.execute_batch(knowledge_binding::MIGRATION_V36)?;
+        }
+        if current < 37 {
+            tx.execute_batch(knowledge_binding::MIGRATION_V37)?;
+        }
+        if current < 38 {
+            tx.execute_batch(knowledge_tree::MIGRATION_V38)?;
+        }
+        if current < 39 {
+            tx.execute_batch(knowledge_publication::MIGRATION_V39)?;
+        }
+        if current < 40 {
+            tx.execute_batch(requirement_sources::MIGRATION_V40)?;
+        }
+        // ---- v41：已有项目只读盘点的当前来源摘要、待复核历史与专用需求映射 ----
+        if current < 41 {
+            tx.execute_batch(knowledge_intake::MIGRATION_V41)?;
+        }
+        // ---- v42：待复核历史撤回（保留审计，撤回后不再列入待复核） ----
+        // 旧库可能已带该列（升级夹具先建当前结构再回退版本号），按列存在判断更稳。
+        if current < 42 && !has_column(&tx, "kn_project_history", "retracted_at")? {
+            tx.execute_batch(knowledge_intake::MIGRATION_V42)?;
+        }
         record_migrations(&tx)?;
 
         if current < SCHEMA_VERSION {

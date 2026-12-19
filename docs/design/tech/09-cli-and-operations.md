@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（命令树、参数、输出、退出码、启动/停机行为取自 2026-11-26 源码）；`TARGET` / `OPEN` 分项标注 |
-| 代码锚点 | [apiarist-cli/main.rs](/crates/apiarist-cli/src/main.rs) · [server.rs](/crates/apiarist-core/src/server.rs) · [client.rs](/crates/apiarist-core/src/client.rs) · [config.rs](/crates/apiarist-core/src/config.rs) · [paths.rs](/crates/apiarist-core/src/paths.rs) |
+| 代码锚点 | [apiarist-cli/main.rs](/crates/apiarist-cli/src/main.rs) · [server/mod.rs](../../../crates/apiarist-core/src/server/mod.rs) · [client/mod.rs](../../../crates/apiarist-core/src/client/mod.rs) · [config/mod.rs](../../../crates/apiarist-core/src/config/mod.rs) · [paths.rs](/crates/apiarist-core/src/paths.rs) |
 | 本文范围 | `apiarist` 命令树与参数、内核启动/停机、数据目录与配置、环境变量、输出与退出码、日志与诊断、常见运维处置 |
 | 不在本文 | 协议方法字段（03）、轮次与超时（04）、存储与恢复细节（05）、授权判定（06） |
 
@@ -168,7 +168,7 @@ flowchart TD
 
 ### 5.2 配置文件
 
-`apiarist.toml` 查找顺序（[config.rs](/crates/apiarist-core/src/config.rs#L47-L62)）：
+`apiarist.toml` 查找顺序（`config.rs L47-L62`（旧稿；[模块入口](../../../crates/apiarist-core/src/config/mod.rs)））：
 
 1. `$APIARIST_CONFIG` 指定的路径；
 2. 当前目录逐级向上；

@@ -45,9 +45,16 @@ pub(crate) struct FakeKernel {
     holds: Mutex<HashMap<String, Vec<oneshot::Receiver<()>>>>,
     /// `begin_hold` 登记的发送端：`release` 时放行被扣住的调用。
     keepers: Mutex<HashMap<String, Vec<oneshot::Sender<()>>>>,
+    /// 已完成应答的方法名（按完成顺序，可重复）：用于确定性等待在途回包落地。
+    completed: Mutex<Vec<String>>,
 }
 
 impl FakeKernel {
+    /// 只替换未来请求的默认值，已经挂起的调用仍携带原快照。
+    pub fn set_reply(&self, method: &str, value: Value) {
+        self.replies.lock().unwrap().insert(method.into(), value);
+    }
+
     /// 已到达内核面的 RPC 方法名（按调用顺序，可重复）。
     pub fn rpc_methods(&self) -> Vec<String> {
         self.calls
@@ -61,6 +68,11 @@ impl FakeKernel {
     /// 是否收到过某方法的调用。
     pub fn saw_call(&self, method: &str) -> bool {
         self.calls.lock().unwrap().iter().any(|(m, _)| m == method)
+    }
+
+    /// 某方法的调用是否已完成应答（用于等待在途回包被视图处理）。
+    pub fn completed(&self, method: &str) -> bool {
+        self.completed.lock().unwrap().iter().any(|m| m == method)
     }
 
     /// 是否收到过**参数符合 `when`** 的调用（筛选/建单类交互必须带对参数）。
@@ -110,6 +122,7 @@ impl KernelClient for FakeKernel {
     fn call<'a>(&'a self, method: &'a str, params: Value) -> CallBox<'a> {
         // 同步记账，不等 future 被 poll：断言才有确定性。
         let params_for_match = params.clone();
+        let completion = method.to_string();
         self.calls
             .lock()
             .unwrap()
@@ -145,6 +158,7 @@ impl KernelClient for FakeKernel {
                 // 发送端被丢弃（场景没 release 就结束）也照常回值，不让 future 悬死。
                 let _ = rx.await;
             }
+            self.completed.lock().unwrap().push(completion);
             match err {
                 Some(msg) => anyhow::bail!("{msg}"),
                 None => Ok(reply.unwrap_or(Value::Null)),
@@ -162,9 +176,13 @@ pub(crate) struct Scene {
 }
 
 impl Scene {
-    /// 空场景：未连接、无会话、无应答（所有 RPC 回 Null）。
+    /// 空场景仅提供内核默认活动项目，其余 RPC 回 Null。
     pub fn new() -> Self {
         let fake = Arc::new(FakeKernel::default());
+        fake.set_reply(
+            "project/list",
+            json!({"activeProjectId":"default","projects":[{"id":"default","name":"默认项目"}]}),
+        );
         let client: Arc<dyn KernelClient + Send + Sync> = fake.clone();
         let (tx, rx) = unbounded_channel();
         Scene {
@@ -176,12 +194,16 @@ impl Scene {
     }
 
     /// 登记某方法的应答。
-    pub fn reply(self, method: &str, v: Value) -> Self {
+    pub fn fail(self, method: &str, message: &str) -> Self {
         self.fake
-            .replies
+            .errors
             .lock()
             .unwrap()
-            .insert(method.to_string(), v);
+            .insert(method.into(), message.into());
+        self
+    }
+    pub fn reply(self, method: &str, v: Value) -> Self {
+        self.fake.set_reply(method, v);
         self
     }
 

@@ -30,9 +30,8 @@ CARD_DIR = ROOT / "scripts" / "cards"
 OUT = ROOT / "target" / "cards"
 API = os.environ.get("APIARIST_CARD_API", "http://localhost:8000/v1/chat/completions")
 MODEL = os.environ.get("APIARIST_CARD_MODEL", "qwen3.8-27b")
-# 教训（2026-12-09 MC3 第 1 轮）：reasoning_effort=high 时 12000 预算会被思考耗光，
-# content 回 0 字符整卡作废。默认给足 32000；确需收紧再用环境变量覆盖。
-MAX_TOKENS = int(os.environ.get("APIARIST_CARD_MAX_TOKENS", "32000"))
+MAX_TOKENS = 32768
+RUST_RULES = ROOT / ".agents/skills/rust-best-practices/references/card.md"
 
 
 # ---------------------------------------------------------------- repo 读取
@@ -150,7 +149,7 @@ SEARCH:
   其中 `view_clone` 是 `view: &Entity<Self>` 的 `.clone()`。
 - 输入框渲染：`Input::new(&self.xxx_state).w_full()`。
 - 取输入值：`self.xxx_state.read(cx).value().trim().to_string()`。
-- 异步请求：`let client = self.client.clone(); cx.spawn(async move |this, cx| { let r = client.call("端点", json!({…})).await; this.update(cx, |this, cx| { … }).ok(); }).detach();`
+- 异步请求：`let client = self.client.clone(); cx.spawn(async move |this, cx| { let r = client.call("端点", json!({…})).await; this.update(cx, |this, cx| { … }).ignore_with_log("视图更新失败"); }).detach();`
 - if/else 两支返回不同元素时必须都收成 `AnyElement`：`.into_any()`。否则 `.id(…)` 那一支是
   `Stateful<Div>`、另一支是 `Div`，类型不一致会编译失败（`if cond { a.into_any() } else { b.into_any() }`）。
 - 滚动容器必须先有 id：`div().id("xxx").flex().flex_col().gap_2().h(px(300.)).overflow_y_scroll()`
@@ -170,7 +169,10 @@ REPLACE:
 
 
 def build_prompt(card: dict) -> str:
-    parts = [f"# 任务卡 {card['id']}：{card['title']}", "", "## 目标", card["goal"], ""]
+    rules = RUST_RULES.read_text(encoding="utf-8").strip()
+    if not rules:
+        raise ValueError("缺少 Rust 派卡规则")
+    parts = [rules, "", f"# 任务卡 {card['id']}：{card['title']}", "", "## 目标", card["goal"], ""]
     if card.get("facts"):
         parts += ["## 已核实的事实（不要怀疑、也不要重新设计）", *[f"- {f}" for f in card["facts"]], ""]
     parts += ["## 要改的位置", card["where"], ""]
@@ -191,6 +193,8 @@ def build_prompt(card: dict) -> str:
 # ---------------------------------------------------------------- 调用模型
 
 def call_model(prompt: str) -> str:
+    if os.environ.get("APIARIST_CARD_MAX_TOKENS", str(MAX_TOKENS)) != str(MAX_TOKENS):
+        raise ValueError("AGENTS.md 要求单轮输出预算为 32768")
     body = json.dumps(
         {
             "model": MODEL,

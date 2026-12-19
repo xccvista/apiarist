@@ -8,7 +8,7 @@ ADR 0016 已定「审计只追加、不设保留期、256 MB 提醒 / 1 GB 强�
 
 ## 2. 现状事实
 
-- 表结构（[state.rs:120-138](/crates/apiarist-core/src/state.rs#L120-L138)）：
+- 表结构（`state.rs:120-138`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)））：
 
   ```sql
   audit_events(id TEXT PK, at INTEGER, session_id TEXT, action TEXT,
@@ -16,7 +16,7 @@ ADR 0016 已定「审计只追加、不设保留期、256 MB 提醒 / 1 GB 强�
   ```
 
   只有 `(at)` 与 `(session_id, at)` 索引；触发器拒绝 `UPDATE` / `DELETE`；**没有 prev_hash / row_hash 列**。
-- 写入唯一入口 [`Store::append_audit_event`](/crates/apiarist-core/src/state.rs#L346-L363)，持单连接 `Mutex`；`detail_json` 已脱敏（命令只存 hash + 长度、env 只存名、MCP 参数只存 sha256）。
+- 写入唯一入口 `Store::append_audit_event` L346-L363`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)），持单连接 `Mutex`；`detail_json` 已脱敏（命令只存 hash + 长度、env 只存名、MCP 参数只存 sha256）。
 - 通知通道：视图只处理 `session/update`、`permission/request`、`permission/resolved`（[main.rs:395-435](/crates/apiarist-view/src/main.rs#L395-L435)）；**没有通用 notice / alert 方法**。
 - CLI 是 clap 子命令（[main.rs:133-139](/crates/apiarist-cli/src/main.rs#L133-L139)），所有命令经 `Client::connect()` 连内核。
 - 依赖：`sha2` 已是直接依赖；`flate2` 只在 lock 中（传递依赖），**未直接引入**。

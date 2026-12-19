@@ -18,6 +18,7 @@ pub(crate) async fn complete(
     model: &str,
     messages: Vec<ChatMessage>,
     max_tokens: u32,
+    check: Option<&dyn provider::RequestCheck>,
 ) -> Result<Completion> {
     let api_key = models.api_key(endpoint)?;
     let req = ChatRequest {
@@ -29,7 +30,8 @@ pub(crate) async fn complete(
         tools: None,
         profile: ToolCallProfile::Generic,
     };
-    let mut rx = provider::stream_chat(&endpoint.base_url, api_key.as_deref(), &req).await?;
+    let mut rx =
+        provider::stream_checked(&endpoint.base_url, api_key.as_deref(), &req, check).await?;
     let mut text = String::new();
     let mut usage = Value::Null;
     let collect = async {

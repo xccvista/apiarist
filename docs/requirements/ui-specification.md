@@ -1,6 +1,6 @@
 # apiarist 原生界面基线
 
-> **现状快照，不是 V2 设计要求**。依据 2026-12-12 原生视图盘点，2026-12-14 增补迁移对照。既有标注按当时证据理解，未逐控件复测。
+> **现状快照，不是 V2 设计要求**。依据 2026-12-12 原生视图盘点，2026-12-14 增补迁移对照，2026-12-19 增补 V2.20 新增需求与 OPEN 的现状落点（§7.1；这些条目均为未实现或部分实现）。既有标注按当时证据理解，未逐控件复测。
 >
 > 配套文档：[development-guide.md](development-guide.md)（行为契约与真值裁决）。本文管逐视图的布局、控件、稳定键、交互与边界。
 >
@@ -10,13 +10,13 @@
 
 ### 1.1 窗口骨架
 
-apiarist-view 是 GPUI 单窗口工作台。根容器自上而下（`ui/render.rs::render`）：
+apiarist-view 是 GPUI 单窗口工作台。应用壳为原生 GPUI，不以浏览器 / WebView 承载（[ADR 0003 D2 口径澄清](../decisions/0003-native-gui-and-reference-only.md)）；原生壳内的内置浏览器内容页属 V2.20 新增目标，现状未实现（见 §7.1、FR-SHELL-12、O22）。根容器自上而下（`ui/render.rs::render`）：
 
 ```
 标题栏（44px）
 彩色状态条（26px）
 授权确认面板层（窗口级，浮动）
-主体行 = 左 rail（68px）+ 视图体
+主体 = 左 rail（68px）+ 视图体，≤630px 时改为视图体下方的底栏
 └─ 会话视图内：会话列 292px ｜ 消息/文档区 ｜ 检查器 328px
 命令面板层（Ctrl+K）
 模态层（ModalKind，12 种）
@@ -32,7 +32,7 @@ apiarist-view 是 GPUI 单窗口工作台。根容器自上而下（`ui/render.r
 | `RAIL_W` | 68px | 左 rail 固定宽 |
 | `SESSION_COL_W` | 292px | 会话列宽 |
 | `INSPECTOR_W` | 328px | 检查器宽 |
-| `INSPECTOR_MIN_W` | 1100px | 窄屏断点：视口 <1100 收起检查器 |
+| `INSPECTOR_MIN_W` | 1180px | 窄屏断点：视口 <1180 收起检查器 |
 
 ### 1.3 视图模型（View 枚举 11 值）
 
@@ -91,7 +91,9 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 ### 2.3 rail 导航
 
-固定 68px；三项琥珀徽标：待确认会话数、收件箱待决（`inbox_pending`）、编排运行中任务数。点项走 `set_view`；图标直接引用 Lucide 资源路径（组件层未收录这些语义图标）。
+宽于 630px 时左栏固定 68px。630px 及以下，底栏常驻会话、编排、收件箱、知识，点“更多”（`rail-more`）展开其余七项。标题栏保留项目胶囊与窗口按钮，隐藏品牌、内核胶囊及重复状态文字。
+
+三项琥珀徽标：待确认会话数、收件箱待决（`inbox_pending`）、编排运行中任务数。点项走 `set_view`；图标直接引用 Lucide 资源路径（组件层未收录这些语义图标）。
 
 ### 2.4 内核停机遮罩
 
@@ -100,6 +102,8 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 ## 3. 会话视图（最重的一页）
 
 ### 3.1 会话列（左栏 292px）
+
+宽度 ≤880px 自动收起，可点左边窄条临时展开。离开会话页或恢复宽窗时清除临时状态，保留原有宽窗折叠偏好。
 
 - 顶部：`new-session` 新建按钮 + 栏内收起 `apiarist-sess-col-collapse`；搜索框 `session-search`（匹配名称/模型/工作目录/id 任一子串，输入即重绘）。
 - 筛选 chips `session-filter-{all|input|working|idle}`（全部/待确认/进行中/空闲）；排序 chips `session-sort-{active|name|assets}`（落盘）。
@@ -153,7 +157,7 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 - 五页签 `inspector-tab-{assembly|assets|changes|grants|caps}`（装配/资产/改动/授权/能力），徽标计数：资产数、pending 改动数、授权数、能力挂载数。
 - 授权页（`insp-grant-{id}` / `insp-revoke-{id}`）：撤销走 `permission/revoke`。
-- 显隐 = 会话视图 ∧ 未手动折叠 ∧ 视口 ≥1100px；收起后右侧常驻窄条 `apiarist-insp-expand` 恢复；面板内 `apiarist-insp-collapse`；手动折叠只记用户意图并落盘，不覆盖窄屏判定。底部插件插槽 `inspector`。
+- 显隐 = 会话视图 ∧ 未手动折叠 ∧ 视口 ≥1180px；宽窗手动收起后右侧常驻窄条 `apiarist-insp-expand` 恢复；面板内 `apiarist-insp-collapse`；手动折叠只记用户意图并落盘，不覆盖窄屏判定。底部插件插槽 `inspector`。
 
 ## 4. 业务与治理视图
 
@@ -174,6 +178,8 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 - 公共页头四按钮：`ind-export` / `ind-import-preview` / `ind-import-confirm`（导入预览→确认两段式）/ `ind-register`；packs 页另出「自动跟随修订」开关 `ind-auto-follow`。
 - 行业包页：包列表 `ind-pack-list` + 详情 `ind-detail` 双栏；卡片 `ind-pack-{id}`（草稿 rev/当前项目徽标、rev/digest/项目数）；动作 `ind-{publish|discard|restore|bind|unbind|delete}-{id}`——删除软删除且仅 `project_count==0` 出按钮，语义靠「已删除（软删除）」分区与内核兜底；字段编辑写草稿 `ind-field-save`。页头文案：「编辑先生成草稿 · 发布 rev+1 · 删除为软删除 · 导入先校验 schema」。
 - 基座页 `ind-base`：三段静态清单（内核提供 / 行业包声明 / 接入步骤，声明与校验分离）。
+- [本地盘点](../research/project-preview.md) 入口为 CLI 的 `project preview`，只复核指定文本资料。原生视图尚未接入。
+- 登记保护（[验收](../research/project-registration.md)）：新建遇到已有项目元数据或孤立备份会拒绝。若登记成功但目录初始化失败，保留当前项目并提示原因。修复障碍后在已登记项目上使用“初始化目录”，不要重复新建。
 - 项目实例页：新建表单 `ind-new-project-form`/`ind-project-create`；项目卡 `ind-project-{id}` 含「初始化目录」`ind-proj-scaffold-{id}`、「重命名」（行内编辑）、「归档申请」`ind-proj-archive-{id}`——走 `request_archive_project` **进收件箱审批流**（危险操作进收件箱的实例）。
 - 需求链路页 `ind-chain`：摘要行「账本水位 seq N · 源文档 N（未派生 N）· 生效快照 N · 待裁定 N」；spec 行 `ind-chain-{id}`；新增需求 `ind-req-add-toggle/confirm`；八段链路投影 `ind-chain-seg-{seg.id}`——EVIDENCE 段带「证据通过/待补证据」徽章，missing 项标「失效引用」；点段跳转 Industry/Orchestration/Inbox/Sessions/Assets/Audit 对应视图。
 - 检查工具页 `ind-toolgen`：预览 `ind-toolgen-preview`、沙箱检查 `ind-sandbox-check`、逐工具「试跑/提交」`ind-toolgen-{trial|submit}-{tool_id}`。
@@ -181,12 +187,18 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 ### 4.3 知识投影
 
+- 概览上方按所选 Spec 回读当前版，未选择时才使用项目默认版。点击问题路径展开依据和资料，按锚点核对原文。上一版只读，返回当前重新读取。无发布时可选 Spec 整理，逐项采纳后仍需预览并确认发布。读取失败可重试，旧内核仍可使用下方维护区。选择器前缀为 `kn-reader-`，见 [K05](../research/knowledge-k05-acceptance.md)。
+- 在整理页打开「会话提案」，使用已选主会话，填写适用限制并选择问题，问题标题作为方面，允许授权后的新用户消息产生候选。停止后保留已有候选。该授权与发给模型的知识授权分开。可核对原句、原因和基线，忽略后可恢复，草稿不能直接采纳。
+- 在整理页打开「拆分与合并」。先在父问题下显式添加目标子问题，再从同一 Spec 的非根叶节点中选来源和目标。仅一拆多或多合一可预览，按问题路径、环境和 ID 核对后确认。返回候选清空选择。旧问题退出当前树，旧裁决不会转入目标，需另行发布。基线变化时刷新后重新选择。见[拆并复验](../research/knowledge-reshape-acceptance.md)。
+- 「只读引用与去向」可从同项目另一 Spec 选择已发布问题，查看或撤销引用。旧问题列出拆并去向，不自动打开首项。当前版「预览导出」展示正文、目标和恢复副本，确认后才写盘，冲突时禁止确认。见[原生复验](../research/knowledge-native-acceptance.md)。
+- 选中主会话后在当前版查看会话授权。展开主问题，按需添加只读参考，核对接收端后确认替换。可单独解除授权，查看或展开不会自行授权。新发布后需重新确认。见 [K06](../research/knowledge-k06-acceptance.md)。
+
 - 页签 `kn-tab-overview` / `kn-tab-spec`；项目 chips `kn-project-{id}`。
 - 概览四摘要卡：源文档（dirty>0 WARN「{N} 处未派生改动」）/ 生效快照（locked 数 + 最高 seq）/ 待裁定（pending WARN）/ 已撤销（MUTED「历史全部保留」）。
 - Spec chips `kn-spec-{id}`：副行「seq · 未派生 N · 待裁定 N · 撤销 N 次」。
 - 快照时间线 `kn-snapshot-{id}`：seq + 状态标签（locked=「当前定稿」OK / revoked=「已撤销」DANGER / 其他=「已被替代」MUTED）；副行「hash 前 12 位 · N 份源文档 · claim confirmed/card」；行内撤销 `kn-revoke-{id}` 仅 locked 行出现（必须带目标快照 id）。
 - 派生动作三态互斥：无快照→「立即锁定」`kn-lock`；有快照+dirty→「重新派生」`kn-regenerate`；有快照无 dirty→「撤销锁定」`kn-unlock`（DANGER）。一律先经确认弹窗 `ModalKind::KnSnapshotAction` 再发 RPC。
-- 其余：知识卡 `kn-cards`、源文档区 `kn-sources`、未决卡 `kn-pending`、Provenance 下钻、状态栏/图例（`knowledge_render/` 12 模块）。
+- 其余：知识卡 `kn-cards`、源文档区 `kn-sources`、未决卡 `kn-pending`、Provenance 下钻、状态栏/图例（`knowledge_render/`）。
 - 空态：Spec「该项目还没有需求 Spec，用上方『新建需求』创建」；快照「当前没有生效的快照」。
 
 ### 4.4 编排
@@ -280,7 +292,7 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 `view-state.json`（`view_state/store.rs`）字段：version=1、tabs（会话 id，最近激活在前）、active、window{x,y,w,h}、eventCursor、inspectorCollapsed、sessionListCollapsed、sessionSort。
 
-- 几何校验：宽 640–16384、高 400–16384、夹回 12000×8000 虚拟桌面、至少留 120px 可视。
+- 几何校验：宽 390–16384、高 400–16384、夹回 12000×8000 虚拟桌面、至少留 120px 可视。
 - 写盘：tmp+rename 原子替换，失败只打 stderr；两道守卫——无头测试关写盘、未与内核 session/list 对齐前不用空 tabs 覆盖旧值。
 - 启动对齐：`prune_tabs` 丢弃已不存在的 id 去重保序；`resolve_active` active 失效取第一个。
 
@@ -297,7 +309,7 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 
 | 原生基线 | V2 目标 | 对照 ID |
 |---|---|---|
-| 11 个视图、三个徽标、检查器 <1100 收起 | 分组导航与补集菜单、切换项目刷新，检查器 <1180 收起 | V2-01、V2-02 |
+| 11 个视图、三个徽标、检查器 <1180 收起、列表 ≤880 收起、≤630 改底栏 | 分组导航与补集菜单、切换项目刷新，检查器 <1180 收起 | V2-01、V2-02 |
 | 会话、五页签检查器、独立归档 | 会话内聚合检查器和归档，恢复仍须显式 | V2-03、V2-04 |
 | 编排、定时、收件箱 | 任务内看 DAG 与定时，待办按来源分类处理 | V2-05 至 V2-07 |
 | 资产、知识、行业 | 文件与证据互查，独立知识投影，行业预览和项目进入分离 | V2-08 至 V2-10 |
@@ -327,10 +339,30 @@ rail 三组（`GROUPS`）+ 底部固定 Settings：
 | 主题/配色切换 | 【已裁定未实现】无入口；语义 token 表落地前不进命令面板 | AGENTS.md §3；constants.rs 硬编码单套浅色 |
 | 多窗口 | 【未实现】main.rs 只 open_window 一次；授权面板主窗口独占为预留注释 | 盘点 |
 | 草稿跨重启持久化 | 【未实现】drafts 字段注释指向 OPEN | apiarist_view.rs |
-| 消息虚拟列表 / 万级资产虚拟化 | 【部分实现】无虚拟化，未实测 | NFR-07/09 |
+| 消息虚拟列表 / 万级资产虚拟化 | 【部分实现】无虚拟化，未实测 | 技术分册 13 的 NFR-07/09 |
 | 授权卡片会话标识 | 已知缺口待修 | r3 §16.6 F2 |
 | `grant-` selector 前缀 | 登记未用（预留/遗留） | test_selectors.rs L123 |
 | `/mcp` 斜杠命令 | 【缺席】内核 BUILTIN_COMMANDS 含 11 条（含 /mcp），视图斜杠菜单仅 10 条，/mcp 未进菜单 | command_consts.rs:3-15；palette.rs:123-148 |
+
+### 7.1 V2.20 新增需求与 OPEN 的现状落点
+
+V2.20 定稿（2026-12-17）在[开发指南](development-guide.md)新增 11 条功能需求与 4 项 OPEN（O22–O25）。下表记录它们在原生基线的现状；状态以[开发指南](development-guide.md)与[V2 契约](ui-v2-contract.md)为准，此处只是盘点。
+
+| 条目 | 现状 | 原生基线落点 / 缺口 | 关联 OPEN / 决策 |
+|---|---|---|---|
+| FR-SHELL-11 页面标签与内容页管理 | 【未实现】 | 无页面栏；只有会话内页签与文档区 doc tab，`view-state.json` 只记会话 tab 与窗口几何 | O25；[ADR 0036](../decisions/0036-embedded-browser-content-page.md) |
+| FR-SHELL-12 内置浏览器内容页 | 【未实现】 | 视图无任何 WebView / 引擎依赖，无原生窗口句柄暴露；`crates/apiarist-view/Cargo.toml`、`crates/` 检索为 0 | O22 已裁定（[ADR 0036](../decisions/0036-embedded-browser-content-page.md)，2026-12-19：CEF 离屏渲染、默认公网 HTTPS 只读、下载默认拒绝、Agent 打开页面无需授权仅记审计、读取逐次授权、不支持操作；D4 同日修订）；探针 P1–P6 暂缓（待 Linux 环境） |
+| FR-SHELL-13 Markdown 分栏编辑与引用 | 【未实现】 | 文档区只读展示资产文档，无原文 / 分栏 / 预览三视图、无草稿保存与外部写入冲突处理 | O25 |
+| FR-CAP-05 智能接入 | 【未实现】 | 能力中心只列能力与贡献，无从描述 / 材料 / 会话提炼并分组的接入流程 | O15、O16 |
+| FR-MODEL-06 项目角色管理 | 【未实现】 | 模型页只管端点与绑定，无角色目录 CRUD 与修订冻结 | O24；ADR 0022 |
+| FR-REQ-01 需求对象、来源与建单去重 | 【部分实现】 | 已有 `chain/requirement/add` 与 `chain/source/*`（ADR 0029），缺来源去重与统一建单链路 | O23 |
+| FR-REQ-02 需求生命周期与验收决定 | 【未实现】 | 需求链视图有阶段展示，无状态机与结构化验收决定 | O23 |
+| FR-REQ-03 需求修订与交付轮次 | 【未实现】 | 无修订、轮次与另起需求的界面与数据契约 | O23 |
+| FR-REQ-04 规范分层与交付检查 | 【未实现】 | Spec 绑定已有，缺分层规则、强制项复核与豁免留痕 | O10、O23 |
+| FR-REQ-05 检查脚本与执行授权 | 【未实现】 | 无脚本生成、试跑、发布与执行授权的分离流程 | O23 |
+| FR-REQ-06 Hook 与事件触发 | 【未实现】 | 无项目 Spec Hook 配置与事件去重 | O10、O23 |
+
+四项 OPEN 均已裁定（2026-12-19 采纳建议）：O22 由 [ADR 0036](../decisions/0036-embedded-browser-content-page.md) 裁定（D4 同日修订；探针 P1–P6 暂缓，待 Linux 环境）；O23 由 [ADR 0037](../decisions/0037-requirement-lifecycle-and-delivery.md) 裁定；O24 由 [ADR 0038](../decisions/0038-project-role-management.md) 裁定；O25 由 [ADR 0039](../decisions/0039-page-tabs-and-markdown-editing.md) 裁定。实现卡开出前不改 RPC、表或权限默认值；上表各 FR 状态不变（未实现 / 部分实现）。
 
 ## 8. 验证口径
 

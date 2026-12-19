@@ -125,7 +125,7 @@ cargo run -p input                    # G2：examples/input，含真实 InputSta
 3. 把本机单点读数外推到 8–16 GB 目标设备（U5）；本机内存读数本身存在冲突（2026-11-07/08 记 63.77 GB，2026-11-09 实测 2×8 GB / 15.2 GiB），见 [evidence.md](../../evidence.md) 第 7 节；
 4. 无采样、无版本、无复现步骤的观察写成 `FACT`（只能标 `C`）。
 
-采样脚本模板 [`templates/sample-process.ps1`](templates/sample-process.ps1) **已于 2026-11-09 以 ScriptBlock 方式实跑**：本机有效执行策略为 `Restricted`，`.ps1` 文件不能直接执行；模板内容以 `[scriptblock]::Create()` 载入后运行，有进程 4 行、无进程 3 行 `process-not-found`，`PrivateMemorySize64` / `WorkingSet64` / `CPU` 均正常采集（`G1-4-template-execution-2026-11-09.log` 与两份 CSV）。另用 `Get-Counter '\GPU Engine(*)\Utilization Percentage'` 实测 GPU Engine 计数器可读。但模板**不覆盖共享内存、GPU 显存与字体资源**，这些仍 `UNKNOWN`；路径 B 另有独立观测脚本产出 `G1-7-path-b-runtime-2026-11-09.csv`（4 行、1.2 s 间隔）与同名 `.log`，同样以 ScriptBlock 方式运行。模板的 `-ProcessName` / `-OutCsv` 仍需按实机替换；所有 CSV 只记录曲线，不设通过线。第 3 组的窗口截图是**事件驱动**（每次注入后 1 张），不是定时曲线，也不替代上述 CSV；截图方法见第 2 节 P8 与 [RECORD.md](RECORD.md) 第 3 组第 0 节。
+采样脚本模板 `templates/sample-process.ps1`（历史文件，未随附） **已于 2026-11-09 以 ScriptBlock 方式实跑**：本机有效执行策略为 `Restricted`，`.ps1` 文件不能直接执行；模板内容以 `[scriptblock]::Create()` 载入后运行，有进程 4 行、无进程 3 行 `process-not-found`，`PrivateMemorySize64` / `WorkingSet64` / `CPU` 均正常采集（`G1-4-template-execution-2026-11-09.log` 与两份 CSV）。另用 `Get-Counter '\GPU Engine(*)\Utilization Percentage'` 实测 GPU Engine 计数器可读。但模板**不覆盖共享内存、GPU 显存与字体资源**，这些仍 `UNKNOWN`；路径 B 另有独立观测脚本产出 `G1-7-path-b-runtime-2026-11-09.csv`（4 行、1.2 s 间隔）与同名 `.log`，同样以 ScriptBlock 方式运行。模板的 `-ProcessName` / `-OutCsv` 仍需按实机替换；所有 CSV 只记录曲线，不设通过线。第 3 组的窗口截图是**事件驱动**（每次注入后 1 张），不是定时曲线，也不替代上述 CSV；截图方法见第 2 节 P8 与 [RECORD.md](RECORD.md) 第 3 组第 0 节。
 
 ## 7. 记录表
 

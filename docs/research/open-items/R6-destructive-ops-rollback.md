@@ -12,8 +12,8 @@
 
 | 项 | 现状 | 位置 |
 |---|---|---|
-| 删除 / 改名 / 移动工具 | **不存在**；工具集仅 read/write/list/run_script/get_env/list_env | [tools.rs:100-140](/crates/apiarist-core/src/tools.rs#L100-L140) |
-| 覆盖已有文件 | 直接 `std::fs::write`，**不询问、不保留旧内容、不记前 hash** | [tools.rs:441](/crates/apiarist-core/src/tools.rs#L441) |
+| 删除 / 改名 / 移动工具 | **不存在**；工具集仅 read/write/list/run_script/get_env/list_env | `tools.rs:100-140`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)） |
+| 覆盖已有文件 | 直接 `std::fs::write`，**不询问、不保留旧内容、不记前 hash** | `tools.rs:441`（旧稿；[模块入口](../../../crates/apiarist-core/src/tools/mod.rs)） |
 | 删除 / 覆盖的专门确认 | **未实现**（security.md §10 明确列为 `OPEN`） | [security.md](../../security.md) §10 |
 | 回收区 / 软删除 / 收件箱 | 未实现；状态库无对应表 | [R3](R3-kernel-data-contract.md) §2 |
 | 审计 | 未实现 | [R3](R3-kernel-data-contract.md) §2 |

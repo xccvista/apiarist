@@ -5,7 +5,7 @@ use crate::state::{InboxItemInput, ScopeInput, Store, TaskInput};
 
 use serde_json::json;
 
-fn setup() -> (Store, crate::testkit::TempDir) {
+pub(super) fn setup() -> (Store, crate::testkit::TempDir) {
     let dir = crate::testkit::temp_dir("chain");
     let store = Store::open(&dir.join("apiarist.db")).unwrap();
     store.ensure_default_project().unwrap();

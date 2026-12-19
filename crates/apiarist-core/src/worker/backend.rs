@@ -76,8 +76,8 @@ impl LlmWorker {
                 }
             }
         }
-        // 父会话模型：工具创建面已把会话模型预拷进 task.model，这一级主要接
-        // RPC / 能力效果等只挂父会话、不带模型的任务面。
+        // 父会话模型：orch_create 不再预拷会话模型进 task.model，未显式指定模型
+        // 且未命中角色绑定的工具任务也落到这一级；无父会话的 RPC 创建面同样兜底。
         if let Some(id) = task.parent_session_id.as_deref() {
             let session = self.rt.store.get_session(id).unwrap_or_else(|e| {
                 eprintln!("父会话 {id} 读取失败，跳过会话模型档: {e}");

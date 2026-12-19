@@ -20,7 +20,7 @@
 | U5 | 面向 8–16 GB 内存设备，支持多个 agent 并发与并行协作 | 2026-11-06 |
 | U6 | UI 内存占用计入整体考量 | 2026-11-06 |
 | U7 | **goose 仅作只读源码参考**，不建立 fork、不整棵复用；内核与视图自研 | 2026-11-07 晚 |
-| U8 | **做原生 GUI，不做浏览器**；目标仅当前 Windows 系统，**不考虑 WSL2**（Windows 部分 2026-11-25 按 U16 暂缓，原生 GUI 与非 WSL2 仍有效） | 2026-11-07 晚 |
+| U8 | **做原生 GUI，不以浏览器 / WebView 作为应用壳**（原表述「不做浏览器」；原生壳内的内置浏览器内容页不在此限，见 [ADR 0003 D2 口径澄清](decisions/0003-native-gui-and-reference-only.md)）；目标仅当前 Windows 系统，**不考虑 WSL2**（Windows 部分 2026-11-25 按 U16 暂缓，原生 GUI 与非 WSL2 仍有效） | 2026-11-07 晚 |
 | U9 | **启用 OS 级沙箱**，爆炸半径必须落到 OS 级隔离，不停留在进程内约定级（2026-11-25 按 U16 暂时后置，**不撤销**） | 2026-11-07 晚 |
 | U10 | **默认写入权限收敛到当前会话目录**；每个会话拥有一个临时 session 目录，用于探查文件、测试文件等临时产物 | 2026-11-08 凌晨 |
 | U11 | 允许写其他目录，但**不得写其他会话的目录**；用文件级锁或等效机制保证不与其他 agent 并行冲突 | 2026-11-08 凌晨 |
@@ -34,6 +34,7 @@
 | U19 | **采纳 R13–R14 建议**：插件 P1–P7 按边界文档执行（内核不可插拔、抽屉收敛、先 L0、暂不 WASM、不允许覆盖、链路横切、定时归编排）；不保留 Ratatui，改为增强 CLI | 2026-11-25 |
 | U20 | **采纳 R3 待办建议**：审计只追加不设保留期（256 MB / 1 GB 告警导出）；不引入应用层加密，改 0700/0600 + keyring + OS 磁盘加密；备份保留同版本最近 2 份；v5 = `settings` + Spec 链路，并先接审计写入 | 2026-11-25 |
 | U21 | **采纳 R15 建议**：hash 链导出时计算；`flate2` 流式 gzip + manifest；内核只读连接 RPC + CLI `audit status/export/verify`；告警走 `audit/alert` 与状态栏，24h 去重、不阻断 | 2026-11-25 |
+| U22 | 知识按需求和问题组织成树，持续吸收调研、代码、资料和用户纠正。人和模型默认看到各节点的当前结果，需要时再上溯历史。工程待决项见 [ADR 0024](decisions/0024-knowledge-current-tree.md) | 2026-12-15 |
 
 > **撤销记录**：原 U2「建立独立 fork」来自已被删除的继承材料转述，缺少用户原始裁定证据，且其「已落地」依据的本机仓库并不存在，已按 [ADR 0003](decisions/0003-native-gui-and-reference-only.md) 撤销；编号不再复用。
 >
@@ -57,7 +58,7 @@
 | 目标平台 | Ubuntu 26.04 与 Windows x64 MSVC 原生构建；macOS 为后续阶段，见 ADR 0023 D9 |
 | 计算分布 | 调度、工具、工作区与账本在本机；通过兼容端点调用独立推理服务 |
 | 状态 | 内核掌管业务事实；视图持快照、游标与界面偏好，不持有批准权 |
-| 视图形态 | **原生 GUI（GPUI + GPUI Kit 为当前技术选型，[ADR 0005](decisions/0005-ui-framework-gpui-kit.md)）**，不做浏览器 / WebView |
+| 视图形态 | **原生 GUI（GPUI + GPUI Kit 为当前技术选型，[ADR 0005](decisions/0005-ui-framework-gpui-kit.md)）**；应用壳不以浏览器 / WebView 承载。原生壳内可提供内置浏览器内容页，其引擎、隔离与授权已由 [ADR 0036](decisions/0036-embedded-browser-content-page.md) 裁定（CEF 离屏渲染；默认公网 HTTPS 只读；下载默认拒绝；Agent 打开页面无需授权、仅记审计，读取逐次授权、不支持操作），探针通过前未实现（[ADR 0003 D2 口径澄清](decisions/0003-native-gui-and-reference-only.md)、开发指南 O22） |
 | **能力扩展** | 插件 / Skill / Spec 为声明式文本资产（插件与 Skill 可含脚本，执行仍需授权），MCP 为独立进程；文本资产可读可改，但保存仍走内核写意图与审计；不把声明当授权 |
 | **写入面** | **默认仅当前会话目录；跨会话目录禁写；共享路径由 L1 写意图仲裁；删除默认软删除 + 回收区** |
 | **资产生命周期** | 会话结束迁入冷归档、**默认全留**；被引用或显式保留升级为成果；仅三重条件满足才逐级淘汰 |
@@ -73,7 +74,7 @@
 |---|---|---|
 | 会话与任务 | 会话装配、模型切换、编排内 DAG 与定时、待办干预、验收和归档 | [开发指南](requirements/development-guide.md) |
 | 行业与项目 | 浏览行业包与修订，预览项目、进入工作区、改绑三种意图分开 | [V2-10](requirements/ui-v2-contract.md) |
-| 知识与 Spec | 项目 Spec、源文档、真值裁决、证据来源与只读快照分开管理 | [ADR 0021](decisions/0021-knowledge-verdict-w1.md) |
+| 知识与 Spec | 人和模型共读当前知识树，按需追溯证据和历史。独立管理项目 Spec、源文档、真值裁决与只读快照 | [W1 裁决](decisions/0021-knowledge-verdict-w1.md) · [当前知识树](decisions/0024-knowledge-current-tree.md) |
 | 权限与安全 | 路径授权根、动作前复检、写前批准、审计、OS 级沙箱（目标，尚未启用） | [security.md](security.md) |
 | **会话资产** | 会话目录、写入仲裁、**冷归档（默认不删）**、成果升级、资产清单、改动透明与可回滚 | [ADR 0004](decisions/0004-session-workspace-and-asset-governance.md) |
 | **能力扩展** | 插件扩展点、Skill 指令包与严格执行、Spec 实施上下文、MCP 工具接入；四类能力的文本资产可查看与修改 | [ADR 0011](decisions/0011-skill-spec-plugin-scope.md) · [ADR 0010](decisions/0010-mcp-client-integration.md) |
@@ -90,7 +91,7 @@
 - 未经授权、不可审计的技能路由与脚本执行；Skill / 插件文本可读不等于代码可信。
 - 文本编辑绕过写意图、跨会话禁写与审计；把 manifest 的权限声明等同于已授权。
 - 把 MCP 跨宿主通用性作为版本主目标；MCP 仅是内核可选的工具接入方式之一。
-- **浏览器视图、WebView 渲染、Electron / Tauri / Wails 桌面壳**。
+- **以浏览器 / WebView 作为应用壳或 UI 框架**：浏览器视图形态、Electron / Tauri / Wails 桌面壳。原生壳内的内置浏览器内容页不属于此项（引擎、隔离与授权已由 [ADR 0036](decisions/0036-embedded-browser-content-page.md) 裁定：CEF 离屏渲染，默认公网 HTTPS 只读，下载默认拒绝，Agent 打开页面无需授权、仅记审计，读取逐次授权、不支持操作）。
 - **WSL2 开发环境；上游 goose 的 WSL2/Hermit 构建流程、Electron 桌面与文档站。**
 - 不以 Windows 结果代替 Linux 验收，反之亦然；不承诺已交付 macOS、跨平台安装器或 OS 级隔离。
 - **fork 整棵上游 goose**、上游本地推理组件、上游贡献者治理材料及其指令文件。

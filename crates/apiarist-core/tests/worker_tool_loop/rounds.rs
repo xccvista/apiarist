@@ -61,6 +61,47 @@ async fn worker_round_budget_follows_card_scale() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 非 JSON 纯文本描述按字符数给额度：2003 字符 → 8 + 2003/200(10) = 18 轮，
+/// 10 个工具轮 + 收尾轮全部执行（不再被旧的纯文本基线 8 轮掐死）。
+#[tokio::test]
+async fn worker_plain_text_description_scales_round_budget() {
+    let description = format!("任务说明：{}", "步".repeat(2_000));
+    let mut script: Vec<String> = (0..10)
+        .map(|i| {
+            tool_round(
+                &format!("call_{i}"),
+                "read_file",
+                json!({ "path": format!("p{i}.txt") }),
+            )
+        })
+        .collect();
+    script.push(text_round("交付完成。"));
+    let (store, provider, dir) = setup(script).await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+    let mut task = task_row();
+    task.description = Some(description);
+
+    let out = worker
+        .execute(
+            &task,
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect("纯文本长描述应按字符数获得足够轮次");
+    assert_eq!(out.result.status, "succeeded", "预算 18 应覆盖 10 工具轮");
+    assert_eq!(
+        provider.requests.lock().unwrap().len(),
+        11,
+        "不应在基线 8 轮提前停轮"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 无卡 JSON 的任务（description=None）仍按基线 8 停：第 9 次模型调用不会发出，
 /// 任务以「轮次预算耗尽」报错——自适应不改变无卡任务的既有行为。
 #[tokio::test]

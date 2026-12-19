@@ -1,11 +1,13 @@
 # 10 业务全流程
 
+当前知识投影的目标流程见[分册 18 §3–4](18-knowledge-current-tree.md)。接入首轮、续聊、压缩与重连时，分别核对绑定的问题、当前有效依据和实际发送内容。以下历史时序只用于定位既有行为。
+
 > **技术参考 · 按编写时点阅读**。本篇 FACT、表结构、默认值、旧编号与缺口不自动延续。校对依据：开发指南 §6。回到[分册索引](README.md)或[现行指南](../../requirements/development-guide.md)。
 
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（流程步骤、落库点、停止原因、错误分支取自 2026-11-26 源码）；`TARGET` / `OPEN` 分项标注 |
-| 代码锚点 | [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [state.rs](/crates/apiarist-core/src/state.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [tools/](/crates/apiarist-core/src/tools/) · [models.rs](/crates/apiarist-core/src/models.rs) · [client.rs](/crates/apiarist-core/src/client.rs) |
+| 代码锚点 | [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [tools/](/crates/apiarist-core/src/tools/) · [models.rs](/crates/apiarist-core/src/models.rs) · [client/mod.rs](../../../crates/apiarist-core/src/client/mod.rs) |
 | 本文范围 | 新建会话、首轮对话与工具授权、改模型、删除、取消/插话、压缩/清空、错误恢复的端到端动线 |
 | 不在本文 | 单步协议字段（03）、轮次状态机实现（04）、存储细节（05）、授权判定（06）、工具契约（07） |
 

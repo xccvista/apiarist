@@ -36,4 +36,4 @@ pub use ensure::ensure_kernel;
 pub use event::{EventClient, KernelEvent};
 pub use guard::KernelGuard;
 pub use kernel::KernelClient;
-pub use rpc::Client;
+pub use rpc::{Client, TransportError};

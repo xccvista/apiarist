@@ -1,4 +1,6 @@
 ---
+
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
 doc: manual
 kind: research
 topic: ai/意图识别/模型规模
@@ -62,7 +64,7 @@ status: draft
 从 `plans/evidence/2026-11-11-model-governance-probe.json` 的 `meta` 与 146 条记录直接回读（FACT）：
 
 ```text
-model=radiance  endpoint=http://172.20.1.58:8000/v1/chat/completions
+model=radiance  endpoint=http://model.invalid/v1/chat/completions
 n_ctx=262144   temperature=0  max_tokens=2048  concurrency=5
 totalCalls=146 elapsedSeconds=756.3
 finish: stop=142, tool_calls=3, length=1

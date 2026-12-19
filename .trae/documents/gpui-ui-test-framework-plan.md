@@ -24,7 +24,7 @@ apiarist 的界面是 GPUI 原生渲染，不是 Web/Electron，Playwright/Selen
 | 现状 | 证据强度 | 可持续吗 |
 |---|---|---|
 | 人工点一遍 + 截图 | 最高，但不可重放 | 否 |
-| Windows Python/ctypes 像素注入（[drive-view.py](/scripts/drive-view.py)、[verify-view-copy.py](/scripts/verify-view-copy.py)） | 真窗口真操作 | 否——坐标靠像素游程反推，改一个 padding 就全红，且绑死 Win32 |
+| Windows Python/ctypes 像素注入（`/scripts/drive-view.py`（历史文件，未随附）、[verify-view-copy.py](/scripts/verify-view-copy.py)） | 真窗口真操作 | 否——坐标靠像素游程反推，改一个 padding 就全红，且绑死 Win32 |
 | 无头 `#[gpui::test]`（13 个用例 / 3 文件） | 渲染的是真元素 | 是，但覆盖面只有 rail + 占位页 + 输入框 IME |
 | `verify-*.mjs` | 内核协议层，**完全不碰界面** | 是，但与 UI 无关 |
 
@@ -161,7 +161,7 @@ pub(crate) const COMPOSER_SEND: &str = "composer-send";
 
 ## 5. 不做什么
 
-- **不迁移 Windows 像素注入驱动**（[drive-view.py](/scripts/drive-view.py)、[shoot-view.py](/scripts/shoot-view.py)、[verify-view-copy.py](/scripts/verify-view-copy.py)）。它们是坐标反推、绑死 Win32 的一次性取证工具，用 L1 逐步取代，不投钱改造。
+- **不迁移 Windows 像素注入驱动**（`/scripts/drive-view.py`（历史文件，未随附）、`/scripts/shoot-view.py`（历史文件，未随附）、[verify-view-copy.py](/scripts/verify-view-copy.py)）。它们是坐标反推、绑死 Win32 的一次性取证工具，用 L1 逐步取代，不投钱改造。
 - **不引入 `gpui-kit/test-support`**，不为 `ElementSnapshot` 动 Cargo.lock 里的依赖版本（taffy 冲突实测成立）。
 - **不做全量像素 golden。**
 - **不把 mutter / pipewire 拉进 pre-commit。**

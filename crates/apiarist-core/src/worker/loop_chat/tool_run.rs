@@ -47,11 +47,14 @@ pub(super) async fn completion_evidence(scope: &ScopeRow, dir: &Path) -> Vec<Val
     }
 }
 
-/// 交付目录实际产物清单（文件名、字节数、正文前 1500 字符）。
+/// 交付目录实际产物清单（文件名、字节数、正文前 [`DELIVERED_HEAD_CHARS`] 字符）。
 ///
 /// 核对器需要「文件真的写了吗、写得对不对」的客观证据：只凭 worker 正文自述
-/// 会被谎报骗过；摘录太短则看不出实现与自检用例。1500 字符覆盖常见单文件工具模块
-/// 的开头实现，配合 verify 侧的每产物 8K 上限不会撑爆上下文。
+/// 会被谎报骗过；摘录太短则看不出实现与自检用例。实测交付完整源码文件时改动常在
+/// 文件中后段，1500 字符只能看到文件头（qwen3.8-27b 两卡交付正确文件仍被核对器
+/// 以「仅见开头」误判 failed）；提高到 10000 字符以覆盖常见单文件交付。
+const DELIVERED_HEAD_CHARS: usize = 10_000;
+
 pub(super) fn delivered_files(dir: &std::path::Path) -> Vec<serde_json::Value> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -64,7 +67,7 @@ pub(super) fn delivered_files(dir: &std::path::Path) -> Vec<serde_json::Value> {
         }
         let Ok(meta) = e.metadata() else { continue };
         let head: String = std::fs::read_to_string(&p)
-            .map(|s| s.chars().take(1_500).collect())
+            .map(|s| s.chars().take(DELIVERED_HEAD_CHARS).collect())
             .unwrap_or_default();
         out.push(serde_json::json!({
             "name": e.file_name().to_string_lossy(),

@@ -274,3 +274,24 @@ fn task_create_rpc_kind_and_command_are_accepted() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// T-HUMAN-MODEL 回归：kind=human 的 tasks[].model 必须原样落库。
+#[test]
+#[rustfmt::skip]
+fn human_task_keeps_explicit_model() {
+    let (store, dir) = temp_store();
+    let scope = store.create_scope(scope_input("human model 透传", 3)).expect("建 scope");
+    let specs = parse_task_specs(&json!({
+        "tasks": [{"title": "确认", "kind": "human", "model": "qwen-test",
+            "ask": {"question": "继续?", "options": ["继续"],
+                "branches": {"继续": [{"title": "下一步"}]}}}]
+    }))
+    .expect("解析 human 任务");
+    let ask = specs[0].ask.as_ref().expect("human 必带 ask");
+    let task = store
+        .create_human_task_with_model(&scope.id, &specs[0].title, specs[0].model.as_deref(), None, ask)
+        .expect("建 human 决策节点");
+    assert_eq!(task.model.as_deref(), Some("qwen-test"), "tasks[].model 应原样落库");
+    assert_eq!(task.kind, "human");
+    let _ = std::fs::remove_dir_all(&dir);
+}

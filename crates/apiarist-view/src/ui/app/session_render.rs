@@ -69,6 +69,7 @@ impl ApiaristView {
         (m_idx as u64) * 2, cx, )) .child( div().flex().flex_row().justify_end().pt_1().child( div() .id(format!("copy-reasoning-{}", m.key)) .debug_selector(|| format!("copy-reasoning-{}", m.key)) .px_2() .py_1() .rounded_md() .cursor_pointer() .text_xs() .text_color(rgb(MUTED)) .on_click(move |_, _, cx| { AppContext::update_entity( cx, &rs_copy_view, |this, cx| { this.copy_to_clipboard(rs_text.clone(), cx); }, ); }) .child("复制思考过程"), ), ), ); } } } // 11 类消息卡：plan/tool/approval/skill/spec/dispatch/verify/summary/system 各走专用渲染，
         // 其余 role 仍是普通气泡。正文编号在思考块之后。
         col = col.child(self.render_message_card(&view, m, (m_idx as u64) * 2 + 1, cx));
+        if let Some(control) = self.source_mark(view.clone(), m) { col = col.child(control); }
         // 整条复制：给原文（tool 消息界面上是 800 字预览，复制给的是全文）
         if !m.raw_content.trim().is_empty() { let copy_view = view.clone(); let copy_text = m.raw_content.clone(); col = col.child( div() .id(format!("copy-msg-{}", m.key)) .debug_selector(|| format!("copy-msg-{}", m.key)) .px_2() .py_1() .rounded_md() .cursor_pointer() .text_xs() .text_color(rgb(MUTED)) .on_click(move |_, _, cx| { AppContext::update_entity(cx, &copy_view, |this, cx| { this.copy_to_clipboard(copy_text.clone(), cx); }); }) .child("复制"), ); } let msg_selector = format!("{}{}", sel::MSG_PREFIX, m.key); let row = div().flex().flex_row().w_full(); bubbles.push( (if is_user { row.justify_end() } else { row }) .child(col.debug_selector(move || msg_selector.clone())) .into_any(), ); } self.messages = messages;
         (selected_chars, bubbles)
@@ -181,7 +182,16 @@ impl ApiaristView {
     pub(crate) fn render_sessions(&mut self, view: &Entity<Self>, cx: &mut Context<Self>) -> AnyElement {
         let view = view.clone();
         let doc_tabs_bar = self.render_sessions_doc_pane(&view, cx);
-        let left = self.render_sessions_sidebar(&view, cx);
+        let folded = if shell::auto_fold_sessions(self.viewport_w) {
+            !self.overlay.narrow_sessions_open
+        } else {
+            self.overlay.sess_col_collapsed
+        };
+        let left = if folded {
+            Self::side_reopen_bar(&view, true, "apiarist-sess-col-expand", "»", "显示会话列表", Self::toggle_session_column)
+        } else {
+            self.render_sessions_sidebar(&view, cx)
+        };
         let (selected_chars, mut bubbles) = self.render_sessions_messages(&view, cx);
         self.render_sessions_stream(&view, cx, &mut bubbles);
         let (input, selection_bar) = self.render_sessions_input(&view, selected_chars);
@@ -192,6 +202,6 @@ impl ApiaristView {
         // `.id()` 让消息区可滚动；track_scroll 供自动滚底
         .id("apiarist-message-scroll") .debug_selector(|| "apiarist-message-scroll".to_string()) .track_scroll(&self.msg_scroll) .track_focus(&self.copy_focus) .flex() .flex_col() .flex_1() .min_h(px(0.)) .gap_3() .p_4() .overflow_y_scroll() .children(match self.session_tab.as_str() { "changes" => self.render_changes_list(&view), "logs" => self.render_logs_list(), _ => bubbles, }), ) .child(selection_bar) .child(input)
         // 选区探针：必须排在消息区**之后**，才能读到本帧刚画完的投影。
-        .child(SelectionProbe { state: self.selection.clone(), view: cx.weak_entity(), }); let mut row = div() .flex() .flex_row() .flex_1() .min_w(px(0.)) .min_h(px(0.)) .overflow_hidden() .child(if self.overlay.sess_col_collapsed { Self::side_reopen_bar(&view, true, "apiarist-sess-col-expand", "»", "显示会话列表", Self::toggle_session_column) } else { left }) .child(right); if self.inspector_visible() { row = row.child(self.render_inspector(&view)); } else if self.overlay.insp_collapsed { row = row.child(Self::side_reopen_bar(&view, false, "apiarist-insp-expand", "«", "显示检查器", Self::toggle_inspector_panel)); } row.into_any()
+        .child(SelectionProbe { state: self.selection.clone(), view: cx.weak_entity(), }); let mut row = div() .flex() .flex_row() .flex_1() .min_w(px(0.)) .min_h(px(0.)) .overflow_hidden() .child(left) .child(right); if self.inspector_visible() { row = row.child(self.render_inspector(&view)); } else if self.overlay.insp_collapsed && shell::inspector_visible_at(self.viewport_w) { row = row.child(Self::side_reopen_bar(&view, false, "apiarist-insp-expand", "«", "显示检查器", Self::toggle_inspector_panel)); } row.into_any()
     }
 }

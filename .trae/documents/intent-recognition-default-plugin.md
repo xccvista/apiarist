@@ -2,7 +2,7 @@
 
 ## Context
 
-当前 `run_prompt` 对用户输入是**零处理透传**：系统提示词只有一句（[context.rs#L15-16](/crates/apiarist-core/src/context.rs#L15-L16)），没有任何意图判定、边界界定或澄清通道。项目内已有厚实的意图识别调研（[intent-recognition-mcp-research.md](/plugins/hamburger/doc/intent-recognition-mcp-research.md)、5W2H 意图推导、大小模型 A/B 盲测物料），但**一行都没接进内核**。
+当前 `run_prompt` 对用户输入是**零处理透传**：系统提示词只有一句（[context.rs#L15-16](/crates/apiarist-core/src/context.rs#L15-L16)），没有任何意图判定、边界界定或澄清通道。项目内已有厚实的意图识别调研（[intent-recognition-mcp-research.md](../../industry/hamburger/doc/intent-recognition-mcp-research.md)、5W2H 意图推导、大小模型 A/B 盲测物料），但**一行都没接进内核**。
 
 目标：把「先用当前会话模型自主做一次意图识别，再把结论注入主轮上下文」做成第一方能力，**默认开启**、**可查看可关闭**、**失败不阻断**。
 
@@ -60,7 +60,7 @@ pub(crate) async fn compose_turn_system(
 
 `IntentOutcome` 字段全部私有，对外**只**暴露 `as_context_note() -> Option<String>`。这样后续谁想拿 `intent` 去裁工具子集或改授权，编译期就断掉 —— 「不参与判定」不能只靠文档。
 
-注入格式（接在 [prompt.rs#L200-206](/crates/apiarist-core/src/endpoint/prompt.rs#L200-L206) 现有拼装链末端，不落库、不进 `runs`）：
+注入格式（接在 `prompt.rs#L200-206`（旧稿；[模块入口](../../crates/apiarist-core/src/endpoint/prompt/mod.rs)） 现有拼装链末端，不落库、不进 `runs`）：
 
 ```
 【本轮意图判定（仅参考，不作为授权或工具选择依据）】
@@ -75,15 +75,15 @@ coding-task（置信 0.83）：用户要求实现具体改动，需先定位现�
 
 `capability/intent.rs` 里 `ensure_intent_capability(store)`（或直接在 `endpoint/intent.rs`），逐条仿 [builtin_skill.rs#L87-113](/crates/apiarist-core/src/capability/builtin_skill.rs#L87-L113)：register + `set_capability_enabled(.., true)`，注册**幂等**。
 
-字段取值受 CHECK 约束（[schema_migrations_v11_v16.rs#L87-L111](/crates/apiarist-core/src/state/schema_migrations_v11_v16.rs#L87-L111)）：`kind='plugin'`（**不能是 `skill`**，否则白挂一个斜杠命令）、`scope='builtin'`、`source='builtin'`、`enabled=1`。调用点接在 [server.rs#L101](/crates/apiarist-core/src/server.rs#L101) `ensure_orch_capability` 旁。
+字段取值受 CHECK 约束（[schema_migrations_v11_v16.rs#L87-L111](/crates/apiarist-core/src/state/schema_migrations_v11_v16.rs#L87-L111)）：`kind='plugin'`（**不能是 `skill`**，否则白挂一个斜杠命令）、`scope='builtin'`、`source='builtin'`、`enabled=1`。调用点接在 `server.rs#L101`（旧稿；[模块入口](../../crates/apiarist-core/src/server/mod.rs)） `ensure_orch_capability` 旁。
 
 ### 5. `prompt.rs` 腾行（硬约束）
 
-[prompt.rs](/crates/apiarist-core/src/endpoint/prompt.rs) 现在 **299 行**，门禁 `<300` 等于零余量。把 L200-206 的 system 拼装连同意图调用整体抽进 `compose_turn_system`，`prompt.rs` 净剩约 293 行。
+`prompt.rs`（旧稿；[模块入口](../../crates/apiarist-core/src/endpoint/prompt/mod.rs)） 现在 **299 行**，门禁 `<300` 等于零余量。把 L200-206 的 system 拼装连同意图调用整体抽进 `compose_turn_system`，`prompt.rs` 净剩约 293 行。
 
 ### 6. 可见 / 可关入口（全部复用既有，不新增 RPC）
 
-- 开关：`capability/list` / `capability/get` / `capability/enable`（[dispatch/capability.rs](/crates/apiarist-core/src/dispatch/capability.rs)）+ 能力中心页，均已存在。
+- 开关：`capability/list` / `capability/get` / `capability/enable`（[dispatch/capability.rs](../../crates/apiarist-core/src/endpoint/dispatch/capability.rs)）+ 能力中心页，均已存在。
 - 投影：`record_system_note(kind="system")` 落一条「意图：X（置信 0.83）｜理由…」。⚠️ **禁用 `kind="plan"`** —— [sessions_plan.rs#L1-6](/crates/apiarist-core/src/state/sessions_plan.rs#L1-L6) 说明 plan 卡由读路径投影、不占消息表，写它会盖掉任务卡。
 - 审计：新增 action `intent.recognize`（追加式，不改既有 schema）。
 - 一期**不**往 `apiarist.toml` 加配置项（无对应 config RPC，纯增构建面）。
@@ -104,7 +104,7 @@ coding-task（置信 0.83）：用户要求实现具体改动，需先定位现�
 - **等值回归**：`compose_turn_system(intent 关闭态)` 输出与原 `prompt.rs` L200-206 **逐字节相等**（防止抽行顺手改变行为）
 - `ensure_intent_capability` 幂等，且二次调用后 `enabled` 仍为 1
 
-假 `mpsc` 流（照 [prompt_round_tests.rs#L12-L37](/crates/apiarist-core/src/endpoint/prompt_round_tests.rs#L12-L37) 的 `run_round` 基座）：
+假 `mpsc` 流（照 `/crates/apiarist-core/src/endpoint/prompt_round_tests.rs`（历史文件，未随附） 的 `run_round` 基座）：
 - 超时 / 流内 `Err` / 空文本 / `Done` 前截断 → 全部降级 `None`
 - **取消生效**：置 `cancel_rx=true` 后必须在超时前返回（专测取消黑洞）
 - **判定不受影响**：同一输入下 intent 开/关两条路径，喂给模型的 `tools` 数组与工具调用行为完全一致

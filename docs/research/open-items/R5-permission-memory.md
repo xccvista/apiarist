@@ -10,14 +10,14 @@
 
 | 项 | 现状 | 位置 |
 |---|---|---|
-| 存储位置 | `Broker.grants: Mutex<HashMap<session_id, Grants>>`，**纯进程内** | [permission.rs:95-98](/crates/apiarist-core/src/permission.rs#L95-L98) |
-| 凭证类型 | `PathPrefix(Vec<PathBuf>)` / `exec: bool` / `env: bool` / `mcp: HashSet<(server, tool)>` | [permission.rs:81-87](/crates/apiarist-core/src/permission.rs#L81-L87) |
-| 生效范围 | `covers()` 按会话判定；根路径不记忆 | [permission.rs:109-122](/crates/apiarist-core/src/permission.rs#L109-L122) |
-| 根路径豁免 | 盘符根 / UNC 共享根不写入记忆前缀 | [permission.rs:248-258](/crates/apiarist-core/src/permission.rs#L248-L258) |
-| 撤销 | 只有 `revoke_mcp(server)`，fs/exec/env 无撤销入口 | [permission.rs:126-131](/crates/apiarist-core/src/permission.rs#L126-L131) |
+| 存储位置 | `Broker.grants: Mutex<HashMap<session_id, Grants>>`，**纯进程内** | `permission.rs:95-98`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
+| 凭证类型 | `PathPrefix(Vec<PathBuf>)` / `exec: bool` / `env: bool` / `mcp: HashSet<(server, tool)>` | `permission.rs:81-87`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
+| 生效范围 | `covers()` 按会话判定；根路径不记忆 | `permission.rs:109-122`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
+| 根路径豁免 | 盘符根 / UNC 共享根不写入记忆前缀 | `permission.rs:248-258`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
+| 撤销 | 只有 `revoke_mcp(server)`，fs/exec/env 无撤销入口 | `permission.rs:126-131`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
 | 会话删除时清理 | **无**：`grants` 只增不减，随内核进程结束才消失 | 全局仅 18 处引用，无 remove |
-| 生命周期 | `Broker` 在 `run_server` 创建，生命 = 内核进程 | [server.rs:77](/crates/apiarist-core/src/server.rs#L77) |
-| 超时 | 300s 未回复按拒绝 | [permission.rs:180-207](/crates/apiarist-core/src/permission.rs#L180-L207) |
+| 生命周期 | `Broker` 在 `run_server` 创建，生命 = 内核进程 | `server.rs:77`（旧稿；[模块入口](../../../crates/apiarist-core/src/server/mod.rs)） |
+| 超时 | 300s 未回复按拒绝 | `permission.rs:180-207`（旧稿；[模块入口](../../../crates/apiarist-core/src/permission/mod.rs)） |
 
 > 两个直接结论：① 现状语义是「会话内有效、内核重启失效」，比「会话删除即失效」更宽——会话删了记忆还在，属于授权残留；② 没有任何查询 / 撤销 / 审计入口，用户看不到自己记过什么。
 

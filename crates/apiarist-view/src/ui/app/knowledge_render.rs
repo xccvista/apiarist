@@ -9,6 +9,7 @@ mod kn_legend;
 mod kn_overview;
 mod kn_pending;
 mod kn_provenance;
+mod kn_reader;
 mod kn_snapshot;
 mod kn_source;
 mod kn_spec;
@@ -42,6 +43,7 @@ impl ApiaristView {
             .child(tab_bar)
             .child(header)
             .child(self.project_scope_bar(&view, shell::View::Knowledge))
+            .child(self.render_reader(&view))
             .child(self.render_kn_status_bar())
             .child(self.render_kn_legend())
             .child(

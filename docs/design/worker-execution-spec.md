@@ -58,3 +58,12 @@ worker 的执行要求走 `EXEC_SYSTEM_BASE` 而不是内置 skill，因为它**
 ## 4. 与内核判定的关系
 
 提示词是**软约束**，内核另有三条硬判定（ADR 0020 D2）：空响应、停摆、循环输出。三者都不判「做得好不好」——内核只保证 worker 不会无限空转，交付质量由核对器与人工把关。
+
+## 5. 轮次预算、空正文收尾与核对输入（2026-12-19）
+
+- **轮次预算**（`worker/loop_chat/limits.rs::round_budget`）：
+  - JSON 对象卡：`min(500, 8 + files_allow 项数 + selfcheck 项数)`；
+  - 非 JSON 纯文本：`min(500, 8 + min(16, floor(chars / 200)))`，即每 200 字符加 1 轮，纯文本至多 24 轮，不足 200 字符仍为 8 轮；空白、JSON 非对象或字段类型不符回退 8 轮。
+  - `CONTRIBUTING` 允许把 `card.md` 文本直接放进非 JSON 描述，不再一律按 8 轮耗尽。
+- **空最终正文的收尾摘要**（`worker/loop_chat/mod.rs`）：交付文件已落盘、最终正文为空且 `last_stop != cancelled` 时，追加一条要求「不要调用工具、直接输出摘要与 CLAIM」的 user 消息，再运行至多 1 轮；该轮通过 `TurnPolicy.tools_enabled = false` 不向模型发送任何工具定义。续写成功则并入正文、usage 与 stop_reason；失败只记录 `warn` 并保留已交付文件，随后仍按空交付分类判定。
+- **核对输入与口径**（`worker/loop_chat/tool_run.rs`、`worker/verify_input.rs`、`worktree/commit.rs`、`worker/prompts.rs`）：`delivered_files` 每文件摘录前 10000 字符；`FILE_HEAD_BUDGET` 与 worktree `HEAD_CHARS` 同为 10000，避免长文件改动落在核对器盲区。核对器 system 提示明确：完成声明由内核从最终正文提取（优先 `CLAIM:` 行，缺失时取正文前 200 字符、换行折为空格），`model_output` 已剥离 `CLAIM:` 行；不得仅因缺少 `CLAIM:` 字样判 fail，也不得在正文摘录之外臆测未展示内容。

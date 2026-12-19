@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use crate::ui::*;
+use apiarist_core::logging::LogErr;
 
 impl ApiaristView {
     /// 字段级编辑：把 JSON Pointer 的值写入选中包的草稿。
@@ -191,14 +192,23 @@ impl ApiaristView {
             params["workingDir"] = json!(dir);
         }
         let client = self.client.clone();
+        let origin = self.active_project.clone();
+        let project_ticket = self.reader.project_request;
         cx.spawn(async move |this, cx| {
             let r = client.call("session/new", params).await;
             this.update(cx, |this, cx| {
+                if project_ticket != this.reader.project_request || this.active_project != origin {
+                    return;
+                }
                 match r {
                     Ok(v) => {
+                        if !project_id.is_empty() && this.active_project != project_id {
+                            this.enter_project(project_id, cx);
+                        }
                         if let Some(id) = v.get("sessionId").and_then(|v| v.as_str()) {
                             // 切到新会话前收好上一个会话正在生成的预览（#124）。
                             this.stash_active_stream();
+                            this.sess_list.awaiting_selection = false;
                             this.selected = Some(id.to_string());
                             this.messages.clear();
                             this.streaming = None;
@@ -206,10 +216,6 @@ impl ApiaristView {
                             this.gen_start = None;
                             this.modal = None;
                             this.touch_tab(id);
-                        }
-                        // 在弹窗里选了别的项目时，跟随到该项目，否则新会话不在当前项目列表里。
-                        if !project_id.is_empty() {
-                            this.active_project = project_id.clone();
                         }
                         this.status = match &label {
                             Some(name) => format!("将使用行业包 {name} 的当前修订 · 已新建会话"),
@@ -221,7 +227,7 @@ impl ApiaristView {
                 }
                 cx.notify();
             })
-            .ok();
+            .ignore_with_log("项目数据返回时窗口已关闭");
         })
         .detach();
     }

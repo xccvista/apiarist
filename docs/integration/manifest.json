@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_from": "cee4963-dirty",
+  "generated_from": "8a955e5-dirty",
   "generator": "scripts/gen_integration_manifest.py（rpc / skills 自动提取，其余静态段）",
   "connection": {
     "summary": "内核只暴露一条 loopback WebSocket 通道；CLI / GUI / 第三方共用同一套方法名。",
@@ -202,6 +202,21 @@
       "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
     },
     {
+      "method": "chain/source/decide",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/source/list",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/source/mark",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
       "method": "changeset/get",
       "domain": "changeset",
       "source": "crates/apiarist-core/src/endpoint/dispatch/changeset.rs"
@@ -367,6 +382,16 @@
       "source": "crates/apiarist-core/src/endpoint/dispatch/kernel.rs"
     },
     {
+      "method": "knowledge/binding/get",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
+      "method": "knowledge/binding/set",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
       "method": "knowledge/card/create",
       "domain": "knowledge",
       "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_card.rs"
@@ -380,6 +405,31 @@
       "method": "knowledge/pending/list",
       "domain": "knowledge",
       "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_card.rs"
+    },
+    {
+      "method": "knowledge/reader/change",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
+      "method": "knowledge/reader/get",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
+      "method": "knowledge/reader/publish",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
+      "method": "knowledge/scope/get",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
+    },
+    {
+      "method": "knowledge/scope/set",
+      "domain": "knowledge",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/knowledge_reader.rs"
     },
     {
       "method": "knowledge/snapshot/get",
@@ -670,6 +720,26 @@
       "method": "project/delete",
       "domain": "project",
       "source": "crates/apiarist-core/src/endpoint/dispatch/project_lifecycle.rs"
+    },
+    {
+      "method": "project/intake/confirm",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_intake.rs"
+    },
+    {
+      "method": "project/intake/retain",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_intake.rs"
+    },
+    {
+      "method": "project/intake/retract",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_intake.rs"
+    },
+    {
+      "method": "project/intake/status",
+      "domain": "project",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/project_intake.rs"
     },
     {
       "method": "project/list",
@@ -1094,18 +1164,122 @@
   },
   "skills": [
     {
+      "name": "apiarist-capabilities",
+      "description": "查询 apiarist 对外 Agent 服务的当前 callerId、已开启能力开关、策略上限、允许工具与被授权项目/知识授权名。当外部 Agent 首次连接 apiarist、需要调用 apiarist_capabilities、确认写权限或限流上限、判断某工具是否可用，或排查 POLICY_DENIED 前按需加载；不用于列出项目、查询模型或提交任务。",
+      "path": ".agents/skills/apiarist-capabilities/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-mcp.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-events",
+      "description": "使用 apiarist_events 按 seq 游标增量读取 apiarist 编排事件，并用 afterSeq/cursor/waitSeconds 做有界长等待与断点续拉。当需要调用 apiarist_events、跟踪工作流进度、恢复事件游标、处理 hasMore / payloadsOmitted / resyncRequired 或避免漏事件时按需加载；不用于获取终态声明和产物（用 apiarist-task-result）。",
+      "path": ".agents/skills/apiarist-events/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-knowledge-propose",
+      "description": "使用 apiarist_knowledge_propose 向 apiarist 提交知识草稿候选卡，等待本地用户裁定发布。当需要调用 apiarist_knowledge_propose、沉淀外部 Agent 结论、处理 requestId 幂等、CONFLICT、POLICY_DENIED 或判断候选是否已发布时按需加载；不用于查询知识投影或直接修改已发布结论/快照/裁决。",
+      "path": ".agents/skills/apiarist-knowledge-propose/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-knowledge-query",
+      "description": "使用 apiarist_knowledge_query 只读查询 apiarist 中策略允许节点的当前已发布知识投影（projectId/specId/state/nodes/sentences/gaps/maxBytes/truncated/returnedBytes）。当需要调用 apiarist_knowledge_query、读取项目 Spec 的授权知识、处理 KNOWLEDGE_UNAVAILABLE、nodeIds/maxBytes 限制或确认知识是否已撤回时按需加载；不用于提交知识候选或修改发布。",
+      "path": ".agents/skills/apiarist-knowledge-query/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-local-model-delegation",
+      "description": "本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-27b / qwen4-35b-a3b-iq8r）。当要把任务派给本地模型、调用 orch_create / orchestration/scope/create / 外部 Agent 的 apiarist_task_submit、做整单难度识别与角色模型选择、拆分任务卡与 DAG 波次、排查本地模型超时/漏约束/模型混用时按需加载。先过 S/M/L/X 与 G1–G7 闸门再派发；波次（DAG 同一级）只用同一模型、波次内可并发（radiance 支持 8 并发）、不同模型分波次串行；不用于远端大模型的一般问答。",
+      "path": ".agents/skills/apiarist-local-model-delegation/SKILL.md",
+      "refs": [
+        "docs/decisions/0022-model-pairing.md",
+        "docs/decisions/0033-local-model-delegation-routing-and-single-flight.md",
+        "docs/decisions/0035-local-model-fleet-wave-concurrency.md",
+        "docs/design/local-model-delegation-prompt.md",
+        "docs/design/orch-task-granularity-spec.md",
+        "docs/integration/README.md"
+      ]
+    },
+    {
+      "name": "apiarist-models",
+      "description": "查看外部 Agent 在 apiarist 中可见的模型端点、模型名、默认端点、本地标记与 localOnlyReady。当需要调用 apiarist_models、选择提交任务的 model、确认是否可传 localOnly:true、判断 MODEL_NOT_LOCAL / MODEL_NOT_FOUND，或把任务派给本地模型前按需加载；不用于提交任务或检查服务真实连通性。",
+      "path": ".agents/skills/apiarist-models/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-project-list",
+      "description": "列出外部 Agent 在 apiarist 中被策略授权的项目（id/名称/状态等公开字段）。当需要调用 apiarist_project_list、选择 projectId、确认某个项目是否接入 apiarist 授权范围，或排查 NOT_FOUND / 项目不可见时按需加载；不用于查询模型、提交任务或读取项目本地路径。",
+      "path": ".agents/skills/apiarist-project-list/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
       "name": "apiarist-rust-patterns",
       "description": "apiarist 仓 Rust 设计模式选型、模块重构与大文件拆分、反模式与安全红线防线。当要设计模块结构、选设计模式、拆大文件、重构代码、review Rust 实现方案时使用。红线与门禁仍以 AGENTS.md 和 rust-best-practices 为准，本 skill 不替代它们。",
-      "path": ".trae/skills/apiarist-rust-patterns/SKILL.md",
+      "path": ".agents/skills/apiarist-rust-patterns/SKILL.md",
       "refs": [
         "scripts/check_rs_lines.sh",
         "scripts/unwrap_scan.py"
       ]
     },
     {
+      "name": "apiarist-task-control",
+      "description": "使用 apiarist_task_control 对 apiarist 任务执行取消（cancel）或重试（retry），并处理 requestId 幂等、TASK_TERMINAL、TASK_NOT_RETRYABLE 与 localOnly 重新预检。当需要调用 apiarist_task_control、停止运行中的任务、重试失败/取消任务或排查控制错误时按需加载；不用于提交新任务或查询状态。",
+      "path": ".agents/skills/apiarist-task-control/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-task-result",
+      "description": "使用 apiarist_task_result 读取 apiarist 任务终态后的声明、证据与产物，并正确处理 terminal=false 与截断/省略标记。当需要调用 apiarist_task_result、按 workflowId 或 taskId 取结果、看到 truncated / results.omitted / note 或判断结果是否完整时按需加载；不用于轮询状态或读取事件流。",
+      "path": ".agents/skills/apiarist-task-result/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-task-status",
+      "description": "使用 apiarist_task_status 查询工作流或单任务的终态、verified、verdict、epoch、模型与人工等待状态。当需要调用 apiarist_task_status、判断任务是否完成、轮询状态、处理 waitingFor 人工介入或查看失败原因时按需加载；不用于读取大段结果/产物（用 apiarist-task-result）或拉取事件流（用 apiarist-events）。",
+      "path": ".agents/skills/apiarist-task-status/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
+      "name": "apiarist-task-submit",
+      "description": "通过 apiarist_task_submit 向 apiarist 幂等提交一组子任务/工作流。当需要调用 apiarist_task_submit、设计 tasks/deps/mode/concurrency/localOnly/knowledgeRef、处理 accepted 回执、requestId 重放、CONFLICT 或 MODEL_NOT_LOCAL 时按需加载；本地模型单模型波次派发还须加载 apiarist-local-model-delegation；不用于查询状态、取结果或控制任务。",
+      "path": ".agents/skills/apiarist-task-submit/SKILL.md",
+      "refs": [
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-usage.md"
+      ]
+    },
+    {
       "name": "apiarist-test-case-design",
       "description": "apiarist 仓的测试用例设计与自动化落地。当用户要求设计测试用例、评估某功能/界面是否符合 UI 设计、把设计比对固化为回归测试时使用。先出用例清单再落自动化，结论必须有证据。不用于写生产功能代码。",
-      "path": ".trae/skills/apiarist-test-case-design/SKILL.md",
+      "path": ".agents/skills/apiarist-test-case-design/SKILL.md",
       "refs": [
         "docs/design/session-tab-gap-checklist.md",
         "scripts/ui_test_inventory.sh"
@@ -1114,17 +1288,33 @@
     {
       "name": "apiarist-ui-automation",
       "description": "apiarist 仓 GPUI 界面的无头观测与点击模拟。用于 UI 测试、验证界面改动、复现交互缺陷、与设计稿比对布局。触发词包括 UI 测试、无头测试、场景脚本、selector、观测界面、模拟点击。不用于写生产功能代码。",
-      "path": ".trae/skills/apiarist-ui-automation/SKILL.md",
+      "path": ".agents/skills/apiarist-ui-automation/SKILL.md",
       "refs": [
         "crates/apiarist-view/src/ui/test_selectors.rs",
         "scripts/ui_test_inventory.sh"
       ]
     },
     {
-      "name": "apiarist-worktree-isolation",
-      "description": "apiarist 仓多 agent / 多任务卡并发执行时的 git worktree 隔离操作手册。当要并发派发任务卡、给一个任务开独立工作区、避免多个 agent 互相踩文件、合并任务分支回主线、回收槽位时使用。单卡串行派发不需要本 skill。",
-      "path": ".trae/skills/apiarist-worktree-isolation/SKILL.md",
+      "name": "apiarist-usage",
+      "description": "外部 Agent 通过 apiarist 的本地 MCP 工具或 CLI JSON 使用 apiarist 的项目、模型、任务编排与知识能力。当要调用 apiarist_capabilities / apiarist_task_submit / apiarist_task_status / apiarist_events / apiarist_task_result / apiarist_task_control / apiarist_knowledge_query / apiarist_knowledge_propose，或排查 POLICY_DENIED / MODEL_NOT_LOCAL / IDEMPOTENCY_IN_PROGRESS / 事件游标 / 人工等待时按需加载；不用于修改 apiarist 仓库本身（仓内开发看 AGENTS.md 与对应 skill），不用于远端大模型的一般问答。",
+      "path": ".agents/skills/apiarist-usage/SKILL.md",
       "refs": [
+        "docs/decisions/0032-external-agent-service.md",
+        "docs/design/agent-service-architecture.md",
+        "docs/design/agent-service-contract.md",
+        "docs/design/agent-service-mcp.md",
+        "docs/design/agent-service-usage.md",
+        "docs/handoff/agent-service/README.md",
+        "docs/handoff/agent-service/external-agent-prompt.md",
+        "docs/integration/README.md"
+      ]
+    },
+    {
+      "name": "apiarist-worktree-isolation",
+      "description": "apiarist 仓多 agent / 多任务卡并发执行时的 git 分支 + worktree 隔离操作手册。当要并发派发任务卡、给任务开独立分支与 worktree、把主线同步进任务分支、合并任务分支回主线、冲突回退、回收槽位或清理分支、判断 push/PR 归谁时使用。单卡串行且不写源码的调研不需要本 skill。",
+      "path": ".agents/skills/apiarist-worktree-isolation/SKILL.md",
+      "refs": [
+        "docs/decisions/0035-local-model-fleet-wave-concurrency.md",
         "docs/design/git-worktree-isolation-spec.md",
         "docs/design/session-tab-fix-plan-for-local-model.md",
         "docs/design/worktree-collab-spec.md",
@@ -1137,7 +1327,7 @@
     {
       "name": "context-tax-audit",
       "description": "上下文税盘点——清点一次请求里除用户消息外注入的全部内容（system prompt、环境信息、工具定义、逐轮上下文块与提醒），逐项检查必要性、频率、精度、位置与 prompt 缓存影响。用于审查 apiarist 请求装配、排查缓存命中率低、或要削减每轮开销时。改编来自 mcode-stack（MIT）。",
-      "path": ".trae/skills/context-tax-audit/SKILL.md",
+      "path": ".agents/skills/context-tax-audit/SKILL.md",
       "refs": [
         "scripts/efficiency_ledger.py"
       ]
@@ -1145,39 +1335,45 @@
     {
       "name": "design-review-visual",
       "description": "七维视觉质量走查与严重度分级（布局/字体/间距/颜色/层级/一致性/交互与窗口适配），含 squint 测试、暗色检查与语义 token 审计。用于界面质量审计、设计稿比对走查、样式或主题改动后复查；测试用例设计与回归固化见 apiarist-test-case-design。不用于写生产功能代码。",
-      "path": ".trae/skills/design-review-visual/SKILL.md",
+      "path": ".agents/skills/design-review-visual/SKILL.md",
       "refs": []
     },
     {
       "name": "evidence-first-review",
       "description": "证据优先审查——验收 agent 的完工声明时先读它实际跑过的证据再读总结，说出每项检查证明了什么、没证明什么，挖出它默默做掉的决策，并在接受之前试着证伪。用于 worker / 子代理 / 会话报告任务完成时、合并其改动或采信其分析之前。改编来自 mcode-stack（MIT）。",
-      "path": ".trae/skills/evidence-first-review/SKILL.md",
+      "path": ".agents/skills/evidence-first-review/SKILL.md",
       "refs": []
     },
     {
       "name": "independent-review",
       "description": "独立审查——让审查者带着干净上下文、像外部评审一样审代码改动。用于实现完成后、合并之前，或需要对一份 diff 做独立 / 第二意见审查时。改编来自 mcode-stack（MIT）。",
-      "path": ".trae/skills/independent-review/SKILL.md",
-      "refs": [
-        "scripts/local_review.py"
-      ]
+      "path": ".agents/skills/independent-review/SKILL.md",
+      "refs": []
     },
     {
       "name": "long-session-check",
       "description": "长会话检查——检查 agent 或工作会话如何处理长对话：工具结果清理、压缩、什么写进文件、何时开新会话、记忆如何分域。用于长会话开始忘记约束、多次压缩之后，或审查 agent 的压缩与记忆设计时。改编来自 mcode-stack（MIT）。",
-      "path": ".trae/skills/long-session-check/SKILL.md",
+      "path": ".agents/skills/long-session-check/SKILL.md",
       "refs": []
+    },
+    {
+      "name": "rust-best-practices",
+      "description": "apiarist Rust 新写、重构、审查前必读。覆盖所有权、错误处理、性能、测试、文档与本地模型派卡规则。",
+      "path": ".agents/skills/rust-best-practices/SKILL.md",
+      "refs": [
+        "docs/design/rust-test-authoring-spec.md"
+      ]
     },
     {
       "name": "subagent-split-check",
       "description": "子代理拆分判定——决定一块工作该派给子代理 / 编排 worker，还是留在主循环里做。用于派发任务卡之前、设计多 agent 编排结构时，或审计既有子代理集合要不要合并回来。改编来自 mcode-stack（MIT）。",
-      "path": ".trae/skills/subagent-split-check/SKILL.md",
+      "path": ".agents/skills/subagent-split-check/SKILL.md",
       "refs": []
     },
     {
       "name": "ui-visual-audit",
       "description": "怀疑论视觉 QA 审计纪律——只管验证声明前的二次全屏扫描，界面驱动与观测方法见 apiarist-ui-automation。主任务之外强制扫环境异常（遮挡、裁切、重叠、空白盒、低对比、占位数据等），输出带证据与 P1-P3 分级的审计结论块。在声称 UI 已验证、已修复或看起来没问题之前使用。不用于写生产功能代码。",
-      "path": ".trae/skills/ui-visual-audit/SKILL.md",
+      "path": ".agents/skills/ui-visual-audit/SKILL.md",
       "refs": []
     }
   ],
@@ -1218,9 +1414,19 @@
       "status": "DESIGN"
     },
     {
-      "path": "docs/design/apiarist-ui-v2.html",
-      "role": "交互原型，非产品实现",
+      "path": "docs/requirements/ui-v2.20.md",
+      "role": "V2.20 设计定稿与操作步骤",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/apiarist-ui-v2.20.html",
+      "role": "V2.20 离线交互稿",
       "status": "DEMO"
+    },
+    {
+      "path": "docs/requirements/ui-v2-handoff.md",
+      "role": "UI 与知识投影开发交接",
+      "status": "入口"
     },
     {
       "path": "docs/architecture.md",
@@ -1246,6 +1452,101 @@
       "path": "docs/decisions/0023-portable-portal-form.md",
       "role": "便携形态和分阶段平台",
       "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0024-knowledge-current-tree.md",
+      "role": "当前知识树目标与实施边界",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/decisions/0025-knowledge-identity.md",
+      "role": "问题身份、出处与采纳",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0026-knowledge-publication.md",
+      "role": "当前版发布与恢复",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0027-knowledge-visibility.md",
+      "role": "共享读取与模型可见范围",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0028-knowledge-sharing.md",
+      "role": "多 Spec 引用、拆并与导出",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/design/tech/18-knowledge-current-tree.md",
+      "role": "知识投影开发流程与回放验收",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/research/knowledge-k05-acceptance.md",
+      "role": "本机知识回读、采纳与发布 RPC",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-k06-acceptance.md",
+      "role": "会话知识授权 RPC 与出站复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-k07-acceptance.md",
+      "role": "编排知识授权 RPC 与多轮复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-k08-acceptance.md",
+      "role": "知识候选来源、会话授权与自动回放",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-k09-acceptance.md",
+      "role": "多 Spec 发布、引用与导出复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-native-acceptance.md",
+      "role": "原生知识工作流与授权复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-live-acceptance.md",
+      "role": "原生视图与真实内核联调",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-reshape-acceptance.md",
+      "role": "原生知识节点拆分与合并复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/knowledge-inbox-contract.md",
+      "role": "未归类候选基线与反例",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/requirement-sources-acceptance.md",
+      "role": "需求来源手动标记与关联复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/requirement-sources-native.md",
+      "role": "原生需求来源与失效回包复验",
+      "status": "实测"
+    },
+    {
+      "path": "docs/research/workbench-v2-baseline.md",
+      "role": "原生工作台切换与窄窗基线",
+      "status": "实测"
+    },
+    {
+      "path": "docs/design/tech/19-knowledge-k01.md",
+      "role": "知识投影兼容矩阵与迁移预演",
+      "status": "DESIGN"
     },
     {
       "path": "docs/design/tech/03-protocol-api.md",
@@ -1303,6 +1604,21 @@
       "status": "DESIGN"
     },
     {
+      "path": "docs/design/local-model-delegation-prompt.md",
+      "role": "本地模型社区发现与专项任务委派提示词（v2.2，DAG 波次并发）",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/decisions/0033-local-model-delegation-routing-and-single-flight.md",
+      "role": "本地双模型委派：角色绑定优先 / 内置 prompt / 推理闸门（D3/D4 由 ADR 0035 修订）",
+      "status": "裁定"
+    },
+    {
+      "path": "docs/decisions/0035-local-model-fleet-wave-concurrency.md",
+      "role": "本地模型 fleet 波次并发：每波单模型 / 同模型 8 并发 / 按网关模型互斥",
+      "status": "裁定"
+    },
+    {
       "path": "docs/design/rust-test-authoring-spec.md",
       "role": "Rust 测试编写规范（分层 / 命名 / 反模式）",
       "status": "DESIGN"
@@ -1311,6 +1627,66 @@
       "path": "docs/plugin-and-capability-boundary.md",
       "role": "插件 / Skill / MCP 能力边界设计稿",
       "status": "DESIGN"
+    },
+    {
+      "path": "docs/decisions/0032-external-agent-service.md",
+      "role": "对外 Agent 服务（本地 MCP stdio + machine-readable CLI）裁定",
+      "status": "提案"
+    },
+    {
+      "path": "docs/design/agent-service-architecture.md",
+      "role": "对外 Agent 服务架构、生命周期与安全边界",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/agent-service-contract.md",
+      "role": "对外 Agent 服务 10 工具、信封、错误码契约",
+      "status": "DESIGN"
+    },
+    {
+      "path": "docs/design/agent-service-mcp.md",
+      "role": "MCP stdio 接入与客户端配置",
+      "status": "入口"
+    },
+    {
+      "path": "docs/design/agent-service-usage.md",
+      "role": "外部 Agent 调用闭环与运行限制",
+      "status": "入口"
+    },
+    {
+      "path": "docs/design/agent-service-acceptance.md",
+      "role": "对外 Agent 服务实测验收与门禁记录",
+      "status": "实测"
+    },
+    {
+      "path": "docs/design/agent-service-test-cases.md",
+      "role": "对外 Agent 服务用例清单与符合性",
+      "status": "实测"
+    },
+    {
+      "path": "docs/design/agent-service-traceability.md",
+      "role": "对外 Agent 服务需求追踪",
+      "status": "基线"
+    },
+    {
+      "path": "docs/handoff/agent-service/README.md",
+      "role": "对外 Agent 服务交接包与验收清单",
+      "status": "入口"
+    },
+    {
+      "path": "docs/handoff/agent-service/external-agent-prompt.md",
+      "role": "外部 Agent 接入提示词（可直接投喂）",
+      "status": "入口"
+    },
+    {
+      "path": "docs/handoff/agent-service-review/README.md",
+      "role": "对外 Agent 服务独立复核交接包（基线/能力矩阵/追踪表）",
+      "status": "入口"
+    },
+    {
+      "path": "docs/research/agent-service-efficiency.md",
+      "role": "对外 Agent 服务成本与效率对照实测（需求 §14）",
+      "status": "实测"
     },
     {
       "path": "AGENTS.md",
@@ -1416,11 +1792,11 @@
     "endpoint_env": {
       "APIARIST_CARD_API": "OpenAI 兼容 chat/completions 端点",
       "APIARIST_CARD_MODEL": "私有服务返回的精确模型 ID，分工见 ADR 0022",
-      "APIARIST_CARD_MAX_TOKENS": "显式设为 32768（含思考）；不要依赖旧脚本的 32000 默认值"
+      "APIARIST_CARD_MAX_TOKENS": "默认 32768（含思考），显式设置也须为 32768"
     },
     "parallel_discipline": [
       "按冲突组分波调度：会改同一批文件的卡不在同一波派发，避免多文件编辑冲突",
-      "并发卡各自开独立 worktree（落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .trae/skills/apiarist-worktree-isolation/",
+      "并发卡各自开独立 worktree 与任务分支（分支 agent/<任务号>，worktree 落 <repo>/.worktrees/），操作手册见 docs/design/git-worktree-isolation-spec.md 与 .agents/skills/apiarist-worktree-isolation/",
       "执行 → 反审是串行接力：执行者与审查者必须是两个独立会话（默认不同模型），不得同会话自审",
       "共享 GPU 从并发 1 开始，不跨模型并发大批量；执行与反审分开",
       "按本批依赖图和写集分波，旧台账不是待派发命令"

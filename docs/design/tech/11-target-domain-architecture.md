@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `REQ` / `USER`（[需求文档](../../requirements/apiarist-requirements.md) §4、§7–§13 与 ADR 0011/0013/0014/0015/0016/0017 的裁定）+ `FACT`（schema v15：会话 / 模型 / 审计 / MCP、项目与编排账本、资产、知识投影（含未决裁定、深链、源文档写意图）、行业包、收件箱、能力账本、定时（含自动 tick 循环）、设置、授权记忆与客户端事件游标、待审批项 / 会话参数 / 草稿 / MCP pin 均已落库并有生产读写；能力运行时装配、命令 `effect`（写意图 / 工作流动作）与 8 段需求链路投影已落地；项目归档、导出脱敏、混沌回放已补；GPUI 插槽渲染、独立进程级上下文隔离与 OS 沙箱仍为 `TARGET`） |
-| 代码锚点 | [state.rs](/crates/apiarist-core/src/state.rs) · [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [assets.rs](/crates/apiarist-core/src/assets.rs) · [knowledge.rs](/crates/apiarist-core/src/knowledge.rs) · [orchestrator.rs](/crates/apiarist-core/src/orchestrator.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) · [mcp/](/crates/apiarist-core/src/mcp/) · [audit.rs](/crates/apiarist-core/src/audit.rs) |
+| 代码锚点 | [state/mod.rs](../../../crates/apiarist-core/src/state/mod.rs) · [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [assets/mod.rs](../../../crates/apiarist-core/src/assets/mod.rs) · [knowledge/mod.rs](../../../crates/apiarist-core/src/knowledge/mod.rs) · [orchestrator/mod.rs](../../../crates/apiarist-core/src/orchestrator/mod.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) · [mcp/](/crates/apiarist-core/src/mcp/) · [audit/mod.rs](../../../crates/apiarist-core/src/audit/mod.rs) |
 | 本文范围 | 目标域的对象、归属、现状差距、跨域不变量、落地顺序 |
 | 不在本文 | 具体交互（需求 §5–§13）、模式与代码落点（12）、NFR 与追溯（13） |
 

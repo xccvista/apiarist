@@ -10,8 +10,8 @@
 
 | 项 | 现状 | 位置 |
 |---|---|---|
-| 会话与消息 | 已落库，跨内核重启保留 | [state.rs:85-103](/crates/apiarist-core/src/state.rs#L85-L103) |
-| 会话状态 | `sessions.status` / `ended_at` 已有列 | [state.rs:85-94](/crates/apiarist-core/src/state.rs#L85-L94) |
+| 会话与消息 | 已落库，跨内核重启保留 | `state.rs:85-103`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
+| 会话状态 | `sessions.status` / `ended_at` 已有列 | `state.rs:85-94`（旧稿；[模块入口](../../../crates/apiarist-core/src/state/mod.rs)） |
 | 视图选中会话 | `selected: Option<String>`，**仅内存** | [main.rs:226](/crates/apiarist-view/src/main.rs#L226) |
 | 滚动位置 | `msg_scroll: ScrollHandle`，**仅内存** | [main.rs:248](/crates/apiarist-view/src/main.rs#L248) |
 | tab | 代码中**无 tab 模型**；需求要求多 tab | 需求 §5.5 |

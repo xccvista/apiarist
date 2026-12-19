@@ -1,18 +1,20 @@
 # 流式中断与超时验证
 
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
 日期：2026-11-25 · 环境：Ubuntu 26.04，`apiarist serve` + `apiarist chat` · 关联：[R2](../../open-items/R2-linux-runtime-port.md) · [端点联调](../2026-11-25-endpoint-integration/README.md)
 
 ## 场景与方法
 
 | # | 场景 | 触发方式 |
 |---|---|---|
-| S-1 | 用户停止（流式中途） | 真实端点 `172.20.1.58:8000` 流式输出期间执行 `apiarist session cancel` |
+| S-1 | 用户停止（流式中途） | 真实端点 `model.invalid` 流式输出期间执行 `apiarist session cancel` |
 | S-2 | 上游提前断流（无 `[DONE]`） | 本地 stub 发送 2 个 SSE chunk 后直接断开连接 |
 | S-3 | 上游 5xx | stub 返回 500 JSON |
 | S-4 | 上游流停滞（超时） | stub 发送 1 个 chunk 后 sleep，客户端 120s 总超时 |
 | S-5 | 无活跃轮时 cancel | 对已结束会话再次 `session cancel` |
 
-stub 见 [stub.py](stub.py)，端点配置见 [apiarist.toml](apiarist.toml)（`tool_profile = generic`，数据目录 `/tmp/r2-stub/data`）。
+stub 见 `stub.py`（历史文件，未随附），端点配置见 `apiarist.toml`（历史文件，未随附）（`tool_profile = generic`，数据目录 `/tmp/r2-stub/data`）。
 
 ## 结果
 

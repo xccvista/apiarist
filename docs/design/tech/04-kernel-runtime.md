@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档状态 | `FACT`（启动、连接、轮次、工具循环、取消、超时均取自 2026-11-25 源码） |
-| 代码锚点 | [server.rs](/crates/apiarist-core/src/server.rs) · [endpoint.rs](/crates/apiarist-core/src/endpoint.rs) · [provider.rs](/crates/apiarist-core/src/provider.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [permission.rs](/crates/apiarist-core/src/permission.rs) · [tools/mod.rs](/crates/apiarist-core/src/tools/mod.rs) |
+| 代码锚点 | [server/mod.rs](../../../crates/apiarist-core/src/server/mod.rs) · [endpoint/mod.rs](../../../crates/apiarist-core/src/endpoint/mod.rs) · [provider/mod.rs](../../../crates/apiarist-core/src/provider/mod.rs) · [context.rs](/crates/apiarist-core/src/context.rs) · [permission/mod.rs](../../../crates/apiarist-core/src/permission/mod.rs) · [tools/mod.rs](/crates/apiarist-core/src/tools/mod.rs) |
 | 本文范围 | 内核进程内部运行方式：生命周期、任务模型、轮次状态机、流式与工具循环、取消/超时/背压 |
 | 不在本文 | 线协议字段（03）、表结构（05）、授权判定（06）、工具语义（07）、视图（08） |
 
@@ -195,7 +195,7 @@ stateDiagram-v2
 - 同连接的 `session/cancel` 永远排在后面 → **停止失效**；
 - `permission/reply` 也无法送达 → **授权死锁**（等 300 s 超时）。
 
-因此 `session/prompt` 与 `session/new` 被特判 spawn（[endpoint.rs](/crates/apiarist-core/src/endpoint.rs#L169-L190)）。代价是同会话可以并发发起多个轮次（协议层不阻止），见 03 §9.3。
+因此 `session/prompt` 与 `session/new` 被特判 spawn（`endpoint.rs L169-L190`（旧稿；[模块入口](../../../crates/apiarist-core/src/endpoint/mod.rs)））。代价是同会话可以并发发起多个轮次（协议层不阻止），见 03 §9.3。
 
 ### 4.3 出站队列与背压
 
@@ -272,6 +272,8 @@ run_prompt 结束（正常/错误/取消）：
 ### 6.1 增量类型
 
 `provider::stream_chat` 在内部 spawn 一个解析任务（通道容量 64），向上游暴露 `Delta`：
+
+> **进程级 fleet 闸门（ADR 0035，修订 ADR 0033 D3）**：`provider::stream_checked` 在发 HTTP 请求前调用 `provider::inference_gate::acquire(base_url, &req.model)`，按 `base_url` 分组进入进程级模型波次闸门：同一网关任意时刻只允许一个 `active_model`，同模型最多 8 并发（`FLEET_MAX_CONCURRENCY = 8`，对应 radiance fleet 服务能力）；不同模型或第 9 条同模型请求异步排队，当前模型在途归零后才允许另一模型进入。permit 移入 SSE 解析任务持有到流结束/任务退出才释放。主会话与 worker 回合、单次补全/任务核对/窗口核对、意图识别/压缩等所有流式 chat completion 共用该闸门；`/props`（`tool_profile::detect`）与 `/models`（`provider::list_models`）元数据探测不经过闸门。排队发生在创建请求与 `UPSTREAM_TIMEOUT_SECS` 总超时之前，不计入上游 120 s。
 
 | 变体 | 字段 | 内核处理 |
 |---|---|---|
@@ -426,6 +428,7 @@ OpenAI 兼容协议要求每个 `tool_calls[i].id` 都有对应 `tool` 消息。
 | `Broker.pending` | `std::sync::Mutex<HashMap<..>>` | ask / reply | 否 |
 | `Broker.grants` | `std::sync::Mutex<HashMap<..>>` | covers / 写入 / revoke | 否 |
 | `McpRegistry` | `RwLock` + 每 slot `tokio::Mutex<Client>` | 定义快照、调用、reload | **是**（slot 客户端锁跨 `call_tool` await） |
+| `provider::inference_gate` | `OnceLock<Mutex<HashMap<base_url, Arc<FleetGate>>>>`（每网关 `active_model` + `in_flight` + `Notify`，同模型上限 8） | `stream_checked` 按 `base_url`/模型取 permit；permit 移入 SSE 解析任务持有 | **是**（有意跨整条流持有，属模型波次闸门：不同模型互斥、同模型最多 8 并发） |
 
 ### 10.2 已知风险
 
@@ -444,6 +447,7 @@ OpenAI 兼容协议要求每个 `tool_calls[i].id` 都有对应 `tool` 消息。
 
 - **不会**在持有 `std::sync::Mutex` 时 `await`：所有 `Store` / `Broker` / `App` 锁均为短临界区。
 - **会**在持有 `tokio::Mutex<McpClient>` 时 `await` 协议调用；但该锁只被 MCP 调用路径获取，不与 DB / Broker 锁嵌套，因此不构成环。
+- 推理 fleet permit 跨整条 SSE 流持有（含请求阶段重试等待）；它不嵌套 Store / Broker / MCP 锁，流任务退出即释放。排队等待不计入上游 120 s 超时，调用方若需上限须在更外层设超时。
 - `out_tx.send().await` 可能在任意路径上阻塞；它不持有任何锁。
 
 ---

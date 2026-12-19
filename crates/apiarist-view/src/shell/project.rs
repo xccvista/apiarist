@@ -31,7 +31,7 @@ pub(crate) fn project_pill(
         .flex()
         .items_center()
         .gap_1()
-        .flex_shrink_0()
+        .min_w(px(96.))
         .px_2()
         .py_1()
         .rounded_full()
@@ -49,6 +49,9 @@ pub(crate) fn project_pill(
         .child(
             div()
                 .text_xs()
+                .min_w(px(0.))
+                .whitespace_nowrap()
+                .text_ellipsis()
                 .text_color(rgb(TEXT))
                 .child(SharedString::from(label)),
         )

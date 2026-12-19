@@ -20,6 +20,7 @@ impl Store {
         let canonicalize =
             |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         let root = canonicalize(raw);
+        crate::project_dir::check_owner(&root, Some(id))?;
         let existing = self.get_project(id)?;
         anyhow::ensure!(existing.is_some(), "项目不存在: {id}");
         {

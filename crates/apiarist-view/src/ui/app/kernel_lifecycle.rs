@@ -47,6 +47,7 @@ impl ApiaristView {
             let r = client.call("kernel/shutdown", json!({})).await;
             this.update(cx, |this, cx| match r {
                 Ok(_) => {
+                    this.intake.reset();
                     this.connected = false;
                     this.status = "已请求内核优雅停机".to_string();
                     cx.notify();

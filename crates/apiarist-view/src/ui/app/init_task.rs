@@ -32,6 +32,11 @@ pub(crate) fn init_event_task(
                         this.overlay.kernel_restarting = false;
                         this.status = "已重连内核，正在恢复事件…".into();
                         cx.notify();
+                        if this.active_project.is_empty() {
+                            this.load_projects(true, cx);
+                        } else if this.view == shell::View::Knowledge || this.on_chain() {
+                            this.refresh_knowledge(cx);
+                        }
                         // 重连不再整页重载：只按本地游标拉增量事件。
                         this.catch_up_events(cx);
                         // 草稿与待审批卡片以内核库为准重新对齐。
@@ -145,7 +150,12 @@ pub(crate) fn init_event_task(
                 }
                 KernelEvent::Disconnected { reason } => {
                     this.update(cx, |this, cx| {
+                        this.intake.reset();
                         this.connected = false;
+                        this.overlay.nav_more_open = false;
+                        this.reader.invalidate();
+                        this.reader.selection += 1;
+                        this.reader.detail += 1;
                         this.status = format!("连接断开，正在重连：{reason}");
                         // 旧连接的流式增量不能拼到重连后的新轮次里。
                         this.streaming = None;

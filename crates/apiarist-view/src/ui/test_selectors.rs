@@ -29,6 +29,7 @@ pub(crate) const TITLEBAR: &str = "titlebar";
 /// 由 `shell::rail` 按枚举生成，不在此逐个登记；这里只放**固定**入口。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const RAIL_CHAT: &str = "rail-chat";
+pub(crate) const RAIL_MORE: &str = "rail-more";
 
 // 动态键（不进常量表，渲染处 `format!` 生成）：
 // - 会话列表行 `session-{session_id}`（含 `.id()`，点击选中）；
@@ -106,6 +107,7 @@ pub(crate) const DYNAMIC_PREFIXES: &[&str] = &[
     "audit-",
     "inbox-",
     "cap-",
+    "kn-reader-", // bind、watch、links、shape、follow、route、export 和稳定节点、候选、句子 ID
     "kn-",
     "ind-",
     "insp-",
@@ -121,6 +123,7 @@ pub(crate) const DYNAMIC_PREFIXES: &[&str] = &[
     "slash-item-",
     "changeset-",
     "grant-",
+    "source-",
     "copy-msg-",
     "reasoning-toggle-",
     "tool-toggle-",

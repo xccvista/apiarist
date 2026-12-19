@@ -1,6 +1,8 @@
 # V0 三场景实机记录（逐字输出）
 
-日期：2026-11-09 · 内网端点：`http://172.20.1.58:8000/v1`（OpenAI 兼容，模型 `radiance`） · 数据目录：`APIARIST_DATA_DIR=D:/codes/apiarist/tmp/apiarist-v0-data`
+> 公开版已将内网端点替换为 `model.invalid`；以下仅记录当时环境，不是现行配置。
+
+日期：2026-11-09 · 内网端点：`http://model.invalid/v1`（OpenAI 兼容，模型 `radiance`） · 数据目录：`APIARIST_DATA_DIR=D:/codes/apiarist/tmp/apiarist-v0-data`
 
 > 下列内容为本轮实机执行的原始输出，未编辑、未美化。
 
@@ -70,7 +72,7 @@ Rust 的所有权规则是：每个值在同一时刻只有一个所有者，当
 ```
 === model add ===      已保存端点：lan
 === model list ===
-lan | 内网 llama.cpp | http://172.20.1.58:8000/v1 | 默认=true | 模型=radiance | 密钥=无
+lan | 内网 llama.cpp | http://model.invalid/v1 | 默认=true | 模型=radiance | 密钥=无
 === model check ===
 连通=true | 连通成功，模型清单 1 个 | 模型清单 ["radiance"]
 ```
@@ -80,7 +82,7 @@ lan | 内网 llama.cpp | http://172.20.1.58:8000/v1 | 默认=true | 模型=radia
 ```
 === 带密钥的端点（验证凭证不落明文）===
 已保存端点：lan-key
-  库内记录: {'id': 'lan-key', 'api_key_ref': 'lan-key', 'base_url': 'http://172.20.1.58:8000/v1'}
+  库内记录: {'id': 'lan-key', 'api_key_ref': 'lan-key', 'base_url': 'http://model.invalid/v1'}
   明文密钥命中: 无
 ```
 
@@ -100,9 +102,9 @@ ID                                     状态         消息     模型         
 c4982095-7dff-4f92-85cc-f9697e295b4f   active     6      radiance               用一句话说明 Rust 的所有权规则
 
 === model list ===
-lan | 内网 llama.cpp | http://172.20.1.58:8000/v1 | 默认=true | 模型=radiance | 密钥=无
-lan-alt | 内网 llama.cpp (alt) | http://172.20.1.58:8000/v1 | 默认=false | 模型=radiance | 密钥=无
-lan-key | 带密钥端点 | http://172.20.1.58:8000/v1 | 默认=false | 模型=radiance | 密钥=已存凭据库
+lan | 内网 llama.cpp | http://model.invalid/v1 | 默认=true | 模型=radiance | 密钥=无
+lan-alt | 内网 llama.cpp (alt) | http://model.invalid/v1 | 默认=false | 模型=radiance | 密钥=无
+lan-key | 带密钥端点 | http://model.invalid/v1 | 默认=false | 模型=radiance | 密钥=已存凭据库
 
 === 第四次对话 ===
 用户问"我们一共聊了几轮？一句话"。需要一句话回答。对话轮次：第一轮要求一句话说明 Rust 所有权规则；第二轮问刚才问的是什么；第三轮问一共聊了几轮？从用户消息算，共三轮（如果按用户输入轮次）。也可能包含"第三轮："这一轮，所以一共三轮。简洁中文。

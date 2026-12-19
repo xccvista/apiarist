@@ -62,6 +62,7 @@ pub(crate) async fn run_prompt(
         "会话已结束；请先恢复（session/reopen）再发送新消息"
     );
 
+    let binding_revision = crate::knowledge::delivery::revision(&app.store, &session_id)?;
     // 登记取消句柄并准入本轮（打断即插话 / 活跃轮拒绝，见 admit.rs）。
     let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
     let interrupted = admit::admit(
@@ -134,7 +135,9 @@ pub(crate) async fn run_prompt(
     .await?;
 
     // 用户消息先落库（调用失败也不丢）
-    app.store.add_message(&session_id, "user", &text, None)?;
+    let message_id = app.store.add_message(&session_id, "user", &text, None)?;
+    crate::knowledge::tree::intake::on_message(&app.store, &session_id, message_id)
+        .ignore_with_log("知识候选未生成，可手动选取原话");
     if sess.message_count == 0 {
         app.store
             .rename_session(&session_id, &context::derive_session_name(&text))
@@ -156,6 +159,7 @@ pub(crate) async fn run_prompt(
         orch_task_id: None,
         orch_scope_id: None,
         max_rounds: MAX_TOOL_ROUNDS,
+        tools_enabled: true,
     };
     let sampling = TurnSampling {
         temperature: ov.temperature,
@@ -165,6 +169,12 @@ pub(crate) async fn run_prompt(
         compact_threshold_pct: effective_threshold(app),
     };
     let req = TurnRequest {
+        binding_revision: binding_revision.map(|revision| {
+            crate::knowledge::delivery::BindingAtTurn {
+                revision,
+                message_id,
+            }
+        }),
         session_id: &session_id,
         session: &sess,
         endpoint: &endpoint,

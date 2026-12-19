@@ -90,7 +90,7 @@ pub async fn commit_worktree(
 /// 改动文件清单的条数上限：超出只列名字不附正文，避免核对器上下文被撑爆。
 const MAX_ENTRIES: usize = 200;
 /// 每个改动文件附带的正文开头字符数（与 `delivered_files` 同口径）。
-const HEAD_CHARS: usize = 1_500;
+const HEAD_CHARS: usize = 10_000;
 
 /// 工作区相对 HEAD 的改动清单（文件名 + 状态 + 正文开头），作为「真改了代码」的客观证据。
 ///

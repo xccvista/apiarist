@@ -6,9 +6,24 @@ use serde_json::json;
 
 use crate::args::*;
 
+mod intake;
+
 pub(crate) async fn project_cmd(cmd: ProjectCmd) -> Result<()> {
-    let mut c = Client::connect().await?;
     match cmd {
+        ProjectCmd::Preview(PreviewArgs { root, files }) => preview(&root, &files),
+        ProjectCmd::Intake(cmd) => intake::run(cmd).await,
+        other => {
+            let client = Client::connect().await?;
+            remote_project(other, client).await
+        }
+    }
+}
+
+async fn remote_project(cmd: ProjectCmd, mut c: Client) -> Result<()> {
+    match cmd {
+        ProjectCmd::Preview(_) | ProjectCmd::Intake(_) => {
+            anyhow::bail!("该操作由本地或专用分支处理")
+        }
         ProjectCmd::List => {
             let r = c.call("project/list", json!({}), |_| {}).await?;
             let active = r["activeProjectId"].as_str().unwrap_or("");
@@ -48,6 +63,9 @@ pub(crate) async fn project_cmd(cmd: ProjectCmd) -> Result<()> {
             let pack = r["project"]["industry"].as_str().unwrap_or("（未绑定）");
             let rev = r["project"]["industry_rev"].as_i64().unwrap_or(0);
             println!("行业包：{pack} rev{rev}");
+            if let Some(warn) = r["warn"].as_str().filter(|w| !w.is_empty()) {
+                eprintln!("警告：项目已登记，请勿重复登记。目录初始化失败：{warn}");
+            }
         }
         ProjectCmd::Use { project_id } => {
             let r = c
@@ -82,6 +100,42 @@ pub(crate) async fn project_cmd(cmd: ProjectCmd) -> Result<()> {
                 .await?;
             println!("已删除项目 {project_id}");
         }
+    }
+    Ok(())
+}
+
+fn preview(root: &std::path::Path, files: &[String]) -> Result<()> {
+    use apiarist_core::project_preview::Preview;
+
+    let result = Preview::analyze(root, files)?;
+    for (index, source) in result.sources().iter().enumerate() {
+        println!(
+            "{} {:?}  {} 字节  {} 行",
+            index + 1,
+            source.path,
+            source.bytes,
+            source.lines
+        );
+    }
+    println!("输入要复核的编号，以空格分隔。回车跳过。仅复核，不保存或发布。");
+    let mut input = String::new();
+    std::io::stdin().read_line(&mut input)?;
+    let selected = input
+        .split_whitespace()
+        .map(|s| {
+            s.parse::<usize>()
+                .map_err(|_| anyhow::anyhow!("无效来源编号"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    // CLI 没有独立的动态权限来源：本次参数清单就是授权范围，该回调只重新确认
+    // 选中项仍在清单内；接入项目级权限后由调用方替换为真实判断。
+    let still_granted = |_: &std::path::Path, name: &str| files.iter().any(|f| f == name);
+    let checked = result.recheck(&selected, still_granted)?;
+    if checked.is_empty() {
+        println!("已跳过，预览已丢弃");
+    }
+    for source in checked {
+        println!("复核一致 {:?}，未验证内容正确性", source.path);
     }
     Ok(())
 }

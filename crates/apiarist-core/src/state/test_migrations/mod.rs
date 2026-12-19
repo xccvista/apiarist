@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod knowledge_origins;
 mod upgrade_paths;
 
 #[cfg(test)]

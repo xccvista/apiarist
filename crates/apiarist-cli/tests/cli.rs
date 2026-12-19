@@ -5,7 +5,31 @@
 //! 加载 / clap 校验），因此不需要运行中的内核；退出码 3 依赖真实响应体，
 //! 其判定锚点（STRUCTURED_OUTPUT_INVALID 前缀）由 output.rs 单测守卫。
 
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+struct Cleanup(std::path::PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("清理测试目录失败：{error}");
+        }
+    }
+}
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "apiarist-cli-{tag}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
 
 fn apiarist() -> Command {
     Command::new(env!("CARGO_BIN_EXE_apiarist"))
@@ -111,5 +135,60 @@ fn help_exits_zero_and_lists_the_command_surface() {
     assert!(
         stdout.contains("--output-format") && stdout.contains("--output-schema"),
         "rpc --help 应展示结构化输出参数：{stdout}"
+    );
+}
+
+#[test]
+fn project_intake_publish_cancel_exits_without_connecting_to_kernel() {
+    let root = temp_dir("intake-root");
+    let _root_cleanup = Cleanup(root.clone());
+    std::fs::write(root.join("doc"), b"hello\n").unwrap();
+    let data_dir = temp_dir("intake-unused-data");
+    std::fs::remove_dir_all(&data_dir).unwrap();
+    let mut child = apiarist()
+        .args([
+            "project",
+            "intake",
+            "publish",
+            "--root",
+            root.to_str().unwrap(),
+            "doc",
+        ])
+        .env("APIARIST_DATA_DIR", &data_dir)
+        .env_remove("APIARIST_CONFIG")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("CLI 应能启动");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"\n")
+        .expect("应能写入回车");
+    let out = child.wait_with_output().expect("等待 CLI 退出");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert_eq!(out.status.code(), Some(0), "取消应退出 0：{stderr}");
+    assert!(
+        stdout.contains("已取消，未保存也未发布"),
+        "stdout：{stdout}"
+    );
+    assert!(!data_dir.exists(), "取消路径不应连接或写入内核数据目录");
+}
+
+#[test]
+fn project_intake_publish_requires_root_and_files() {
+    let out = apiarist()
+        .args(["project", "intake", "publish"])
+        .output()
+        .expect("启动");
+    assert_eq!(out.status.code(), Some(2), "缺必填参数应退出码 2");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("--root") || stderr.contains("required"),
+        "stderr：{stderr}"
     );
 }
