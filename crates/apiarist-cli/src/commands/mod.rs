@@ -2,6 +2,8 @@
 
 mod asset;
 pub(crate) use asset::*;
+mod agent;
+pub(crate) use agent::*;
 mod audit;
 pub(crate) use audit::*;
 mod capability;

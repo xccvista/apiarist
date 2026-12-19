@@ -7,8 +7,12 @@ use serde_json::json;
 use crate::args::*;
 
 pub(crate) async fn mcp_cmd(cmd: McpCmd) -> Result<()> {
+    if let McpCmd::Serve { config } = cmd {
+        return crate::mcp_server::serve(config.as_deref()).await;
+    }
     let mut c = Client::connect().await?;
     let result = match cmd {
+        McpCmd::Serve { .. } => return Ok(()),
         McpCmd::List => c.call("_apiarist/mcp/list", json!({}), |_| {}).await?,
         McpCmd::Reload { name } => {
             let params = match name {

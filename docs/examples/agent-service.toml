@@ -1,0 +1,58 @@
+# 外部 Agent 服务策略示例。请复制到仓库外私有目录后修改；不要提交真实项目 id、路径或令牌。
+# 加载入口：apiarist mcp serve --config <本文件> 或 apiarist agent tools --config <本文件>
+# 未知字段会被拒绝。未写出的 policy 开关默认 false（默认拒绝）。
+
+version = 1
+callerId = "external-agent-demo"
+
+# 幂等日志目录（本地持久盘，限制访问权限）；省略时使用 <data_dir>/agent-service
+journalDir = "D:/apiarist-data/agent-service"
+
+[policy]
+# 仅这些项目可被外部查看与操作；空 = 全部拒绝
+allowedProjects = ["<project-id>"]
+# 写能力需逐项显式开启
+allowTaskSubmit = true
+allowTaskControl = true
+allowKnowledgeQuery = true
+allowKnowledgePropose = true
+# command / human 任务与 worktree 隔离默认关闭；确认风险后再开启
+allowCommands = false
+allowHumanTasks = false
+allowWorktreeIsolation = false
+# true 时所有提交强制 localOnly，即使调用方未传
+requireLocalOnly = false
+# 边界：maxTasksPerWorkflow/maxConcurrency 1–5，maxOpenWorkflowsPerProject 1–100，
+# maxEventWaitSeconds 0–60，maxResultBytes 4096–4000000，maxProposeBytes 256–262144
+maxTasksPerWorkflow = 3
+maxConcurrency = 2
+maxOpenWorkflowsPerProject = 4
+maxEventWaitSeconds = 30
+maxResultBytes = 200000
+maxProposeBytes = 16384
+# 任务可见范围：project（默认，同项目共享）| caller（只看本 callerId 提交的编排）
+taskVisibility = "project"
+
+[models]
+# 操作员显式判定为“本地”的端点 id；未列出的端点一律按远端对待（localOnly 会拒绝）
+localEndpoints = ["local-mock"]
+# 允许外部看到的端点；留空 = 不额外过滤。填写后未列出的端点与模型名不会出现在 apiarist_models
+visibleEndpoints = []
+
+[knowledge]
+maxBytes = 32000
+
+# 外部可查询的节点范围：仅这些节点的已发布句子进入投影
+[[knowledge.externalSpecs]]
+projectId = "<project-id>"
+specId = "<spec-id>"
+nodes = ["<node-id>"]
+
+# 可供 task_submit.knowledgeRef 引用的受控授权；ref 由操作员定义、调用方不可伪造
+[[knowledge.grants]]
+ref = "contract-check"
+projectId = "<project-id>"
+specId = "<spec-id>"
+primary = "<primary-node-id>"
+references = ["<reference-node-id>"]
+budgetBytes = 8000

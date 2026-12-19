@@ -36,6 +36,7 @@
 // 按文件盘点（含内联 `#[cfg(test)]` 的剥离），不参与门禁。
 
 pub mod agent;
+pub mod agent_service;
 pub mod approval;
 pub mod assets;
 pub mod audit;

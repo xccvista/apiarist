@@ -20,6 +20,7 @@ use clap::Parser;
 
 mod args;
 mod commands;
+mod mcp_server;
 mod output;
 mod render;
 
@@ -49,6 +50,7 @@ async fn main() -> Result<()> {
         Command::Chat { session, text } => chat(session, text).await,
         Command::Model { cmd } => model_cmd(cmd).await,
         Command::Mcp { cmd } => mcp_cmd(cmd).await,
+        Command::Agent { cmd } => agent_cmd(cmd).await,
         Command::Project { cmd } => project_cmd(cmd).await,
         Command::Orch { cmd } => orch_cmd(cmd).await,
         Command::Asset { cmd } => asset_cmd(cmd).await,

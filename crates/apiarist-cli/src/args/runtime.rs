@@ -41,6 +41,12 @@ pub(crate) enum ModelCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum McpCmd {
+    /// 启动对外 MCP stdio 服务（本进程即 MCP server，stdout 只走协议帧）
+    Serve {
+        /// 外部 Agent 服务策略配置文件路径（仓库外）
+        #[arg(long)]
+        config: Option<String>,
+    },
     /// 列出 MCP server（状态 / era / 版本 / 工具数 / 排除项）
     List,
     /// 重连并重新发现工具；工具定义变化会撤销该 server 的授权
@@ -80,6 +86,27 @@ pub(crate) enum PermissionCmd {
         tool: Option<String>,
         #[arg(long)]
         reason: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AgentCmd {
+    /// 列出当前策略下对外可见的 MCP 工具与输入 Schema
+    Tools {
+        /// 策略配置文件路径（仓库外）；缺省读 APIARIST_AGENT_SERVICE_CONFIG 或 data_dir/agent-service.toml
+        #[arg(long)]
+        config: Option<String>,
+    },
+    /// 以机器可读 JSON 信封调用一个对外工具
+    Call {
+        /// 工具名，如 apiarist_task_submit
+        tool: String,
+        /// JSON 对象参数；传 - 从 stdin 读取
+        #[arg(long, default_value = "{}")]
+        json: String,
+        /// 策略配置文件路径（仓库外）
+        #[arg(long)]
+        config: Option<String>,
     },
 }
 

@@ -31,6 +31,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         cmd: McpCmd,
     },
+    /// 对外 Agent 服务（工具清单 / 机器可读调用；策略配置在仓库外）
+    Agent {
+        #[command(subcommand)]
+        cmd: AgentCmd,
+    },
     /// 项目（编排与会话按项目隔离）
     Project {
         #[command(subcommand)]
