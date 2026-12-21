@@ -1,7 +1,9 @@
 //! 视图态数据结构与几何常量。
 
-/// 文件格式版本。不认识的版本一律忽略（可重建，不做迁移）。
-pub const VERSION: u64 = 1;
+use std::collections::BTreeMap;
+
+/// 文件格式版本：encode 恒写 2；parse 兼容读 1（v1 无 pages 字段）。不认识的版本一律忽略（可重建，不做迁移）。
+pub const VERSION: u64 = 2;
 
 /// 窗口宽高下限：低于此值的几何视为损坏，不应用（回退默认窗口）。
 pub const MIN_WIDTH: u32 = 390;
@@ -24,6 +26,59 @@ pub struct WindowRect {
     pub h: u32,
 }
 
+/// 页面类型：固定的工作台页，或指向某个资源文件的页。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Workspace,
+    File,
+}
+
+/// 单个页面的持久化状态（ADR 0039）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageState {
+    pub id: String,
+    pub kind: PageKind,
+    pub asset_id: Option<String>,
+    pub path: String,
+    pub content_hash: String,
+    pub updated_at: i64,
+    pub view_mode: String,
+    pub dirty: bool,
+}
+
+/// `PageState` 的构造辅助。
+impl PageState {
+    pub fn workspace() -> Self {
+        Self {
+            id: "workspace".to_string(),
+            kind: PageKind::Workspace,
+            asset_id: None,
+            path: String::new(),
+            content_hash: String::new(),
+            updated_at: 0,
+            view_mode: String::new(),
+            dirty: false,
+        }
+    }
+}
+
+/// 单个项目的页面集：当前激活页 id + 页面列表。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectPages {
+    pub active_page: String,
+    pub pages: Vec<PageState>,
+}
+
+/// `ProjectPages` 的构造辅助。
+impl ProjectPages {
+    pub fn workspace_only() -> Self {
+        Self {
+            active_page: "workspace".to_string(),
+            pages: vec![PageState::workspace()],
+        }
+    }
+}
+
 /// `view-state.json` 的内容。缺字段按默认处理。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ViewState {
@@ -44,4 +99,6 @@ pub struct ViewState {
     /// 会话列排序档（#117 的 `S.sessSort`）。存 key 字符串（active/name/assets），
     /// 缺字段或值不认识时按默认档「最近活跃」处理。
     pub session_sort: String,
+    /// 按项目 id 的页面集（ADR 0039）；缺省为空，各项目缺省即默认工作台。
+    pub pages: BTreeMap<String, ProjectPages>,
 }
