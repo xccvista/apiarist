@@ -110,7 +110,7 @@ impl AgentService {
         record: &mut JournalRecord,
         key: &str,
     ) -> Result<Value, ServiceError> {
-        let (endpoints, roles) = self.load_routing().await?;
+        let routing = self.load_routing().await?;
         // 逐任务保存「要写进内核任务的模型」。llm 任务必须写；command/human 任务一旦
         // 解析出显式模型或角色绑定也要写——否则内核会按「角色 → 父会话 → 默认端点」
         // 重新解析，适配层预检认可的模型与实际核对用的模型就不是同一个。
@@ -119,8 +119,7 @@ impl AgentService {
         for task in &plan.tasks {
             if task.kind == "llm" {
                 let m = Self::resolve_task_model(
-                    &endpoints,
-                    &roles,
+                    &routing,
                     task.model.as_deref(),
                     task.role.as_deref(),
                 )?;
@@ -130,15 +129,15 @@ impl AgentService {
             }
             // 非 llm：只认「确实绑定且能找到」的模型；未知角色或缺失模型由内核继续下探到
             // 默认端点，由 ensure_local_only 对默认端点的校验兜住。
-            let bound = match Self::resolve_bound_model(&endpoints, task.model.as_deref())? {
+            let bound = match Self::resolve_bound_model(&routing, task.model.as_deref())? {
                 Some(m) => Some(m),
-                None => Self::resolve_bound_role(&endpoints, &roles, task.role.as_deref())?,
+                None => Self::resolve_bound_role(&routing, task.role.as_deref())?,
             };
             payload_resolved.push(bound);
         }
         if plan.local_only {
             let precheck: Vec<ResolvedModel> = payload_resolved.iter().flatten().cloned().collect();
-            Self::ensure_local_only(&self.config, &endpoints, &precheck)?;
+            Self::ensure_local_only(&self.config, &routing.endpoints, &precheck)?;
         }
         let mut grant_def = None;
         let mut grant_receiver: Option<ResolvedModel> = None;

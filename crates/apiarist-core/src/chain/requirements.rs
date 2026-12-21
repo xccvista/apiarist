@@ -4,12 +4,13 @@ use crate::state::{SpecRequirementRow, Store};
 
 use anyhow::{Context, Result};
 
-/// 给当前修订追加一条需求条目；没有修订时先建 `rev = 1`。
+/// 给当前修订追加一条需求条目，并在同一事务内建对应需求聚合（ADR 0037 旧入口桥接）。
 ///
 /// # Errors
 ///
-/// - `spec_id` 对应需求不存在（`ensure_spec_revision`）；
-/// - 追加条目的落库失败。
+/// - `spec_id` 对应 Spec 不存在；
+/// - key / title 为空；
+/// - 追加条目或需求聚合的落库失败。
 pub fn add_requirement(
     store: &Store,
     spec_id: &str,
@@ -17,8 +18,8 @@ pub fn add_requirement(
     title: &str,
     acceptance: Option<&str>,
 ) -> Result<SpecRequirementRow> {
-    let rev = store.ensure_spec_revision(spec_id)?;
-    store.add_spec_requirement(&rev.id, key, title, acceptance)
+    super::requirement::add_from_spec(store, spec_id, key, title, acceptance)
+        .map(|outcome| outcome.spec_requirement)
 }
 
 /// 追加链路引用；需求条目必须属于该 Spec 的当前修订。

@@ -92,16 +92,31 @@ pub(super) async fn dispatch_chain_1(
             }
         }
 
+        "chain/requirement/create"
+        | "chain/requirement/list"
+        | "chain/requirement/get"
+        | "chain/requirement/decide"
+        | "chain/requirement/revise" => {
+            match crate::chain::requirement::call(&app.store, method, params) {
+                Ok(v) => result_frame(id, v),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
+
         "chain/requirement/add" => {
             let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
             let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("");
             let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
             let acceptance = params.get("acceptance").and_then(|v| v.as_str());
-            match crate::chain::add_requirement(&app.store, spec_id, key, title, acceptance) {
-                Ok(req) => {
+            match crate::chain::requirement::add_from_spec(
+                &app.store, spec_id, key, title, acceptance,
+            ) {
+                Ok(outcome) => {
+                    let req = outcome.spec_requirement;
                     let mut ev = crate::audit::AuditEvent::new(None, "chain.requirement.add");
                     ev.detail = Some(json!({
-                        "specId": spec_id, "reqId": req.id, "key": req.key
+                        "specId": spec_id, "reqId": req.id, "key": req.key,
+                        "requirementId": outcome.requirement_id, "code": outcome.code
                     }));
                     crate::audit::record(&app.store, ev);
                     result_frame(id, json!({ "requirement": req }))

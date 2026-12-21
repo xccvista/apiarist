@@ -105,6 +105,10 @@ fn resolved_api_key_covers_plaintext_empty_and_env_reference() {
         tool_profile: None,
         context_window: None,
         vision: None,
+        concurrency_group: None,
+        exclusive_model: None,
+        default_max_concurrency: None,
+        model: vec![],
     };
     assert_eq!(plaintext.resolved_api_key().as_deref(), Some("sk-plain"));
 
@@ -119,6 +123,10 @@ fn resolved_api_key_covers_plaintext_empty_and_env_reference() {
             tool_profile: None,
             context_window: None,
             vision: None,
+            concurrency_group: None,
+            exclusive_model: None,
+            default_max_concurrency: None,
+            model: vec![],
         };
         assert_eq!(p.resolved_api_key(), None, "空密钥应解析为 None");
     }
@@ -134,6 +142,10 @@ fn resolved_api_key_covers_plaintext_empty_and_env_reference() {
         tool_profile: None,
         context_window: None,
         vision: None,
+        concurrency_group: None,
+        exclusive_model: None,
+        default_max_concurrency: None,
+        model: vec![],
     };
     std::env::remove_var(var);
     assert_eq!(env_ref.resolved_api_key(), None, "变量缺失应解析为 None");
@@ -177,4 +189,103 @@ fn config_candidates_ends_with_data_dir_and_has_no_duplicates() {
     sorted.sort();
     sorted.dedup();
     assert_eq!(sorted.len(), c.len(), "候选路径不应重复");
+}
+
+/// 模型目录配置（ADR 0040）：`[[provider.model]]` 画像/并发/退役与 `default_model`、
+/// 端点并发组字段都能解析，旧配置（不含新字段）保持兼容。
+#[test]
+fn parses_model_overrides_concurrency_and_default_model() {
+    let cfg: ApiaristConfig = toml::from_str(
+        r#"
+default_model = "qwen4-35b-a3b-iq8r"
+
+[[provider]]
+name = "local-lan"
+base_url = "http://10.0.0.58:8000/v1"
+concurrency_group = "lan-tuning"
+exclusive_model = true
+default_max_concurrency = 1
+
+[[provider.model]]
+name = "qwen4-35b-a3b-iq8r"
+max_concurrency = 2
+tags = ["review", "narrow-edit"]
+use_cases = ["代码审阅"]
+strengths = ["指令遵循好"]
+limits = ["长上下文退化"]
+recommended_roles = ["review"]
+
+[[provider.model]]
+name = "qwen3.8-27b"
+retired = true
+replaced_by = ["qwen4-35b-a3b-iq8r", "nemochonk-nano"]
+
+[[provider.model]]
+name = "nemochonk-ultra"
+vision = false
+context_window = 262144
+"#,
+    )
+    .expect("TOML 应可解析");
+    assert!(cfg.validate().is_ok(), "{:?}", cfg.validate().err());
+    assert_eq!(cfg.default_model.as_deref(), Some("qwen4-35b-a3b-iq8r"));
+    let p = &cfg.provider[0];
+    assert_eq!(p.concurrency_group.as_deref(), Some("lan-tuning"));
+    assert_eq!(p.exclusive_model, Some(true));
+    assert_eq!(p.default_max_concurrency, Some(1));
+    assert_eq!(p.model.len(), 3);
+    assert_eq!(p.model[0].max_concurrency, Some(2));
+    assert_eq!(p.model[0].tags, vec!["review", "narrow-edit"]);
+    assert_eq!(p.model[0].recommended_roles, vec!["review"]);
+    assert!(p.model[1].retired);
+    assert_eq!(
+        p.model[1].replaced_by,
+        vec!["qwen4-35b-a3b-iq8r", "nemochonk-nano"]
+    );
+    assert_eq!(p.model[2].vision, Some(false));
+    assert_eq!(p.model[2].context_window, Some(262_144));
+
+    let legacy: ApiaristConfig = toml::from_str(
+        "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\nmodels = [\"m\"]\n",
+    )
+    .expect("旧配置应兼容");
+    assert!(legacy.validate().is_ok());
+    assert!(legacy.default_model.is_none());
+    assert!(legacy.provider[0].model.is_empty());
+    assert!(legacy.provider[0].concurrency_group.is_none());
+}
+
+#[test]
+fn validate_rejects_invalid_model_override_values() {
+    let cases = [
+        (
+            "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\ndefault_max_concurrency = 0\n",
+            "default_max_concurrency",
+        ),
+        (
+            "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\n[[provider.model]]\nname = \" \"\n",
+            "name",
+        ),
+        (
+            "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\n[[provider.model]]\nname = \"m\"\nmax_concurrency = 0\n",
+            "max_concurrency",
+        ),
+        (
+            "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\n[[provider.model]]\nname = \"m\"\ncontext_window = 16\n",
+            "context_window",
+        ),
+        (
+            "[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\n[[provider.model]]\nname = \"m\"\n[[provider.model]]\nname = \"m\"\n",
+            "重复",
+        ),
+        (
+            "default_model = \"  \"\n[[provider]]\nname = \"a\"\nbase_url = \"http://x/v1\"\n",
+            "default_model",
+        ),
+    ];
+    for (toml_text, needle) in cases {
+        let cfg: ApiaristConfig = toml::from_str(toml_text).expect("TOML 语法合法");
+        let msg = cfg.validate().expect_err("非法值应被拒绝").to_string();
+        assert!(msg.contains(needle), "错误应提到 {needle}，实际: {msg}");
+    }
 }

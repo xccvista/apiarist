@@ -20,6 +20,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod text;
+mod text_io;
 mod types;
 
 pub use consts::*;
@@ -29,6 +30,7 @@ pub use refs::*;
 pub use register::*;
 pub use storage::*;
 pub use text::*;
+pub use text_io::*;
 pub use types::*;
 
 pub(crate) fn load(store: &Store, id: &str) -> Result<AssetRow> {

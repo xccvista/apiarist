@@ -10,6 +10,8 @@ mod knowledge_propose_recovery;
 mod knowledge_seed;
 mod local_only_and_roles;
 mod mock_provider;
+mod model_events_budget;
+mod model_events_push;
 mod partial_workflow_recovery;
 mod policy_and_queries;
 mod scope_partial_failure;

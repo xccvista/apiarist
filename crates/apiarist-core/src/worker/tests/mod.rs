@@ -4,6 +4,7 @@ mod command_runner;
 mod prompts;
 mod role_binding_priority;
 mod role_routing;
+mod routing_strict;
 mod verify_input;
 
 use crate::models::ModelManager;

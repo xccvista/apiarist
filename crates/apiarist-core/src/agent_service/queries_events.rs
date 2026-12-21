@@ -2,10 +2,14 @@
 //!
 //! 裁剪原则：**从最早的事件开始装，cursor 只推进到真正交付的位置**。早期实现先取
 //! cursor 再丢最旧事件，会让调用方按 cursor 续拉时永久跳过被丢掉的几条。
+//!
+//! 模型目录事件（`afterRevision` 显式开启）走独立的 revision 游标：
+//! 项目事件与模型事件各自只推进到真正交付的位置，互不覆盖。
 
 use super::error::ServiceError;
+use super::events_assemble::AssembleInput;
+use super::events_model::{ModelBatch, MODEL_NOTICE_PAGE};
 use super::input::{deny_extra, opt_i64, opt_str, opt_u64, req_str};
-use super::inspect;
 use super::service::AgentService;
 use serde_json::{json, Map, Value};
 use std::time::{Duration, Instant};
@@ -22,6 +26,7 @@ impl AgentService {
                 "workflowId",
                 "taskId",
                 "afterSeq",
+                "afterRevision",
                 "limit",
                 "waitSeconds",
             ],
@@ -34,6 +39,10 @@ impl AgentService {
             Some(v) if v < 0 => return Err(ServiceError::invalid("afterSeq 应为非负整数")),
             Some(v) => v,
             None => 0,
+        };
+        let after_revision = match opt_i64(args, "afterRevision")? {
+            Some(v) if v < 0 => return Err(ServiceError::invalid("afterRevision 应为非负整数")),
+            other => other,
         };
         if let Some(wid) = &workflow_id {
             self.ensure_workflow_visible(&project_id, wid)?;
@@ -65,6 +74,9 @@ impl AgentService {
                 self.config.policy.max_event_wait_seconds
             )));
         }
+        let visible_ids = self.config.models.visible_endpoints.clone();
+        let model_limit = (limit as usize).min(MODEL_NOTICE_PAGE);
+        let mut model_scan = after_revision.unwrap_or(0);
         let deadline = Instant::now() + Duration::from_secs(wait);
         loop {
             let (raw, gap) = self.fetch_events_since(&project_id, after).await?;
@@ -88,36 +100,33 @@ impl AgentService {
                     })
                 })
                 .collect();
-            if !matched.is_empty() || Instant::now() >= deadline {
-                let total = matched.len();
-                let views: Vec<Value> = matched
-                    .iter()
-                    .take(limit as usize)
-                    .map(|e| inspect::event_view_owned((*e).clone()))
-                    .collect();
-                // 预算按「最终响应对象」计量：`build` 用真实布尔值组装最终对象（`false` 比 `true`
-                // 长 1 字节，探测时取的就是最坏情况），`fit_events_to_response` 内部逐次复验，
-                // 返回的 `(events, omitted)` 直接构建即保证不超限。
-                let build = |events: Vec<Value>, omitted: bool| {
-                    let cursor = events
-                        .last()
-                        .and_then(|e| e["seq"].as_i64())
-                        .unwrap_or(after);
-                    json!({
-                        "projectId": project_id,
-                        "events": events,
-                        "cursor": cursor,
-                        "hasMore": total > events.len(),
-                        "payloadsOmitted": omitted,
-                        "resyncRequired": gap,
-                    })
-                };
-                let (events, omitted) = inspect::fit_events_to_response(
-                    &views,
-                    self.config.policy.max_result_bytes,
-                    &build,
-                );
-                return Ok(build(events, omitted));
+            let mut model_batch: Option<ModelBatch> = None;
+            let mut scan_more = false;
+            if after_revision.is_some() {
+                let batch = self
+                    .fetch_model_batch(model_scan, model_limit, &visible_ids)
+                    .await?;
+                if batch.events.is_empty() && batch.page_cursor > model_scan {
+                    model_scan = batch.page_cursor;
+                    scan_more = batch.has_more_global;
+                }
+                model_batch = Some(batch);
+            }
+            let model_ready = model_batch.as_ref().is_some_and(|b| !b.events.is_empty());
+            if !matched.is_empty() || model_ready || Instant::now() >= deadline {
+                return Ok(self.assemble_events(AssembleInput {
+                    project_id: &project_id,
+                    after,
+                    gap,
+                    matched: &matched,
+                    limit: limit as usize,
+                    max_bytes: self.config.policy.max_result_bytes,
+                    after_revision,
+                    batch: model_batch.as_ref(),
+                }));
+            }
+            if scan_more {
+                continue;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {

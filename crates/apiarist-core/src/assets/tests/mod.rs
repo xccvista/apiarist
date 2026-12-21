@@ -6,4 +6,6 @@ mod lifecycle;
 mod move_file;
 mod register;
 mod text;
+mod text_io;
+mod text_io_save;
 mod trash;

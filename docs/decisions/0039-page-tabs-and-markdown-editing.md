@@ -76,7 +76,7 @@ V2.20 第 02 章把工作台、浏览器页与文件页放进同一页面栏：�
 | D5 | Skill/Spec 编辑稿 | **「同步到编辑稿」只写编辑草稿、不自动发布；编辑稿契约随 O23** |
 | D6 | RPC 命名 | **扩展 `asset/*`**：`asset/read`（带摘要）与 `asset/save`（带 `expectedHash`）；具体入参在实现卡定 |
 
-生效顺序：① `view-state.json` v2 与页面栏 / 文件页只读（V2-03、V2-08）；② `asset/read`、`asset/save` 与外部写入冲突（FR-SHELL-13 验收）；③ Markdown 三视图与「同步到编辑稿」。内置浏览器页的引擎按 ADR 0036 另行推进（探针暂缓）。每阶段以独立实现卡交付。
+生效顺序：① `view-state.json` v2 与页面栏 / 文件页只读（V2-03、V2-08）；② `asset/read`、`asset/save` 与外部写入冲突（FR-SHELL-13 验收）——首批实现卡见 [V2-03/V2-08 文件读写契约实现卡](../design/v2-03-file-editing-contract-card.md)（内核契约先行）；③ Markdown 三视图与「同步到编辑稿」。内置浏览器页的引擎按 ADR 0036 另行推进（探针暂缓）。每阶段以独立实现卡交付。
 
 ## 8. 关联
 

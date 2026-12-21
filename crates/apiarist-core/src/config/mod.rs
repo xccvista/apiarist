@@ -44,6 +44,57 @@ pub struct ProviderConfig {
     /// `modalities.vision` 探测；显式 `true/false` 覆盖探测结果。
     #[serde(default)]
     pub vision: Option<bool>,
+    /// 并发互斥组名（缺省 = 端点 id）。同组端点共享 `exclusive_model` 规则，
+    /// 例如轮转式网关把多个别名地址指向同一组。
+    #[serde(default)]
+    pub concurrency_group: Option<String>,
+    /// 该组同一时刻是否只允许一个模型在途（缺省 false；轮转式网关应显式设 true）。
+    #[serde(default)]
+    pub exclusive_model: Option<bool>,
+    /// 未在 `model` 里声明并发上限的模型使用的默认并发数（缺省 1，保守串行）。
+    #[serde(default)]
+    pub default_max_concurrency: Option<usize>,
+    /// 按模型声明的观测覆盖、策展画像、并发上限与退役替代关系（`[[provider.model]]`）。
+    #[serde(default)]
+    pub model: Vec<ModelOverrideConfig>,
+}
+
+/// `[[provider.model]]`：单个模型的覆盖项与策展画像。
+///
+/// 画像字段会原样出现在对外 `apiarist_models` 的 `models[]` 里，供外部 Agent
+/// 按能力选型；`retired = true` 的条目只用于退役判定与替代指针，不进模型清单。
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct ModelOverrideConfig {
+    /// 模型名（与服务端 `/models` 的 id 一致）。
+    pub name: String,
+    /// 该模型同时可并发的请求数上限（缺省取端点 `default_max_concurrency`，再缺省 1）。
+    #[serde(default)]
+    pub max_concurrency: Option<usize>,
+    /// 上下文窗口覆盖（优先于 `/models` 的 `max_model_len` 与 `/props` 探测）。
+    #[serde(default)]
+    pub context_window: Option<u32>,
+    /// 视觉能力覆盖（实测不可用但服务端声明可用时显式设 false）。
+    #[serde(default)]
+    pub vision: Option<bool>,
+    /// 适用任务标签（受控词表，如 review / narrow-edit / mechanical-extract）。
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// 适用场景（人类可读，供外部 Agent 选型参考）。
+    #[serde(default)]
+    pub use_cases: Vec<String>,
+    #[serde(default)]
+    pub strengths: Vec<String>,
+    #[serde(default)]
+    pub limits: Vec<String>,
+    /// 建议绑定的编排角色（research / implement / review / refactor）。
+    #[serde(default)]
+    pub recommended_roles: Vec<String>,
+    /// 声明该模型已下线：对账时强制退役，且不从 `/models` 恢复为 active。
+    #[serde(default)]
+    pub retired: bool,
+    /// 退役后的替代模型（可多个：一次切换可以是一对多替代）。
+    #[serde(default)]
+    pub replaced_by: Vec<String>,
 }
 
 /// 内置浏览器桥接（opt-in）。两个开关相互独立，可同时开启：
@@ -78,6 +129,10 @@ pub struct ApiaristConfig {
     /// 外部 MCP server（ADR 0010）。缺省为空 = 不接入，行为与接入前完全一致。
     #[serde(default)]
     pub mcp: Vec<crate::mcp::config::McpServerConfig>,
+    /// 默认路由模型名。显式声明后默认路由不再依赖模型数组顺序；缺省时退回
+    /// 「默认端点首个可用模型」。声明了但不可用会在对账时告警且解析直接失败。
+    #[serde(default)]
+    pub default_model: Option<String>,
 }
 
 /// 配置文件的候选路径，按优先级排列。
@@ -169,6 +224,45 @@ impl ApiaristConfig {
                     crate::endpoint::context_guard::MIN_WINDOW
                 );
             }
+            anyhow::ensure!(
+                p.default_max_concurrency.is_none_or(|n| n >= 1),
+                "provider[{}] default_max_concurrency 必须 ≥ 1",
+                p.name
+            );
+            let mut seen_models: Vec<&str> = Vec::new();
+            for m in &p.model {
+                let name = m.name.trim();
+                anyhow::ensure!(
+                    !name.is_empty(),
+                    "provider[{}] model[].name 不能为空",
+                    p.name
+                );
+                anyhow::ensure!(
+                    !seen_models.contains(&name),
+                    "provider[{}] model[] 模型名重复: {name}",
+                    p.name
+                );
+                seen_models.push(name);
+                anyhow::ensure!(
+                    m.max_concurrency.is_none_or(|n| n >= 1),
+                    "provider[{}] 模型 {name} 的 max_concurrency 必须 ≥ 1",
+                    p.name
+                );
+                if let Some(n) = m.context_window {
+                    anyhow::ensure!(
+                        n >= crate::endpoint::context_guard::MIN_WINDOW,
+                        "provider[{}] 模型 {name} 的 context_window = {n} 过小（< {} token）",
+                        p.name,
+                        crate::endpoint::context_guard::MIN_WINDOW
+                    );
+                }
+            }
+        }
+        if let Some(m) = &self.default_model {
+            anyhow::ensure!(
+                !m.trim().is_empty(),
+                "default_model 不能为空白字符串（不设置请省略该字段）"
+            );
         }
         if let Some(pct) = self.compact_threshold_pct {
             anyhow::ensure!(

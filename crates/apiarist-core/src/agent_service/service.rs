@@ -93,8 +93,12 @@ impl AgentService {
                 self.project_list().await
             }
             "apiarist_models" => {
-                super::input::deny_extra(object, &[])?;
-                self.models().await
+                super::input::deny_extra(object, &["sinceRevision"])?;
+                let since = super::input::opt_i64(object, "sinceRevision")?;
+                if since.is_some_and(|v| v < 0) {
+                    return Err(ServiceError::invalid("sinceRevision 必须 ≥ 0"));
+                }
+                self.models(since).await
             }
             "apiarist_task_submit" => self.task_submit(object).await,
             "apiarist_task_status" => self.task_status(object).await,

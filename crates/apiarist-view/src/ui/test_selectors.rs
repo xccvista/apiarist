@@ -83,6 +83,25 @@ pub(crate) const ORCH_TASK_ADD: &str = "orch-task-add";
 /// 新建会话按钮（会话列头部）。
 pub(crate) const NEW_SESSION: &str = "new-session";
 
+/// 设置页「Agent 角色配置」区块（V2-14 / FR-MODEL-06）：区块容器、新建按钮、
+/// 编辑器及编辑器内的输入框 / 按钮 / 提示条。动态键（前缀已在 DYNAMIC_PREFIXES
+/// 登记）：`role-row-{id}`、`role-preview-{id}`、`role-prompt-preview-{id}`、
+/// `role-edit-{id}`、`role-copy-{id}`、`role-disable-{id}`、`role-enable-{id}`。
+pub(crate) const SETTINGS_ROLES: &str = "settings-roles";
+pub(crate) const ROLE_CREATE: &str = "role-create";
+pub(crate) const ROLE_EDITOR: &str = "role-editor";
+pub(crate) const ROLE_EDITOR_NAME: &str = "role-editor-name";
+pub(crate) const ROLE_EDITOR_MODEL: &str = "role-editor-model";
+pub(crate) const ROLE_EDITOR_PROMPT: &str = "role-editor-prompt";
+pub(crate) const ROLE_EDITOR_SAVE: &str = "role-editor-save";
+pub(crate) const ROLE_EDITOR_CANCEL: &str = "role-editor-cancel";
+pub(crate) const ROLE_EDITOR_ERROR: &str = "role-editor-error";
+pub(crate) const ROLE_EDITOR_CONFLICT: &str = "role-editor-conflict";
+pub(crate) const ROLE_EDITOR_RELOAD: &str = "role-editor-reload";
+pub(crate) const ROLE_EDITOR_CONFIRM: &str = "role-editor-confirm";
+pub(crate) const ROLE_EDITOR_CONFIRM_DISCARD: &str = "role-editor-confirm-discard";
+pub(crate) const ROLE_EDITOR_CONFIRM_KEEP: &str = "role-editor-confirm-keep";
+
 /// 会话搜索框（会话列头部）。按名称子串过滤会话列表。
 pub(crate) const SESSION_SEARCH: &str = "session-search";
 
@@ -127,6 +146,13 @@ pub(crate) const DYNAMIC_PREFIXES: &[&str] = &[
     "copy-msg-",
     "reasoning-toggle-",
     "tool-toggle-",
+    "role-row-",
+    "role-preview-",
+    "role-prompt-preview-",
+    "role-edit-",
+    "role-copy-",
+    "role-disable-",
+    "role-enable-",
 ];
 
 /// 斜杠命令菜单（输入框以 `/` 开头时出现）：容器 `slash-menu`，

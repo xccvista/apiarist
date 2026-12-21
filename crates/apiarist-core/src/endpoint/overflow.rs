@@ -64,7 +64,10 @@ pub(crate) async fn stream(
         project: sess.project_id.as_deref().unwrap_or_default(),
         binding,
         endpoint,
-        window: rt.endpoints.cached_window(&endpoint.id).map_or(0, |v| v.0),
+        window: rt
+            .endpoints
+            .cached_window(&endpoint.id, Some(req.model.as_str()))
+            .map_or(0, |v| v.0),
     });
     let mut resends = 0usize;
     loop {

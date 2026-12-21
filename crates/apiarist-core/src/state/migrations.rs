@@ -228,6 +228,18 @@ impl Store {
         if current < 42 && !has_column(&tx, "kn_project_history", "retracted_at")? {
             tx.execute_batch(knowledge_intake::MIGRATION_V42)?;
         }
+        // ---- v43：项目级角色目录（ADR 0038，O24） ----
+        if current < 43 {
+            tx.execute_batch(project_roles::MIGRATION_V43)?;
+        }
+        // ---- v44：需求生命周期与验收决定（ADR 0037，O23 第一批） ----
+        if current < 44 {
+            tx.execute_batch(requirements::MIGRATION_V44)?;
+        }
+        // ---- v45：模型目录与变更通知（模型级元数据、退役状态、目录修订号） ----
+        if current < 45 {
+            tx.execute_batch(MIGRATION_V45)?;
+        }
         record_migrations(&tx)?;
 
         if current < SCHEMA_VERSION {

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_from": "8a955e5-dirty",
+  "generated_from": "ea8e592-dirty",
   "generator": "scripts/gen_integration_manifest.py（rpc / skills 自动提取，其余静态段）",
   "connection": {
     "summary": "内核只暴露一条 loopback WebSocket 通道；CLI / GUI / 第三方共用同一套方法名。",
@@ -21,6 +21,11 @@
     }
   },
   "rpc": [
+    {
+      "method": "_apiarist/config/reload",
+      "domain": "_apiarist",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/apiarist.rs"
+    },
     {
       "method": "_apiarist/mcp/enable",
       "domain": "_apiarist",
@@ -112,6 +117,11 @@
       "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
     },
     {
+      "method": "asset/read",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
       "method": "asset/ref",
       "domain": "asset",
       "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
@@ -123,6 +133,11 @@
     },
     {
       "method": "asset/restore",
+      "domain": "asset",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
+    },
+    {
+      "method": "asset/save",
       "domain": "asset",
       "source": "crates/apiarist-core/src/endpoint/dispatch/asset.rs"
     },
@@ -193,6 +208,31 @@
     },
     {
       "method": "chain/requirement/add",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/create",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/decide",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/get",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/list",
+      "domain": "chain",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
+    },
+    {
+      "method": "chain/requirement/revise",
       "domain": "chain",
       "source": "crates/apiarist-core/src/endpoint/dispatch/chain.rs"
     },
@@ -537,12 +577,42 @@
       "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_schedule.rs"
     },
     {
+      "method": "orchestration/roles/copy",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/roles/create",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/roles/disable",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/roles/enable",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
       "method": "orchestration/roles/get",
       "domain": "orchestration",
       "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
     },
     {
+      "method": "orchestration/roles/list",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
       "method": "orchestration/roles/set",
+      "domain": "orchestration",
+      "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
+    },
+    {
+      "method": "orchestration/roles/update",
       "domain": "orchestration",
       "source": "crates/apiarist-core/src/endpoint/dispatch/orchestration_roles.rs"
     },
@@ -1202,12 +1272,13 @@
     },
     {
       "name": "apiarist-local-model-delegation",
-      "description": "本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-27b / qwen4-35b-a3b-iq8r）。当要把任务派给本地模型、调用 orch_create / orchestration/scope/create / 外部 Agent 的 apiarist_task_submit、做整单难度识别与角色模型选择、拆分任务卡与 DAG 波次、排查本地模型超时/漏约束/模型混用时按需加载。先过 S/M/L/X 与 G1–G7 闸门再派发；波次（DAG 同一级）只用同一模型、波次内可并发（radiance 支持 8 并发）、不同模型分波次串行；不用于远端大模型的一般问答。",
+      "description": "本地模型任务委派与 DAG 波次并发派发守则。当要把任务派给本地模型、调用 orch_create / orchestration/scope/create / 外部 Agent 的 apiarist_task_submit、做整单难度识别与角色模型选择、拆分任务卡与 DAG 波次、排查本地模型超时/漏约束/模型混用时按需加载。模型名、能力画像、并发上限与替代关系一律以 apiarist_models 实时返回为准；先过 S/M/L/X 与 G1–G7 闸门再派发；波次（DAG 同一级）只用同一模型、同波并发受该模型 maxConcurrency 限制、不同模型分波次串行；不用于远端大模型的一般问答。",
       "path": ".agents/skills/apiarist-local-model-delegation/SKILL.md",
       "refs": [
         "docs/decisions/0022-model-pairing.md",
         "docs/decisions/0033-local-model-delegation-routing-and-single-flight.md",
         "docs/decisions/0035-local-model-fleet-wave-concurrency.md",
+        "docs/decisions/0040-model-catalog-and-explicit-routing.md",
         "docs/design/local-model-delegation-prompt.md",
         "docs/design/orch-task-granularity-spec.md",
         "docs/integration/README.md"
@@ -1215,11 +1286,11 @@
     },
     {
       "name": "apiarist-models",
-      "description": "查看外部 Agent 在 apiarist 中可见的模型端点、模型名、默认端点、本地标记与 localOnlyReady。当需要调用 apiarist_models、选择提交任务的 model、确认是否可传 localOnly:true、判断 MODEL_NOT_LOCAL / MODEL_NOT_FOUND，或把任务派给本地模型前按需加载；不用于提交任务或检查服务真实连通性。",
+      "description": "查看外部 Agent 在 apiarist 中可见的模型目录、能力画像、并发约束、推荐角色、默认路由、本地标记与目录变更通知。当需要调用 apiarist_models、按能力选型、提交任务时选择 model/role、确认是否可传 localOnly:true、判断 MODEL_NOT_LOCAL / MODEL_NOT_FOUND / MODEL_RETIRED，或把任务派给本地模型前按需加载；不用于提交任务或检查服务真实连通性。",
       "path": ".agents/skills/apiarist-models/SKILL.md",
       "refs": [
-        "docs/design/agent-service-contract.md",
-        "docs/design/agent-service-usage.md"
+        "docs/decisions/0040-model-catalog-and-explicit-routing.md",
+        "docs/design/agent-service-contract.md"
       ]
     },
     {

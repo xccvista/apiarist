@@ -7,6 +7,8 @@ use crate::state::{EndpointInput, EndpointRow, Store};
 use anyhow::{anyhow, Context, Result};
 use std::sync::Arc;
 
+mod routing;
+
 const CREDENTIAL_SERVICE: &str = "apiarist";
 
 pub struct ModelManager {
@@ -124,13 +126,14 @@ impl ModelManager {
             detail: String::new(),
         };
 
-        match provider::list_models(&endpoint.base_url, key.as_deref()).await {
-            Ok(models) => {
+        match provider::list_model_descriptors(&endpoint.base_url, key.as_deref()).await {
+            Ok(descriptors) => {
+                let models: Vec<String> = descriptors.iter().map(|d| d.id.clone()).collect();
                 report.reachable = true;
                 report.models = models.clone();
                 report.detail = format!("连通成功，模型清单 {} 个", models.len());
-                if !models.is_empty() {
-                    self.set_models(&endpoint.id, &models)?;
+                if !descriptors.is_empty() {
+                    self.reconcile_descriptors(&endpoint.id, &descriptors)?;
                 }
                 Ok(report)
             }

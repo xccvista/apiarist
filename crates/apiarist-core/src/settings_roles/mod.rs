@@ -13,7 +13,7 @@ pub const KEY: &str = "orch.roleBindings";
 // 内置角色 prompt 是 worker 的默认委派边界：只做任务卡列出的窄范围工作，
 // 不把「全量门禁 / 测试覆盖」这类系统级验收塞进单卡，避免本地模型被撑大。
 // 任务粒度与实测依据见 docs/design/orch-task-granularity-spec.md；裁定见 ADR 0033。
-const BUILTIN: [(&str, &str, &str); 4] = [
+pub const BUILTIN: [(&str, &str, &str); 4] = [
     (
         "research",
         "调研",

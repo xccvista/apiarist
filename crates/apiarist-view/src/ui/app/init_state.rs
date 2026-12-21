@@ -241,6 +241,11 @@ pub(crate) fn build_state(
             inputs_stale: false,
             permission_grants: Vec::new(),
             permissions_loaded: false,
+            roles: RolesPanel::new(
+                cx.new(|cx| InputState::new(window, cx).placeholder("角色名称（必填）")),
+                cx.new(|cx| InputState::new(window, cx).placeholder("模型标识（留空＝默认模型）")),
+                cx.new(|cx| TextareaState::new(window, cx).placeholder("角色指令（prompt，必填）")),
+            ),
         },
         chaos_kind,
         chaos_result: String::new(),

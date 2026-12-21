@@ -82,12 +82,12 @@ apiarist agent call apiarist_capabilities --json '{}' --config <仓库外策略.
 > 用 `apiarist_capabilities` / `apiarist_models` 确认授权项目、本地端点与 `maxConcurrency` 后，
 > 按 DAG 同一级=波次分层：同一波次所有 LLM 任务显式同一模型，波次内可用 `fanout` / `custom` + `deps` / `pipeline` 并发
 > （`concurrency` ≤ min(本波任务数, 5, 策略 `maxConcurrency`)；内核 fleet 闸门同模型 ≤8 并发（`provider::inference_gate`，ADR 0035）是内核 Provider 层限制，不是对外服务上限）；不同模型分属不同波次，用 deps barrier 等上一波全部 `verified` 后放行，
-> 不在同一波次混用或同时派发 `qwen3.8-27b`、`qwen4-35b-a3b-iq8r`。
+> 不在同一波次混用或同时派发 `qwen3.8-27b`、`qwen4-35b-a3b-iq8r`、`nemochonk-ultra`（`local-lan-57` 单槽 `total_slots=1`，波次并发只能 1）。
 
 ## 3. 编排域调用流程
 
 要调用本地模型，优先使用[可执行编排示例](../../CONTRIBUTING.md)：指定隔离项目、任务模型和材料，创建 scope 后查询，内核负责派发、心跳和核对。不要替内置 worker 发声明或写 verdict。CLI 创建作用域使用 `apiarist orch scope new`，批量带依赖用下面的 RPC。
-若目标是本机本地模型（`qwen3.8-27b` / `qwen4-35b-a3b-iq8r`），先读 [apiarist-local-model-delegation skill](../../.agents/skills/apiarist-local-model-delegation/SKILL.md)：按 **DAG 同一级=波次** 分层，同一波次所有 LLM 任务显式同一模型，波次内可并发（`concurrency` 取 `1..=min(本波任务数, apiarist 上限 5, 策略 maxConcurrency)`（内核 fleet 闸门同模型 ≤8 并发（ADR 0035）只是 Provider 层限制，不写入对外服务并发公式）；`mode` 单层并行用 `fanout`、线性链用 `pipeline`、多层多节点用 `custom` + 显式 `deps`）；不同模型放到下一层波次并用 deps barrier 串行放行，不在同一波次混用或同时派发两个模型；同一时刻只保留一个活跃 scope。外部 Agent 服务受策略 `maxConcurrency` / `maxTasksPerWorkflow` 约束，以 `apiarist_capabilities` 返回值为准。内核的进程级 fleet 闸门（`provider::inference_gate`，ADR 0035 修订 ADR 0033 D3）按 `base_url` 分组限制同模型 ≤8 并发、不同模型等待当前模型在途归零，但不读取 DAG，不替代派发层的同波同模型纪律。
+若目标是本机本地模型（`qwen3.8-27b` / `qwen4-35b-a3b-iq8r` / `nemochonk-ultra`），先读 [apiarist-local-model-delegation skill](../../.agents/skills/apiarist-local-model-delegation/SKILL.md)：按 **DAG 同一级=波次** 分层，同一波次所有 LLM 任务显式同一模型，波次内可并发（`concurrency` 取 `1..=min(本波任务数, apiarist 上限 5, 策略 maxConcurrency)`（内核 fleet 闸门同模型 ≤8 并发（ADR 0035）只是 Provider 层限制，不写入对外服务并发公式；`local-lan-57` 单槽，波次并发上限为 1）；`mode` 单层并行用 `fanout`、线性链用 `pipeline`、多层多节点用 `custom` + 显式 `deps`）；不同模型放到下一层波次并用 deps barrier 串行放行，不在同一波次混用或同时派发不同模型；同一时刻只保留一个活跃 scope。外部 Agent 服务受策略 `maxConcurrency` / `maxTasksPerWorkflow` 约束，以 `apiarist_capabilities` 返回值为准。内核的进程级 fleet 闸门（`provider::inference_gate`，ADR 0035 修订 ADR 0033 D3）按 `base_url` 分组限制同模型 ≤8 并发、不同模型等待当前模型在途归零，但不读取 DAG，不替代派发层的同波同模型纪律。
 
 完整方法目录见 [manifest.json](manifest.json) 的 `rpc` 与 `orchestration_flows` 段。
 典型时序：
@@ -240,7 +240,7 @@ apiarist rpc orchestration/scope/create '{
 | [docs/design/worktree-collab-spec.md](../design/worktree-collab-spec.md) | 产品运行时层 worktree 实现契约 | DESIGN |
 | [docs/design/worker-execution-spec.md](../design/worker-execution-spec.md) | worker 执行规范 | DESIGN |
 | [docs/design/orch-task-granularity-spec.md](../design/orch-task-granularity-spec.md) | 编排任务粒度规范 | DESIGN |
-| [docs/design/local-model-delegation-prompt.md](../design/local-model-delegation-prompt.md) | 本地模型社区发现与专项任务委派提示词（v2.2，DAG 波次并发） | DESIGN |
+| [docs/design/local-model-delegation-prompt.md](../design/local-model-delegation-prompt.md) | 本地模型社区发现与专项任务委派提示词（v2.3，DAG 波次并发） | DESIGN |
 | [docs/decisions/0033-local-model-delegation-routing-and-single-flight.md](../decisions/0033-local-model-delegation-routing-and-single-flight.md) | 本地双模型委派：角色绑定优先 / 内置 prompt / 推理闸门（D3/D4 由 ADR 0035 修订） | 裁定 |
 | [docs/decisions/0035-local-model-fleet-wave-concurrency.md](../decisions/0035-local-model-fleet-wave-concurrency.md) | 本地模型 fleet 波次并发：每波单模型 / 同模型 8 并发 / 按网关模型互斥 | 裁定 |
 | [docs/design/rust-test-authoring-spec.md](../design/rust-test-authoring-spec.md) | Rust 测试编写规范（分层 / 命名 / 反模式） | DESIGN |

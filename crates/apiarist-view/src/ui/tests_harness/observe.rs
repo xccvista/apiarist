@@ -25,7 +25,7 @@ impl<'a> UiHarness<'a> {
         let view = self.view.clone();
         self.vcx.update(|window, cx| {
             let v = view.read(cx);
-            json!({
+            let mut state = json!({
                 "window": {"w": f32::from(window.bounds().size.width), "h": f32::from(window.bounds().size.height)},
                 "view": v.view.key(),
                 "connected": v.connected,
@@ -66,7 +66,34 @@ impl<'a> UiHarness<'a> {
                 "orch_ask_open": v.orch_rows.ask_open,
                 "orch_ask_selected": v.orch_rows.ask_selected,
                 "orch_create_tasks": v.orch_create_draft.tasks.len(),
-            })
+            });
+            // 角色区块状态单独插入：`json!` 的键数已逼近宏递归上限，不再往对象字面量里堆。
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("roles".into(), json!(v.settings.roles.roles.len()));
+                obj.insert("role_project".into(), json!(v.settings.roles.project_id));
+                obj.insert(
+                    "role_editor_open".into(),
+                    json!(v.settings.roles.editor.is_some()),
+                );
+                obj.insert(
+                    "role_confirm".into(),
+                    json!(v.settings.roles.confirm_discard),
+                );
+                obj.insert(
+                    "role_preview".into(),
+                    json!(v.settings.roles.preview_open),
+                );
+                obj.insert(
+                    "role_error".into(),
+                    json!(v
+                        .settings
+                        .roles
+                        .editor
+                        .as_ref()
+                        .and_then(|ed| ed.error.clone())),
+                );
+            }
+            state
         })
     }
 

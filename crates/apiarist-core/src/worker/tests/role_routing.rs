@@ -138,9 +138,9 @@ fn resolve_for_role_binding_hits_bound_model() {
     assert!(prompt.contains("你扮演实现角色"));
 }
 
-/// 验收②：绑定未知模型名 → warn 回落默认端点，不报错。
+/// 严格解析：角色绑定的模型名不在任何端点清单 → 直接报错，不静默回落默认端点。
 #[test]
-fn resolve_for_unknown_role_model_falls_back_to_default() {
+fn resolve_for_unknown_role_model_is_rejected_without_fallback() {
     let (_dir, store) = temp_store();
     let models = Arc::new(ModelManager::new(store.clone()));
     models
@@ -158,9 +158,12 @@ fn resolve_for_unknown_role_model_falls_back_to_default() {
     let t = make_task(&store, &sc.id, "未知模型角色任务", None, Some("implement"));
 
     let w = make_worker(&store, models);
-    let (ep, model) = w.resolve_for(&t).expect("未知模型名应回落而非报错");
-    assert_eq!(ep.id, "ep-default");
-    assert_eq!(model, "fallback-model");
+    let err = w
+        .resolve_for(&t)
+        .expect_err("角色绑定到不可用模型必须报错，不得回落默认端点");
+    let msg = err.to_string();
+    assert!(msg.contains("角色 implement"), "{msg}");
+    assert!(msg.contains("no-such-model"), "{msg}");
 }
 
 /// 链第三档：无任务模型、无角色，只挂父会话 → 命中会话模型。

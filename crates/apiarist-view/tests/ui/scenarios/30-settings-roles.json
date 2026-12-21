@@ -1,0 +1,94 @@
+{
+  "name": "settings-roles",
+  "scene": "rail_only",
+  "replies": {
+    "orchestration/roles/list": {
+      "projectId": "default",
+      "roles": [
+        {
+          "id": "r1",
+          "projectId": "default",
+          "name": "评审",
+          "model": "",
+          "prompt": "你是代码评审，逐条列出问题与依据。",
+          "enabled": true,
+          "revision": 2,
+          "source": "builtin",
+          "builtinKey": "reviewer",
+          "createdAt": "2026-12-20T00:00:00Z",
+          "updatedAt": "2026-12-20T00:00:00Z"
+        },
+        {
+          "id": "r2",
+          "projectId": "default",
+          "name": "写作",
+          "model": "m-default",
+          "prompt": "负责把结论写成可读的中文说明。",
+          "enabled": true,
+          "revision": 1,
+          "source": "custom",
+          "builtinKey": null,
+          "createdAt": "2026-12-20T00:00:00Z",
+          "updatedAt": "2026-12-20T00:00:00Z"
+        }
+      ]
+    },
+    "orchestration/roles/create": {
+      "role": {
+        "id": "r9",
+        "projectId": "default",
+        "name": "审稿",
+        "model": "m1",
+        "prompt": "逐条审稿",
+        "enabled": true,
+        "revision": 1,
+        "source": "custom",
+        "builtinKey": null,
+        "createdAt": "2026-12-20T00:00:00Z",
+        "updatedAt": "2026-12-20T00:00:00Z"
+      }
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "click", "selector": "rail-settings" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/roles/list", "params": { "projectId": "default" } },
+    { "op": "assert_selector", "selector": "settings-roles", "present": true },
+    { "op": "assert_selector", "selector": "role-row-r1", "present": true },
+    { "op": "assert_selector", "selector": "role-row-r2", "present": true },
+    { "op": "assert_state", "field": "roles", "equals": 2 },
+
+    { "op": "click", "selector": "role-preview-r1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "role-prompt-preview-r1", "present": true },
+    { "op": "assert_no_rpc", "method": "orchestration/roles/update" },
+    { "op": "click", "selector": "role-preview-r1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "role-prompt-preview-r1", "present": false },
+
+    { "op": "click", "selector": "role-create" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "role-editor", "present": true },
+    { "op": "assert_selector", "selector": "role-editor-name", "present": true },
+    { "op": "assert_selector", "selector": "role-editor-model", "present": true },
+    { "op": "assert_selector", "selector": "role-editor-prompt", "present": true },
+    { "op": "type_text", "selector": "role-editor-name", "text": "审稿" },
+    { "op": "type_text", "selector": "role-editor-model", "text": "m1" },
+    { "op": "type_text", "selector": "role-editor-prompt", "text": "逐条审稿" },
+    { "op": "click", "selector": "role-editor-save" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "orchestration/roles/create", "params": {
+      "projectId": "default", "name": "审稿", "model": "m1", "prompt": "逐条审稿"
+    } },
+    { "op": "assert_selector", "selector": "role-editor", "present": false },
+    { "op": "assert_selector", "selector": "role-row-r9", "present": true },
+    { "op": "assert_state", "field": "roles", "equals": 3 },
+    { "op": "assert_state", "field": "status", "equals": "已创建角色（已写审计）" },
+
+    { "op": "dump", "label": "30-settings-roles", "selectors": [
+      "view-settings", "settings-roles", "role-create",
+      "role-row-r1", "role-row-r2", "role-row-r9", "role-preview-r1"
+    ] }
+  ]
+}

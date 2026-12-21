@@ -1,7 +1,7 @@
 //! worker：后端抽象与 LLM 实现骨架。
 
 use crate::agent::AgentRuntime;
-use crate::state::{ScopeRow, TaskRow};
+use crate::state::{EndpointRow, ScopeRow, TaskRow};
 
 use anyhow::{anyhow, Result};
 
@@ -40,9 +40,7 @@ pub trait WorkerBackend: Send + Sync {
 /// 编排 LLM 后端：任务路由、角色 prompt 与执行入口。
 ///
 /// 执行依赖全部来自 [`AgentRuntime`]（D2）——它同时被主会话持有，于是「跑一轮 agent」
-/// 需要的状态库 / 模型管理器 / 审批 broker / MCP / 端点缓存只有一份真相。此前这里
-/// 各持一份，worker 侧只能每次现调 `tool_profile::detect` 重新探测端点能力，
-/// 主会话走缓存：同一个端点被两条路径用两种成本对待。
+/// 需要的状态库 / 模型管理器 / 审批 broker / MCP / 端点缓存只有一份真相。
 pub struct LlmWorker {
     pub(crate) rt: Arc<AgentRuntime>,
 }
@@ -52,61 +50,58 @@ impl LlmWorker {
         Self { rt }
     }
 
-    /// 按链解析执行端点与模型名（台账 D5）：任务指定模型 → 角色绑定模型 →
-    /// 父会话模型 → 默认端点首个模型。指定了模型名但所有端点清单都找不到时
-    /// warn 并继续下探，不报错；一路落空且无默认端点才报错。
-    pub(crate) fn resolve_for(
-        &self,
-        task: &TaskRow,
-    ) -> Result<(crate::state::EndpointRow, String)> {
+    /// 按链解析执行端点与模型名（模型目录 ADR 0040）：任务指定模型 → 角色绑定模型 →
+    /// 父会话模型 → 默认路由。
+    ///
+    /// 前三级只要写了模型名，就必须命中当前可用清单；找不到（含已下线）直接报错并
+    /// 带出替代信息，**不再静默回落到下一级**。只有没写模型名时才走默认路由。
+    pub(crate) fn resolve_for(&self, task: &TaskRow) -> Result<(EndpointRow, String)> {
         let endpoints = self.rt.models.list()?;
-        if let Some(hit) = pick_named(&endpoints, task.model.as_deref(), "任务指定") {
-            return Ok(hit);
+        if let Some(name) = non_empty(task.model.as_deref()) {
+            return self
+                .rt
+                .models
+                .resolve_explicit(&endpoints, name)
+                .map_err(|e| anyhow!("任务指定模型不可用：{e}"));
         }
-        if let Some(role) = task
-            .role
-            .as_deref()
-            .map(str::trim)
-            .filter(|r| !r.is_empty())
-        {
+        if let Some(role) = non_empty(task.role.as_deref()) {
             if let Some(entry) = crate::settings_roles::find(&self.rt.store, role) {
-                let bound = entry.get("model").and_then(Value::as_str);
-                if let Some(hit) = pick_named(&endpoints, bound, &format!("角色 {role} 绑定")) {
-                    return Ok(hit);
+                if let Some(bound) = non_empty(entry.get("model").and_then(Value::as_str)) {
+                    return self
+                        .rt
+                        .models
+                        .resolve_explicit(&endpoints, bound)
+                        .map_err(|e| anyhow!("角色 {role} 绑定的模型不可用：{e}"));
                 }
             }
         }
         // 父会话模型：orch_create 不再预拷会话模型进 task.model，未显式指定模型
-        // 且未命中角色绑定的工具任务也落到这一级；无父会话的 RPC 创建面同样兜底。
+        // 且未命中角色绑定的工具任务落到这一级；无父会话的 RPC 创建面直接走默认路由。
         if let Some(id) = task.parent_session_id.as_deref() {
             let session = self.rt.store.get_session(id).unwrap_or_else(|e| {
                 eprintln!("父会话 {id} 读取失败，跳过会话模型档: {e}");
                 None
             });
-            if let Some(hit) = pick_named(
-                &endpoints,
-                session.as_ref().and_then(|s| s.model.as_deref()),
-                "父会话",
-            ) {
-                return Ok(hit);
+            if let Some(name) = non_empty(session.as_ref().and_then(|s| s.model.as_deref())) {
+                return self
+                    .rt
+                    .models
+                    .resolve_explicit(&endpoints, name)
+                    .map_err(|e| anyhow!("父会话模型不可用：{e}"));
             }
         }
-        pick_default(&endpoints)
+        self.rt.models.resolve_default(&endpoints)
     }
 
-    /// 无任务场景（窗口核对）的默认端点解析。
-    pub(crate) fn resolve_default(&self) -> Result<(crate::state::EndpointRow, String)> {
-        pick_default(&self.rt.models.list()?)
+    /// 无任务场景（窗口核对）的默认路由解析。
+    pub(crate) fn resolve_default(&self) -> Result<(EndpointRow, String)> {
+        self.rt.models.resolve_default(&self.rt.models.list()?)
     }
 
     /// 角色 prompt（D5）：task.role 绑定条目的 prompt 字段；
     /// 未绑定 / 缺字段 / 空串返回 None。
     pub(crate) fn role_prompt_for(&self, task: &TaskRow) -> Option<String> {
-        let role = task
-            .role
-            .as_deref()
-            .map(str::trim)
-            .filter(|r| !r.is_empty())?;
+        let role = non_empty(task.role.as_deref())?;
         let entry = crate::settings_roles::find(&self.rt.store, role)?;
         entry
             .get("prompt")
@@ -117,43 +112,8 @@ impl LlmWorker {
     }
 }
 
-/// 在端点清单里找包含指定模型名的端点（多个命中时默认端点优先）。
-/// 名字为空直接 None；指定了名字但找不到时 warn 并返回 None，由调用方继续下探。
-fn pick_named(
-    endpoints: &[crate::state::EndpointRow],
-    model: Option<&str>,
-    source: &str,
-) -> Option<(crate::state::EndpointRow, String)> {
-    let name = model.map(str::trim).filter(|m| !m.is_empty())?;
-    let ep = endpoints
-        .iter()
-        .filter(|e| e.models.iter().any(|m| m == name))
-        .max_by_key(|e| e.is_default)
-        .cloned();
-    match ep {
-        Some(ep) => Some((ep, name.to_string())),
-        None => {
-            eprintln!("角色路由：{source}的模型 {name} 未在任何端点清单中找到，继续向下回落");
-            None
-        }
-    }
-}
-
-/// 链尾兜底：默认端点的首个模型；未配置默认端点时报错。
-fn pick_default(
-    endpoints: &[crate::state::EndpointRow],
-) -> Result<(crate::state::EndpointRow, String)> {
-    let ep = endpoints
-        .iter()
-        .find(|e| e.is_default)
-        .cloned()
-        .ok_or_else(|| anyhow!("未配置默认模型端点，worker 无法执行"))?;
-    let model = ep
-        .models
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "default".to_string());
-    Ok((ep, model))
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|s| !s.is_empty())
 }
 
 pub(crate) struct Completion {

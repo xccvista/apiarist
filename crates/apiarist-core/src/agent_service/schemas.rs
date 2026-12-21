@@ -2,6 +2,8 @@
 
 use serde_json::{json, Value};
 
+mod models_tool;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
     Always,
@@ -20,7 +22,7 @@ pub struct ToolSpec {
     pub schema: Value,
 }
 
-fn object_schema(properties: Value, required: &[&str]) -> Value {
+pub(super) fn object_schema(properties: Value, required: &[&str]) -> Value {
     json!({
         "type": "object",
         "properties": properties,
@@ -30,7 +32,7 @@ fn object_schema(properties: Value, required: &[&str]) -> Value {
 }
 
 /// 可选字段：与运行时一致——省略等价于 null；显式传 `""`/空白串仍由运行时拒绝。
-fn optional(mut schema: Value) -> Value {
+pub(super) fn optional(mut schema: Value) -> Value {
     match schema.get_mut("type") {
         Some(Value::String(kind)) => {
             schema["type"] = json!([kind.clone(), "null"]);
@@ -116,13 +118,7 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             capability: Capability::Always,
             schema: object_schema(json!({}), &[]),
         },
-        ToolSpec {
-            name: "apiarist_models",
-            title: "列出可用模型端点",
-            description: "列出内核配置的模型端点与模型名；地址已脱敏，`local` 由本地受信策略标注。",
-            capability: Capability::Always,
-            schema: object_schema(json!({}), &[]),
-        },
+        models_tool::models_tool_spec(),
         ToolSpec {
             name: "apiarist_task_submit",
             title: "提交任务（创建编排）",
@@ -208,8 +204,8 @@ pub fn tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "apiarist_events",
-            title: "读取编排事件",
-            description: "按 seq 游标增量读取项目编排事件，可用 waitSeconds 做有界长轮询；返回新游标与 hasMore。",
+            title: "读取编排事件与模型目录事件",
+            description: "按 seq 游标增量读取项目编排事件，可用 waitSeconds 做有界长轮询；返回新游标与 hasMore。可选 afterRevision（非负整数）开启模型目录事件通道：同时返回 modelEvents[]（model.added/model.retired/model.changed，仅 revision/type/endpointId/model/replacedBy）、catalogRevision、modelCursor 与 modelHasMore；退役事件不携带画像或观测字段。",
             capability: Capability::Always,
             schema: object_schema(
                 json!({
@@ -217,6 +213,7 @@ pub fn tool_specs() -> Vec<ToolSpec> {
                     "workflowId": optional(id_string("编排 scope id")),
                     "taskId": optional(id_string("任务 id")),
                     "afterSeq": optional(json!({ "type": "integer", "minimum": 0, "default": 0 })),
+                    "afterRevision": optional(json!({ "type": "integer", "minimum": 0, "description": "模型目录 revision 游标；传入后返回 modelEvents/catalogRevision/modelCursor/modelHasMore" })),
                     "limit": optional(json!({ "type": "integer", "minimum": 1, "maximum": 200, "default": 50 })),
                     "waitSeconds": optional(json!({ "type": "integer", "minimum": 0, "maximum": 60, "default": 0 }))
                 }),

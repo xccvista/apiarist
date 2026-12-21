@@ -63,4 +63,6 @@ pub(crate) const REVEALS: &[Reveal] = &[
     r("orchestration", S1, &[], "orch-create-toggle", &["orch-create-submit", "orch-task-add"], "orch-create-toggle", &["orch-create-submit", "orch-task-add"]),
     r("orchestration", S1, &[], "orch-new-sched", &["orch-new-sched-confirm"], "orch-new-sched", &["orch-new-sched-confirm"]),
     r("assets", S1, &[], "asset-register-toggle", &["asset-register-confirm", "dir-pick-asset-file"], "asset-register-toggle", &["asset-register-confirm"]),
+    // 设置页角色区块：点「新建角色」展开编辑器，空编辑器（未修改）点取消直接收回。
+    r("settings", S1, &[], "role-create", &["role-editor", "role-editor-name", "role-editor-model", "role-editor-prompt", "role-editor-save"], "role-editor-cancel", &["role-editor", "role-editor-save"]),
 ];

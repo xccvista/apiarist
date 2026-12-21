@@ -35,7 +35,8 @@
 - [ADR 0037 需求生命周期、修订轮次与交付检查（O23）](../decisions/0037-requirement-lifecycle-and-delivery.md)（已接受 2026-12-19）
 - [ADR 0038 项目角色管理：角色目录、修订冻结与停用（O24）](../decisions/0038-project-role-management.md)（已接受 2026-12-19）
 - [ADR 0033 本地双模型委派与单飞闸门](../decisions/0033-local-model-delegation-routing-and-single-flight.md)（D1/D2 有效；D3/D4 由 ADR 0035 修订）
-- [ADR 0035 本地模型 fleet 波次并发语义](../decisions/0035-local-model-fleet-wave-concurrency.md)
+- [ADR 0035 本地模型 fleet 波次并发语义](../decisions/0035-local-model-fleet-wave-concurrency.md)（并发上限与模型互斥的固定实现由 ADR 0040 规则化）
+- [ADR 0040 模型目录、显式路由与规则化并发约束](../decisions/0040-model-catalog-and-explicit-routing.md)（已接受 2026-12-21）
 
 ### 能力、资产与知识
 

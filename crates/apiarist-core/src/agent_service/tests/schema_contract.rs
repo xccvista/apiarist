@@ -54,7 +54,7 @@ fn optional_fields_in_schema_allow_null_like_runtime() {
         );
         assert!(allows_null(&p["taskId"]), "{tool}.taskId 应允许 null");
     }
-    for field in ["afterSeq", "limit", "waitSeconds"] {
+    for field in ["afterSeq", "afterRevision", "limit", "waitSeconds"] {
         assert!(
             allows_null(&props("apiarist_events")[field]),
             "events.{field}"

@@ -10,23 +10,20 @@ use crate::provider::{self};
 use super::*;
 
 pub(crate) fn pick_model_cached(app: &Arc<App>) -> (Option<String>, Option<String>, Value) {
-    let Some(ep) = app
+    // 默认路由：显式 default_model 优先，其次默认端点首个 active 模型。
+    let route = app
         .models
-        .list()
+        .default_route()
         .ok()
-        .and_then(|list| list.into_iter().find(|e| e.is_default))
-    else {
+        .flatten()
+        .and_then(|(ep_id, model)| app.models.get(&ep_id).ok().map(|ep| (ep, model)));
+    let Some((ep, model)) = route else {
         return (
             None,
             None,
             json!({ "ok": false, "detail": "未配置模型服务（apiarist.toml 或 apiarist model add）" }),
         );
     };
-    let model = ep
-        .models
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "default".to_string());
     let note = if ep.models.is_empty() {
         json!({
             "ok": false, "endpoint": ep.id, "model": model, "source": "缓存清单为空",
@@ -41,7 +38,7 @@ pub(crate) fn pick_model_cached(app: &Arc<App>) -> (Option<String>, Option<Strin
     (Some(ep.id), Some(model), note)
 }
 
-/// 后台在线校验：拉 /models 刷新缓存清单，返回结果说明（供通知）。
+/// 后台在线校验：拉 /models 刷新缓存清单（走目录对账），返回结果说明（供通知）。
 pub(crate) async fn online_model_check(app: &Arc<App>, endpoint_id: &str) -> Value {
     let Ok(ep) = app.models.get(endpoint_id) else {
         return json!({ "ok": false, "detail": "端点不存在" });
@@ -49,14 +46,15 @@ pub(crate) async fn online_model_check(app: &Arc<App>, endpoint_id: &str) -> Val
     let key = app.models.api_key(&ep).ok().flatten();
     let fetch = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        provider::list_models(&ep.base_url, key.as_deref()),
+        provider::list_model_descriptors(&ep.base_url, key.as_deref()),
     )
     .await;
     match fetch {
-        Ok(Ok(list)) if !list.is_empty() => {
+        Ok(Ok(descs)) if !descs.is_empty() => {
+            let list: Vec<String> = descs.iter().map(|d| d.id.clone()).collect();
             app.models
-                .set_models(&ep.id, &list)
-                .ignore_with_log("模型清单写入");
+                .reconcile_descriptors(&ep.id, &descs)
+                .ignore_with_log("模型目录对账");
             json!({
                 "ok": true, "endpoint": ep.id, "source": "在线校验通过",
                 "detail": format!("在线校验通过，清单 {} 个（{}）", list.len(), list.join(", ")),
@@ -96,9 +94,10 @@ pub(crate) fn check_context(app: &Arc<App>) -> Value {
         .ok()
         .and_then(|l| l.into_iter().find(|e| e.is_default))
         .map(|e| e.id);
-    let window = default_ep
-        .as_deref()
-        .and_then(|ep| super::context_guard::cached_window(&app.runtime, ep));
+    let default_model = app.models.default_route().ok().flatten().map(|(_, m)| m);
+    let window = default_ep.as_deref().and_then(|ep| {
+        super::context_guard::cached_window(&app.runtime, ep, default_model.as_deref())
+    });
     json!({
         "ok": problems.is_empty(),
         "limit": cfg.max_context_messages,

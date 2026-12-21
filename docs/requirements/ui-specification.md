@@ -352,12 +352,12 @@ V2.20 定稿（2026-12-17）在[开发指南](development-guide.md)新增 11 条
 |---|---|---|---|
 | FR-SHELL-11 页面标签与内容页管理 | 【未实现】 | 无页面栏；只有会话内页签与文档区 doc tab，`view-state.json` 只记会话 tab 与窗口几何 | O25；[ADR 0036](../decisions/0036-embedded-browser-content-page.md) |
 | FR-SHELL-12 内置浏览器内容页 | 【未实现】 | 视图无任何 WebView / 引擎依赖，无原生窗口句柄暴露；`crates/apiarist-view/Cargo.toml`、`crates/` 检索为 0 | O22 已裁定（[ADR 0036](../decisions/0036-embedded-browser-content-page.md)，2026-12-19：CEF 离屏渲染、默认公网 HTTPS 只读、下载默认拒绝、Agent 打开页面无需授权仅记审计、读取逐次授权、不支持操作；D4 同日修订）；探针 P1–P6 暂缓（待 Linux 环境） |
-| FR-SHELL-13 Markdown 分栏编辑与引用 | 【未实现】 | 文档区只读展示资产文档，无原文 / 分栏 / 预览三视图、无草稿保存与外部写入冲突处理 | O25 |
+| FR-SHELL-13 Markdown 分栏编辑与引用 | 【部分实现】 | 内核 `asset/read` / `asset/save` 带摘要与外部写入冲突检测已落；文档区仍只读展示，无原文 / 分栏 / 预览三视图、无草稿保存与冲突界面 | O25 |
 | FR-CAP-05 智能接入 | 【未实现】 | 能力中心只列能力与贡献，无从描述 / 材料 / 会话提炼并分组的接入流程 | O15、O16 |
-| FR-MODEL-06 项目角色管理 | 【未实现】 | 模型页只管端点与绑定，无角色目录 CRUD 与修订冻结 | O24；ADR 0022 |
-| FR-REQ-01 需求对象、来源与建单去重 | 【部分实现】 | 已有 `chain/requirement/add` 与 `chain/source/*`（ADR 0029），缺来源去重与统一建单链路 | O23 |
-| FR-REQ-02 需求生命周期与验收决定 | 【未实现】 | 需求链视图有阶段展示，无状态机与结构化验收决定 | O23 |
-| FR-REQ-03 需求修订与交付轮次 | 【未实现】 | 无修订、轮次与另起需求的界面与数据契约 | O23 |
+| FR-MODEL-06 项目角色管理 | 【部分实现】 | 内核项目角色目录（v43，`orchestration/roles/*`）已落；模型页仍只管端点与绑定，无角色目录界面与任务冻结 | O24；ADR 0022 |
+| FR-REQ-01 需求对象、来源与建单去重 | 【部分实现】 | 内核已有需求对象与项目内编号（v44，`chain/requirement/{create,list,get}`）及旧 `chain/requirement/add`、`chain/source/*`（ADR 0029），缺来源去重与统一建单链路 | O23 |
+| FR-REQ-02 需求生命周期与验收决定 | 【部分实现】 | 内核已有五态生命周期与结构化决定（`chain/requirement/decide`）；需求链视图仍只有阶段展示，无验收决定界面 | O23 |
+| FR-REQ-03 需求修订与交付轮次 | 【部分实现】 | 内核已有修订、轮次与补证 / 改范围（`chain/requirement/revise`）；缺交付检查与界面 | O23 |
 | FR-REQ-04 规范分层与交付检查 | 【未实现】 | Spec 绑定已有，缺分层规则、强制项复核与豁免留痕 | O10、O23 |
 | FR-REQ-05 检查脚本与执行授权 | 【未实现】 | 无脚本生成、试跑、发布与执行授权的分离流程 | O23 |
 | FR-REQ-06 Hook 与事件触发 | 【未实现】 | 无项目 Spec Hook 配置与事件去重 | O10、O23 |

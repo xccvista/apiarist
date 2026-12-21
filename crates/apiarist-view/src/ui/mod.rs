@@ -60,6 +60,9 @@ mod tests_permission_cards;
 mod tests_project_preview;
 #[cfg(test)]
 mod tests_real_view;
+/// V2-14 设置页「Agent 角色配置」：加载、新建 / 复制 / 编辑、并发冲突、启停与项目隔离。
+#[cfg(test)]
+mod tests_roles;
 #[cfg(test)]
 mod tests_scenario;
 #[cfg(test)]

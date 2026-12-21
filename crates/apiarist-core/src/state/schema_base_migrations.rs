@@ -1,4 +1,4 @@
-pub const SCHEMA_VERSION: i64 = 42;
+pub const SCHEMA_VERSION: i64 = 45;
 
 /// 每张卡一条出处处理结果，不改变 W1 内容态或裁决。
 pub(crate) const MIGRATION_V33: &str = r#"

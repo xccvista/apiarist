@@ -1,6 +1,6 @@
 ---
 name: apiarist-local-model-delegation
-description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-27b / qwen4-35b-a3b-iq8r）。当要把任务派给本地模型、调用 orch_create / orchestration/scope/create / 外部 Agent 的 apiarist_task_submit、做整单难度识别与角色模型选择、拆分任务卡与 DAG 波次、排查本地模型超时/漏约束/模型混用时按需加载。先过 S/M/L/X 与 G1–G7 闸门再派发；波次（DAG 同一级）只用同一模型、波次内可并发（radiance 支持 8 并发）、不同模型分波次串行；不用于远端大模型的一般问答。
+description: 本地模型任务委派与 DAG 波次并发派发守则。当要把任务派给本地模型、调用 orch_create / orchestration/scope/create / 外部 Agent 的 apiarist_task_submit、做整单难度识别与角色模型选择、拆分任务卡与 DAG 波次、排查本地模型超时/漏约束/模型混用时按需加载。模型名、能力画像、并发上限与替代关系一律以 apiarist_models 实时返回为准；先过 S/M/L/X 与 G1–G7 闸门再派发；波次（DAG 同一级）只用同一模型、同波并发受该模型 maxConcurrency 限制、不同模型分波次串行；不用于远端大模型的一般问答。
 ---
 
 # 本地模型任务委派与 DAG 波次并发派发
@@ -13,24 +13,23 @@ description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-
 
 ## 0. 何时用 / 何时不用
 
-**用**：把整单或子任务交给本机 `qwen3.8-27b` / `qwen4-35b-a3b-iq8r`；准备调
+**用**：把整单或子任务交给本机模型（模型名、画像与并发上限以 `apiarist_models` 当前 `models[]` 为准）；准备调
 `orch_create`、`orchestration/scope/create` 或外部 Agent 服务 `apiarist_task_submit`；
 任务已失败需判断是体量、角色、模型路由还是并发问题。
 
 **不用**：远端大模型的一般问答、单步直接回答问题、不涉及模型派发的纯命令执行。
 
-铁律：**波次（wave）= DAG 同一级（同一拓扑层）可协调并发的任务批次；DAG 的 `deps` 负责任务流转与放行。每一波次只能使用 `qwen3.8-27b` 或 `qwen4-35b-a3b-iq8r` 其中一个模型；波次内调用可以并发；不同模型必须分属不同波次，不得在同一级混用或同时派发两个模型。**
-内核已在 `provider::stream_checked` 加进程级 fleet 闸门（按 `base_url` 分组：同一网关任意时刻只允许一个 active 模型，同模型最多 8 并发——radiance fleet 服务上限；不同模型等待当前模型在途归零后进入；不含 `/props`、`/models` 元数据探测与其它进程直连）。闸门不读取 DAG，派发层仍须按下文波次纪律保证同一波（DAG 同层）不混模型。
+铁律：**波次（wave）= DAG 同一级（同一拓扑层）可协调并发的任务批次；DAG 的 `deps` 负责任务流转与放行。每一波次只能使用同一个模型（从 `apiarist_models` 当前 `models[]` 实时选型）；波次内并发取 `1..=min(本波任务数, apiarist 上限 5, 策略 maxConcurrency, 该模型返回的 maxConcurrency)`；`exclusiveModel=true` 时同并发组换模型必须等当前模型排空，不同模型放到下一波并用 `deps` 做 barrier。模型名、能力画像、替代关系与并发上限一律以实时返回为准，不要照搬本技能里的旧模型示例。**
+内核在 `provider::stream_checked` 有进程级并发闸门，规则来自配置并随 `apiarist_models` 返回：按 `concurrencyGroup` 分组，`exclusiveModel=true` 时同组同一时刻只允许一个模型在途（换模型要等当前模型排空），同模型在途达到该模型 `maxConcurrency` 后排队；未声明规则的端点按保守串行（上限 1）。不记录也不依赖具体部署软件的轮转细节；不含 `/props`、`/models` 元数据探测与其它进程直连。闸门不读取 DAG，派发层仍须按下文波次纪律保证同一波（DAG 同层）不混模型。运维可调用内核 `_apiarist/config/reload` 热重载 `apiarist.toml`；目录变化通过 `apiarist_models(sinceRevision)` 或 `apiarist_events(afterRevision, waitSeconds)` 观察，模型下线后按 `replacedBy[]` 改选，不重试旧模型名。
 
-## 1. 模型画像（只用于分派与拆卡）
+## 1. 模型画像（实时发现，不维护静态表）
 
-| 模型 | 适合 | 主要风险与硬约束 |
-|---|---|---|
-| `qwen3.8-27b` | 证据审查、窄代码修改、测试断言、review；正确率/指令遵循/证据保守性较好 | 过度思考：120 行 Rust 实测耗 28.6K completion token（94% 是思考）；易超时。**允许它做不完就停下报告**，禁止「必须一次做完 / 独立完成 / 没人会检查」等施压句 |
-| `qwen4-35b-a3b-iq8r` | 只读扫描、机械提取、单文件小改、改名/常量/格式化等单步任务；快、工具调用强 | 严格指令遵循弱；容易漏约束/漏项、把「没有」答成最接近项、对消息前几行先入为主。**所有硬约束放第一屏**，用短句编号；每卡一个交付物、最多 3 条验收；查不到写 `UNKNOWN` |
+> 模型会频繁增删/替换：本技能不维护静态模型画像表。真实可用的模型名、能力画像、推荐角色、替代关系（`notices[].replacedBy`）与并发约束（`maxConcurrency` / `exclusiveModel` / `concurrencyGroup`）**一律以 `apiarist_models` 实时返回为准**；模型已下线会返回 `MODEL_RETIRED`，按 `replacedBy[]` 改选。
 
-拿不准时：需要判断/证据/多约束 → `qwen3.8-27b`；纯机械单步 → `qwen4-35b-a3b-iq8r`；
-两者都不匹配 → 不派本地模型，交主会话/强模型或先澄清。
+- 选型：先看 `capabilities.tags/useCases` 是否匹配任务，再看 `strengths/limits`、`contextWindow`、`vision`、`toolCalling/reasoning` 与 `recommendedRoles`；并发取 `maxConcurrency`，同组换模型看 `exclusiveModel` 与 `concurrencyGroup`。
+- 拆卡：硬约束放第一屏并用短句编号，每卡一个交付物；机械/窄任务切成小卡，证据审查类任务选 `tags` 含 review/research 且 `limits` 标明适合的模型；查不到证据写 `UNKNOWN`。
+- 拿不准或当前可见模型都不匹配 → 不派本地模型，交主会话/强模型或先澄清。
+- 观察变更：`apiarist_models(sinceRevision)` 或 `apiarist_events(afterRevision, waitSeconds)`；运维热重载 `apiarist.toml` 后无需重启即可看到新 `catalogRevision` 与 `model.*` 事件。
 
 ## 2. 第一步：整单难度识别（派发前必做）
 
@@ -49,15 +48,15 @@ description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-
 
 ## 3. 第二步：角色选择与模型路由（role 与 model 分开）
 
-1. `role` 只用内置四键，每卡一个：
-   - `research`：只读事实/出处，不改文件；单文件机械提取用 qwen4，语义归纳或高利害证据用 qwen3.8。
-   - `implement`：单文件窄改；判断/正确率敏感用 qwen3.8，纯机械单点用 qwen4。
-   - `review`：只读审查单个文件或 ≤80 行 diff，最多 3 条问题且带 `文件:行号`；只用 qwen3.8。
-   - `refactor`：仅单文件、行为不变的小结构搬移，用 qwen3.8；跨文件语义重构不派。
-2. **每张 LLM 卡显式写 `model`**（`qwen3.8-27b` 或 `qwen4-35b-a3b-iq8r`）。内核 worker 的解析链为
-   `tasks[].model → 角色绑定模型 → 父会话模型 → 默认端点首个模型`；外部 Agent 服务（ADR 0032）的解析链为
-   `tasks[].model → 角色绑定模型 → 默认端点首模型`（**没有父会话模型一级**，解析结果显式写回内核任务）。
-   显式 `model` 优先，必须与所选 `role` 的绑定模型一致，未确认本机绑定时不得依赖 role 自动切模型。
+1. `role` 只用内置四键，每卡一个；按 `apiarist_models` 返回的 `recommendedRoles`、`capabilities.tags`、`useCases`、`strengths`、`limits` 选当前模型（不照搬固定模型名）：
+   - `research`：只读事实/出处，不改文件；单文件机械提取选 `tags` 含机械提取/只读扫描的模型，语义归纳或高利害证据选 `limits` 标注适合保守核对的模型。
+   - `implement`：单文件窄改；判断/正确率敏感选 `recommendedRoles` 含 implement 的模型，纯机械单点选 `tags` 含 narrow-edit/mechanical 的模型。
+   - `review`：只读审查单个文件或 ≤80 行 diff，最多 3 条问题且带 `文件:行号`；选 `recommendedRoles` 含 review 且 `tags` 匹配证据审查的模型。
+   - `refactor`：仅单文件、行为不变的小结构搬移；跨文件语义重构不派。
+2. **每张 LLM 卡显式写 `model`**（只用 `apiarist_models` 当前 `models[]` 里存在的完整模型名）。内核 worker 的解析链为
+   `tasks[].model → 角色绑定模型 → 父会话模型 → 默认路由（配置 default_model，缺省为默认端点首个 active 模型）`；外部 Agent 服务（ADR 0032）的解析链为
+   `tasks[].model → 角色绑定模型 → 默认路由`（**没有父会话模型一级**，解析结果显式写回内核任务）。
+   显式 `model` 优先，必须与所选 `role` 的绑定模型一致，未确认本机绑定时不得依赖 role 自动切模型。前三级只要写了模型名就必须命中当前可用清单，**不可用或已下线（`MODEL_RETIRED`）直接报错、不静默回落**。
 3. 内置四档角色 prompt 已收紧到任务卡范围（只跑任务卡列出的定向检查，不跑全量门禁）；
    若本机曾持久化旧 `orch.roleBindings`，旧设置不会自动迁移，先用角色设置确认或重置。
 4. 走**外部 Agent 服务**（MCP/CLI）时：先调 `apiarist_capabilities` 读 `policy.allowedProjects`、
@@ -65,7 +64,7 @@ description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-
    确认模型与端点。`localOnly=true` 或策略要求 `requireLocalOnly` 时，必须同时满足：**所选模型的端点 `local: true`**
    且**默认端点 `localOnlyReady: true`**（`localOnlyReady` 只描述默认端点本地，不保证全部可见模型都本地）；
    需要精确字段时另见 [apiarist-models](../apiarist-models/SKILL.md)。
-5. **同一波次模型一致**：同一波次（DAG 同一级）内所有 LLM 卡的 `model` 必须完全相同；需要混用两个模型时，把不同模型的任务放到下一层波次并用 `deps` 连接。
+5. **同一波次模型一致**：同一波次（DAG 同一级）内所有 LLM 卡的 `model` 必须完全相同；需要换用不同模型时，把新模型的任务放到下一层波次并用 `deps` 连接。
 
 ## 4. 第三步：粒度闸门（任一不过，禁止创建该卡，先拆）
 
@@ -92,15 +91,15 @@ description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-
    `running`/`verifying`/`awaiting` 任务，就不新建 scope、不追加任务、不调用其他模型；等它收敛或让用户先停掉。
    同一时刻只保留一个活跃 scope，波次由该 scope 内 DAG 层级推进。
 2. 波次与 DAG 参数：
-   - **同波同模型**：本波所有 LLM 卡显式 `model` 必须相同（只用 `qwen3.8-27b` 或 `qwen4-35b-a3b-iq8r` 之一）；不同模型必须分属不同波次（下一层 + deps barrier），禁止同层混用或同时派发两个模型。
-   - **波次内可并发**：`concurrency` 取 `1..=min(8, 本波任务数, apiarist 上限 5, 外部策略 maxConcurrency)`；并行波次建议 ≥2。radiance 支持 8 并发（内核 fleet 闸门按 `base_url` 限制同模型 ≤8），但当前 apiarist schema/UI 上限仍是 5、外部服务 `maxConcurrency` 默认 2（范围 1–5），不要提交 `concurrency >5` 或超过策略值。
+   - **同波同模型**：本波所有 LLM 卡显式 `model` 必须相同（从 `apiarist_models` 当前 `models[]` 选定的一个模型，模型已下线则按 `replacedBy[]` 改选）；不同模型必须分属不同波次（下一层 + deps barrier），禁止同层混用或同时派发不同模型。
+   - **波次内可并发**：`concurrency` 取 `1..=min(本波任务数, apiarist 上限 5, 外部策略 maxConcurrency, 本波模型的 maxConcurrency)`；并行波次建议 ≥2。当前 apiarist schema/UI 上限仍是 5、外部服务 `maxConcurrency` 默认 2（范围 1–5），不要提交 `concurrency >5` 或超过策略值；模型 `maxConcurrency=1` 时 `concurrency` 只能取 1，多卡并行只会排队。
    - **mode 选择**：单层并行同模型用 `mode: "fanout"`；线性链用 `mode: "pipeline"`（每层单任务、可逐层换模型）；多层多节点用 `mode: "custom"` + 显式 `deps`（同层同模型、跨层可换模型，换模型时下一波每张卡依赖上一波全部卡形成 barrier）。
    - **任务数**：`tasks` 最多 5（外部 Agent 服务还受 `maxTasksPerWorkflow` 限制，取两者较小值）；一个 scope 超过 5 张卡时分批，上一 scope 到达 `done`/`failed` 后再建下一批，不在同一轮创建多个 scope。
-3. 跨模型波次：允许按波次切换模型（如第 1 波 qwen4 做机械改 → 第 2 波 qwen3.8 做审查），但必须由 `deps`/`pipeline` 放行，上一波全部 `verified` 后下一波才启动；review 仍排在 implement 之后，禁止双模型并行或同层混跑。
+3. 跨模型波次：允许按波次切换模型（如第 1 波做机械修改 → 第 2 波换模型做审查，按实时模型画像选型），但必须由 `deps`/`pipeline` 放行，上一波全部 `verified` 后下一波才启动；review 仍排在 implement 之后，禁止不同模型并行或同层混跑。
 4. 回复里先给 3 行以内【派发预检】，没有预检不调用创建工具/接口：
    - 第 1 行：整单评估（见第二步）；
    - 第 2 行：DAG 波次表（每波一行：`波次/序号/role/model/文件/预计行数+completion/依赖`；同波 model 必须相同）；
-   - 第 3 行：Fleet 确认（无其他活跃 scope；本波全部 model=X；`concurrency=N ≤ min(8,本波任务数,5,策略上限)`；`deps`/`pipeline` 表达下一波放行）。
+   - 第 3 行：并发确认（无其他活跃 scope；本波全部 model=X；`concurrency=N ≤ min(本波任务数, 5, 策略上限, 该模型 maxConcurrency)`；`exclusiveModel=true` 时同组换模型须等前模型排空；`deps`/`pipeline` 表达下一波放行）。
 5. 运行期间不另起新 scope 补位，由当前 scope 的 DAG 推进下一波。若观察到排队过久、worker 超时、网关并发报错或重复工具调用：
    先查是否同层混模型触发切换、总在途是否超过 8（含主会话/核对窗口/外部客户端占用）或多 scope 抢占；
    再按失败诊断拆小或停止并报告，不重派原卡；若只是内核 fleet 闸门排队变慢，降低并发或缩短任务链并等当前任务收敛。
@@ -146,15 +145,19 @@ description: 本地模型任务委派与 DAG 波次并发派发守则（qwen3.8-
 | 只写占位/只审一部分就 finish | 卡太大或约束太多 | 缩到 1 个文件/≤3 条验收 |
 | 漏约束、要求 A 只做 B | 约束埋太深或超过 3 条 | 硬约束挪到第一屏，压成编号短句；多约束拆卡 |
 | 缺失证据却给确定结论 | 材料未内联或未禁猜测 | 内联证据 + 明确 UNKNOWN 规则 |
-| 重复工具调用、循环「Here it is」 | Qwen4 思考-工具边界 / reasoning 历史未回传 | 查端点是否回传 `reasoning_content`；提示加失败上限；仍无效则停止 |
-| 实际执行模型不是指定的那个 | 显式 model 拼错/未写且 role 未绑定；或旧库存旧绑定 | 核对端点模型清单与 `orch.roleBindings`；每卡显式写 `model` |
-| 模型频繁轮转/切换 | 同一 DAG 波次混用两个模型；或 `verify_window`/其它后台调用用了默认端点另一模型 | 同波全部 LLM 卡显式同模型；跨模型换波加 deps barrier；核对默认端点模型是否与波次模型一致 |
-| 排队过久/超时/网关并发报错 | 同波混模触发模型切换、总在途超 8（主会话/核对窗口/外部客户端占用）或多 scope 抢占 | 同波统一模型、跨模型分波 barrier；`concurrency` ≤ min(8,本波数,5,策略上限)；单活跃 scope；确认外部客户端占用；缩短任务链并等收敛，不重派硬扛 |
+| 重复工具调用、循环「Here it is」 | 思考-工具边界 / reasoning 历史未回传 | 查端点是否回传 `reasoning_content`；提示加失败上限；仍无效则停止 |
+| 实际执行模型不是指定的那个 | 显式 model 拼错/未写且 role 未绑定；或旧库存旧绑定；或模型已下线 | 核对 `apiarist_models` 当前清单与角色绑定；每卡显式写 `model`；`MODEL_RETIRED` 按 `replacedBy[]` 改选 |
+| 模型频繁轮转/切换 | 同一 DAG 波次混用不同模型；或 `verify_window`/其它后台调用用了默认端点另一模型 | 同波全部 LLM 卡显式同模型；跨模型换波加 deps barrier；核对默认端点模型是否与波次模型一致 |
+| 排队过久/超时/并发报错 | 同波混模触发切换、在途达到模型/组并发上限（主会话/核对窗口/外部客户端占用）或多 scope 抢占 | 同波统一模型、跨模型分波 barrier；`concurrency` 按实时 `maxConcurrency` 与策略上限；单活跃 scope；确认外部客户端占用；缩短任务链并等收敛，不重派硬扛 |
+| 模型思考吃满预算、正文为空/截断 | 长规格触发过度思考（看实时画像 `limits`） | 缩到单文件/≤60 行/≤3 验收、材料内联；拆更小卡；不重派原卡 |
+| 模型并行变慢/排队 | 该模型 `maxConcurrency=1` 或 `exclusiveModel=true` 同组串行 | 该波 `concurrency=1`，单卡串行；不与其它模型同层混跑 |
+| 图片任务报 400（模型声明支持但实际不可用） | 以 `apiarist_models` 的 `vision` 与 `limits` 为准，必要时在配置里显式 `vision=false` | 不派视觉任务；改文本描述或交主会话 |
 
 ## 8. 关联依据（按需展开）
 
-- 完整版守则、社区发现与来源：`docs/design/local-model-delegation-prompt.md`（v2.2）
+- 完整版守则、社区发现与来源：`docs/design/local-model-delegation-prompt.md`（v2.3）
 - DAG 波次并发与 fleet 闸门裁定（修订 ADR 0033 D3/D4）：`docs/decisions/0035-local-model-fleet-wave-concurrency.md`
+- 模型目录、显式路由与规则化并发约束（修订并发闸门实现、修订 ADR 0032 的 `apiarist_models` 契约）：`docs/decisions/0040-model-catalog-and-explicit-routing.md`
 - 三项源码修复裁定（角色绑定优先 / 内置 prompt 收紧 / 推理闸门，D3 由 ADR 0035 修订）：`docs/decisions/0033-local-model-delegation-routing-and-single-flight.md`
 - 模型配对与解析链总则：`docs/decisions/0022-model-pairing.md`
 - 任务粒度实测依据：`docs/design/orch-task-granularity-spec.md`

@@ -62,6 +62,11 @@ impl AgentRuntime {
         })
     }
 
+    /// 配置热重载后整体替换显式覆盖并清空探测缓存（ADR 0040 D3）。
+    pub fn replace_overrides(&self, overrides: ProviderOverrides) {
+        self.endpoints.replace_overrides(overrides);
+    }
+
     /// 解析该端点上该模型的工具契约与视觉能力：显式配置 → 缓存 → `/props` 探测。
     ///
     /// `model` 参与探测与缓存键：多模型网关（radiance 这类）不同模型的档位可能不同，
@@ -128,10 +133,19 @@ impl AgentRuntime {
     }
 }
 
-/// apiarist.toml 的端点级显式配置。键是**端点名**——用户配的是端点，不是模型。
+/// apiarist.toml 的显式覆盖：端点级旧字段 + `[[provider.model]]` 模型级覆盖。
+pub type ModelKey = (String, String);
+
 #[derive(Default)]
 pub struct ProviderOverrides {
+    /// 端点名 → 工具调用档位。
     pub profiles: HashMap<String, ToolCallProfile>,
+    /// 端点名 → 上下文窗口（端点级旧字段）。
     pub windows: HashMap<String, u32>,
+    /// 端点名 → 视觉能力（端点级旧字段）。
     pub visions: HashMap<String, bool>,
+    /// `(端点名, 模型名)` → 上下文窗口覆盖（优先于端点级）。
+    pub model_windows: HashMap<ModelKey, u32>,
+    /// `(端点名, 模型名)` → 视觉能力覆盖（优先于端点级）。
+    pub model_visions: HashMap<ModelKey, bool>,
 }

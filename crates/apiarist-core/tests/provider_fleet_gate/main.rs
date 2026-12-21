@@ -1,10 +1,14 @@
-//! 进程级 fleet 闸门验收（ADR 0035）：真 HTTP + 可控假上游。
-//! 同一模型的 8 条 SSE 流可同时到达上游并各自持有 permit；第 9 条必须
-//! 停在上游之外排队，直到前 8 条有一条收到 `[DONE]` 释放名额才发出。
+//! 进程级并发闸门验收（ADR 0040 规则化 ADR 0035）：真 HTTP + 可控假上游。
+//! 显式注册「同组互斥 + 模型并发 8」规则后，同一模型的 8 条 SSE 流可同时到达
+//! 上游并各自持有 permit；第 9 条必须停在上游之外排队，直到前 8 条有一条收到
+//! `[DONE]` 释放名额才发出。默认不再硬编码 8 并发。
 
+use std::collections::HashMap;
 use std::time::Duration;
 
-use apiarist_core::provider::{stream_chat, ChatRequest, Delta};
+use apiarist_core::provider::{
+    configure_concurrency, stream_chat, ChatRequest, ConcurrencyRule, Delta,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
@@ -89,6 +93,15 @@ async fn same_model_streams_share_eight_fleet_slots() {
     });
 
     let base_url = format!("http://{addr}/v1");
+    configure_concurrency(
+        &base_url,
+        ConcurrencyRule {
+            group: format!("gate-test-{addr}"),
+            exclusive_model: true,
+            default_max_concurrency: 8,
+            model_limits: HashMap::new(),
+        },
+    );
     let mut held = Vec::new();
     for index in 1..=8 {
         let mut rx = tokio::time::timeout(

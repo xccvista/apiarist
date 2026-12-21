@@ -34,6 +34,18 @@ pub(super) async fn dispatch_orchestration_roles(
             }
         }
 
+        "orchestration/roles/list"
+        | "orchestration/roles/create"
+        | "orchestration/roles/copy"
+        | "orchestration/roles/update"
+        | "orchestration/roles/disable"
+        | "orchestration/roles/enable" => {
+            match crate::project_roles::call(&app.store, method, params) {
+                Ok(v) => result_frame(id, v),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
+
         _ => UNHANDLED.to_string(),
     }
 }

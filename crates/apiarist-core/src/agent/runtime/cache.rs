@@ -1,17 +1,12 @@
 //! 端点级缓存：显式配置 → 进程内缓存 → `/props` 探测。
 //!
-//! # 为什么两类缓存的键不同
-//!
-//! - **档位与视觉能力**按 `(端点, 模型)` 键控。多模型网关（radiance 这类）上不同模型
-//!   的模板与工具契约可以不同，且不带 model 探测会直接 400。此前主会话探测传
-//!   `model=None`、worker 传 `Some(model)`，共用一张按端点键控的表就是互相投毒。
-//! - **上下文窗口**按端点键控。`/props` 的 `default_generation_settings.n_ctx` 通常是
-//!   llama.cpp / Strata 服务端级属性，同端点各模型一致（当前部署 qwen3.8-27b 与
-//!   qwen4-35b 同为 262144）。注意探测请求**必须带 `model`**：多模型网关不带会 400、
-//!   探测落空退回兜底窗口（见 `context_guard::window::probe_window_tokens`）。若未来
-//!   同端点混挂不同窗口的模型，需把窗口缓存键升级为 `(端点, 模型)`。
-//!
-//! 显式配置（apiarist.toml）两类都按端点名——用户写的是端点名，一个端点一条。
+//! 键控口径（模型目录 ADR 0040）：
+//! - **档位**按 `(端点, 模型)` 探测缓存；显式配置是端点级 `tool_profile`（旧字段）。
+//! - **视觉能力**按 `(端点, 模型)` 探测缓存；显式覆盖分端点级旧字段与
+//!   `[[provider.model]] vision` 两级，模型级优先。
+//! - **上下文窗口**按 `(端点, 模型)` 键控：`/models` 的 `max_model_len` 可以逐模型不同
+//!   （例如同端点混合 262144 与 1048576），再也不能按端点共用一份。覆盖同样分两级：
+//!   `[[provider.model]] context_window` → 端点 `context_window` → 探测缓存。
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -21,24 +16,27 @@ use crate::tool_profile::ToolCallProfile;
 
 use super::ProviderOverrides;
 
-/// 探测缓存的键：`(端点 id, 模型名)`。理由见模块文档。
+/// 探测缓存的键：`(端点 id, 模型名)`。
 pub(crate) type EndpointModel = (String, String);
 
-/// 端点级缓存。锁粒度与改造前一致（每个 Map 一把锁），毒化恢复统一走
-/// [`MutexExt::lock_recover`]。
+/// 端点级缓存。每个 Map 一把锁，毒化恢复统一走 [`MutexExt::lock_recover`]。
 pub struct EndpointCache {
     /// apiarist.toml 显式档位（按端点名）。
     profile_overrides: Mutex<HashMap<String, ToolCallProfile>>,
-    /// apiarist.toml 显式视觉能力（按端点名）。
+    /// apiarist.toml 显式视觉能力（按端点名，旧字段）。
     vision_overrides: Mutex<HashMap<String, bool>>,
-    /// apiarist.toml 显式上下文窗口（按端点名）。
+    /// apiarist.toml 显式视觉能力（按 `(端点, 模型)`，优先于端点级）。
+    model_vision_overrides: Mutex<HashMap<EndpointModel, bool>>,
+    /// apiarist.toml 显式上下文窗口（按端点名，旧字段）。
     window_overrides: Mutex<HashMap<String, u32>>,
+    /// apiarist.toml 显式上下文窗口（按 `(端点, 模型)`，优先于端点级）。
+    model_window_overrides: Mutex<HashMap<EndpointModel, u32>>,
     /// 探测到的工具调用档位（按端点 + 模型）。
     profiles: Mutex<HashMap<EndpointModel, ToolCallProfile>>,
     /// 探测到的视觉能力（按端点 + 模型）。
     visions: Mutex<HashMap<EndpointModel, bool>>,
-    /// 探测到的上下文窗口与来源标注（**按端点**：它是服务端属性，与模型无关）。
-    windows: Mutex<HashMap<String, (u32, &'static str)>>,
+    /// 探测到的上下文窗口与来源标注（按端点 + 模型）。
+    windows: Mutex<HashMap<EndpointModel, (u32, &'static str)>>,
 }
 
 impl EndpointCache {
@@ -46,11 +44,28 @@ impl EndpointCache {
         Self {
             profile_overrides: Mutex::new(overrides.profiles),
             vision_overrides: Mutex::new(overrides.visions),
+            model_vision_overrides: Mutex::new(overrides.model_visions),
             window_overrides: Mutex::new(overrides.windows),
+            model_window_overrides: Mutex::new(overrides.model_windows),
             profiles: Mutex::new(HashMap::new()),
             visions: Mutex::new(HashMap::new()),
             windows: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// 热重载 apiarist.toml：整体替换显式覆盖，并清空探测缓存。
+    ///
+    /// 探测缓存以 `(端点, 模型)` 为键、不记 base_url；端点换端口或模型换画像后必须重新探测，
+    /// 否则旧端点的探测结果会继续套在新部署上。
+    pub fn replace_overrides(&self, overrides: ProviderOverrides) {
+        *self.profile_overrides.lock_recover() = overrides.profiles;
+        *self.vision_overrides.lock_recover() = overrides.visions;
+        *self.model_vision_overrides.lock_recover() = overrides.model_visions;
+        *self.window_overrides.lock_recover() = overrides.windows;
+        *self.model_window_overrides.lock_recover() = overrides.model_windows;
+        self.profiles.lock_recover().clear();
+        self.visions.lock_recover().clear();
+        self.windows.lock_recover().clear();
     }
 
     /// apiarist.toml 显式档位；没有则 `None`。
@@ -61,12 +76,20 @@ impl EndpointCache {
             .copied()
     }
 
-    /// apiarist.toml 显式视觉能力；没有则 `None`。
+    /// apiarist.toml 端点级显式视觉能力；没有则 `None`。
     pub fn vision_override(&self, endpoint_id: &str) -> Option<bool> {
         self.vision_overrides
             .lock_recover()
             .get(endpoint_id)
             .copied()
+    }
+
+    fn vision_override_for(&self, endpoint_id: &str, model: &str) -> Option<bool> {
+        self.model_vision_overrides
+            .lock_recover()
+            .get(&(endpoint_id.to_string(), model.to_string()))
+            .copied()
+            .or_else(|| self.vision_override(endpoint_id))
     }
 
     /// 已缓存的档位（不触发探测）；显式配置优先于探测值。
@@ -79,9 +102,9 @@ impl EndpointCache {
         })
     }
 
-    /// 已缓存的视觉能力（不触发探测）；显式配置优先于探测值。
+    /// 已缓存的视觉能力（不触发探测）；模型级覆盖 → 端点级覆盖 → 探测值。
     pub fn cached_vision(&self, endpoint_id: &str, model: &str) -> Option<bool> {
-        self.vision_override(endpoint_id).or_else(|| {
+        self.vision_override_for(endpoint_id, model).or_else(|| {
             self.visions
                 .lock_recover()
                 .get(&(endpoint_id.to_string(), model.to_string()))
@@ -102,7 +125,7 @@ impl EndpointCache {
         self.visions.lock_recover().insert(key, vision);
     }
 
-    /// apiarist.toml 显式窗口；没有则 `None`。
+    /// apiarist.toml 端点级显式窗口；没有则 `None`。
     pub fn window_override(&self, endpoint_id: &str) -> Option<u32> {
         self.window_overrides
             .lock_recover()
@@ -110,18 +133,46 @@ impl EndpointCache {
             .copied()
     }
 
-    /// 已缓存的窗口与来源（不触发探测）。窗口按端点键控，故不需要 model。
-    pub fn cached_window(&self, endpoint_id: &str) -> Option<(u32, &'static str)> {
-        self.window_override(endpoint_id)
-            .map(|v| (v, "配置"))
-            .or_else(|| self.windows.lock_recover().get(endpoint_id).copied())
+    /// 已缓存的窗口与来源（不触发探测）：模型级覆盖 → 端点级覆盖 → 探测缓存。
+    ///
+    /// `model = None` 时只查端点级覆盖，再退回该端点任一已探测条目（旧调用方兼容）。
+    pub fn cached_window(
+        &self,
+        endpoint_id: &str,
+        model: Option<&str>,
+    ) -> Option<(u32, &'static str)> {
+        if let Some(m) = model {
+            let key = (endpoint_id.to_string(), m.to_string());
+            if let Some(v) = self.model_window_overrides.lock_recover().get(&key) {
+                return Some((*v, "配置"));
+            }
+        }
+        if let Some(v) = self.window_override(endpoint_id) {
+            return Some((v, "配置"));
+        }
+        let windows = self.windows.lock_recover();
+        match model {
+            Some(m) => windows
+                .get(&(endpoint_id.to_string(), m.to_string()))
+                .copied(),
+            None => windows
+                .iter()
+                .find(|((ep, _), _)| ep == endpoint_id)
+                .map(|(_, v)| *v),
+        }
     }
 
-    /// 回写探测到的窗口与来源标注。
-    pub fn remember_window(&self, endpoint_id: &str, window: (u32, &'static str)) {
-        self.windows
-            .lock_recover()
-            .insert(endpoint_id.to_string(), window);
+    /// 回写探测到的窗口与来源标注（键：端点 + 模型）。
+    pub fn remember_window(
+        &self,
+        endpoint_id: &str,
+        model: Option<&str>,
+        window: (u32, &'static str),
+    ) {
+        self.windows.lock_recover().insert(
+            (endpoint_id.to_string(), model.unwrap_or("").to_string()),
+            window,
+        );
     }
 }
 
@@ -134,10 +185,12 @@ mod tests {
             profiles: HashMap::from([("ep1".to_string(), ToolCallProfile::Qwen3Strata)]),
             windows: HashMap::from([("ep1".to_string(), 262_144u32)]),
             visions: HashMap::default(),
+            model_windows: HashMap::default(),
+            model_visions: HashMap::from([(("ep1".to_string(), "m-text".to_string()), false)]),
         }
     }
 
-    /// 显式配置按端点命中，且优先于任何探测值。
+    /// 显式配置按端点命中，且优先于任何探测值；模型级视觉覆盖优先于端点级。
     #[test]
     fn explicit_config_wins_and_ignores_model() {
         let cache = EndpointCache::new(overrides());
@@ -150,7 +203,15 @@ mod tests {
             Some(ToolCallProfile::Qwen3Strata),
             "显式配置配的是端点，换模型也应命中"
         );
-        assert_eq!(cache.cached_window("ep1"), Some((262_144, "配置")));
+        assert_eq!(
+            cache.cached_window("ep1", Some("model-a")),
+            Some((262_144, "配置"))
+        );
+        assert_eq!(
+            cache.cached_vision("ep1", "m-text"),
+            Some(false),
+            "模型级视觉覆盖应对该模型生效"
+        );
     }
 
     /// 探测值按 (端点, 模型) 隔离：同端点不同模型不得互相投毒。
@@ -177,12 +238,46 @@ mod tests {
         );
     }
 
-    /// 窗口按**端点**键控（`/props` 的 n_ctx 是服务端属性），来源标注跟着值一起走。
+    /// 窗口按 `(端点, 模型)` 键控，同端点不同模型窗口可以不同；来源标注跟着值走。
     #[test]
-    fn probed_window_is_per_endpoint_and_keeps_its_source() {
+    fn probed_window_is_per_model_and_keeps_its_source() {
         let cache = EndpointCache::new(ProviderOverrides::default());
-        cache.remember_window("ep1", (32_768, "props 探测"));
-        assert_eq!(cache.cached_window("ep1"), Some((32_768, "props 探测")));
-        assert_eq!(cache.cached_window("ep2"), None, "端点之间不得互蹭");
+        cache.remember_window("ep1", Some("model-a"), (32_768, "props 探测"));
+        cache.remember_window("ep1", Some("model-b"), (1_048_576, "models 声明"));
+        assert_eq!(
+            cache.cached_window("ep1", Some("model-a")),
+            Some((32_768, "props 探测"))
+        );
+        assert_eq!(
+            cache.cached_window("ep1", Some("model-b")),
+            Some((1_048_576, "models 声明")),
+            "同端点另一模型窗口不得互相覆盖"
+        );
+        assert_eq!(
+            cache.cached_window("ep2", Some("model-a")),
+            None,
+            "端点之间不得互蹭"
+        );
+    }
+
+    /// 模型级窗口覆盖优先于端点级，且只影响声明的那个模型。
+    #[test]
+    fn model_window_override_beats_endpoint_override() {
+        let cache = EndpointCache::new(ProviderOverrides {
+            windows: HashMap::from([("ep1".to_string(), 262_144u32)]),
+            model_windows: HashMap::from([(
+                ("ep1".to_string(), "m-long".to_string()),
+                1_048_576u32,
+            )]),
+            ..ProviderOverrides::default()
+        });
+        assert_eq!(
+            cache.cached_window("ep1", Some("m-long")),
+            Some((1_048_576, "配置"))
+        );
+        assert_eq!(
+            cache.cached_window("ep1", Some("m-other")),
+            Some((262_144, "配置"))
+        );
     }
 }

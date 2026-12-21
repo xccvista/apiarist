@@ -21,6 +21,8 @@ pub(crate) struct SettingsPanel {
     pub(crate) permission_grants: Vec<Value>,
     /// 是否已触发过 permission/list（避免每帧重复拉取）。
     pub(crate) permissions_loaded: bool,
+    /// 「Agent 角色配置」区块状态（V2-14）：角色目录、编辑器与输入控件。
+    pub(crate) roles: crate::ui::types::RolesPanel,
 }
 
 impl ApiaristView {

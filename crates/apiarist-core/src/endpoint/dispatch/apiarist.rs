@@ -13,6 +13,10 @@ pub(super) async fn dispatch_apiarist_1(
     id: Value,
 ) -> String {
     match method {
+        "_apiarist/config/reload" => match crate::server::reload::reload(app).await {
+            Ok(result) => result_frame(id, result),
+            Err(e) => error_frame(id, &e.to_string()),
+        },
         "_apiarist/session/project" => {
             let sid = params
                 .get("sessionId")
@@ -32,10 +36,13 @@ pub(super) async fn dispatch_apiarist_1(
             }
         }
 
-        "_apiarist/model/list" => match app.models.list() {
-            Ok(rows) => result_frame(id, json!({ "endpoints": rows })),
-            Err(e) => error_frame(id, &e.to_string()),
-        },
+        "_apiarist/model/list" => {
+            let since = params.get("sinceRevision").and_then(Value::as_i64);
+            match app.models.catalog_snapshot_json(since) {
+                Ok(snapshot) => result_frame(id, snapshot),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
 
         "_apiarist/model/add" => {
             let endpoint_id = params
@@ -81,7 +88,20 @@ pub(super) async fn dispatch_apiarist_1(
                 &models,
                 make_default,
             ) {
-                Ok(ep) => result_frame(id, json!({ "endpoint": ep })),
+                Ok(ep) => {
+                    // 手工登记的模型清单直接种进目录（没有 /models 可拉时的声明式来源）。
+                    if !models.is_empty() {
+                        let descriptors: Vec<crate::provider::ModelDescriptor> = models
+                            .iter()
+                            .map(|m| crate::provider::ModelDescriptor::from_id(m))
+                            .collect();
+                        if let Err(e) = app.models.reconcile_descriptors(&endpoint_id, &descriptors)
+                        {
+                            log::warn!("端点 {endpoint_id} 目录登记失败: {e}");
+                        }
+                    }
+                    result_frame(id, json!({ "endpoint": ep }))
+                }
                 Err(e) => error_frame(id, &e.to_string()),
             }
         }

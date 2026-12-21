@@ -41,6 +41,9 @@ mod knowledge_verdicts;
 mod mappers;
 mod mcp;
 mod migrations;
+mod model_catalog;
+mod model_catalog_reconcile;
+mod model_catalog_rows;
 mod orchestration_human;
 mod orchestration_human_answer;
 mod orchestration_schedules;
@@ -53,8 +56,10 @@ mod outbox;
 mod permissions_grants_requests;
 mod permissions_scopes;
 mod project_bindings;
+mod project_roles;
 mod projects_crud;
 mod requirement_sources;
+mod requirements;
 mod row_mappers_core;
 mod row_mappers_schema;
 mod schema_base_migrations;
@@ -116,6 +121,8 @@ mod test_messages_revision;
 #[cfg(test)]
 mod test_migrations;
 #[cfg(test)]
+mod test_model_catalog;
+#[cfg(test)]
 mod test_orchestration;
 #[cfg(test)]
 mod test_orchestration_events;
@@ -166,6 +173,7 @@ pub use work_ledger::*;
 
 pub(crate) use backup_maintenance::*;
 pub(crate) use knowledge_intake::*;
+pub(crate) use model_catalog::MIGRATION_V45;
 pub(crate) use row_mappers_core::*;
 pub(crate) use row_mappers_schema::*;
 pub(crate) use schema_migrations_v11_v16::*;

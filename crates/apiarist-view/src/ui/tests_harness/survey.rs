@@ -151,6 +151,7 @@ const SETTINGS: &[&str] = &[
     "view-settings",
     "settings-scroll",
     "settings-permissions",
+    "settings-roles",
     "settings-restore-defaults",
 ];
 

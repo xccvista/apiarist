@@ -175,16 +175,12 @@ impl AgentService {
         let flag = receipt.as_ref().and_then(|r| r["localOnly"].as_bool());
         let required = self.config.policy.require_local_only || flag.unwrap_or(false);
         if required {
-            let (endpoints, roles) = self.load_routing().await?;
-            let resolved = Self::resolve_task_model(
-                &endpoints,
-                &roles,
-                task["model"].as_str(),
-                task["role"].as_str(),
-            )?;
+            let routing = self.load_routing().await?;
+            let resolved =
+                Self::resolve_task_model(&routing, task["model"].as_str(), task["role"].as_str())?;
             return Self::ensure_local_only(
                 &self.config,
-                &endpoints,
+                &routing.endpoints,
                 std::slice::from_ref(&resolved),
             );
         }
@@ -193,14 +189,10 @@ impl AgentService {
         }
         // 约束未知：必须走与提交期**同一份**完整检查——既查任务解析出的模型，也查默认核对
         // 端点（窗口语义核对可能回落到默认端点）。任何一项不是本地都不能证明获准执行。
-        let (endpoints, roles) = self.load_routing().await?;
-        let resolved = Self::resolve_task_model(
-            &endpoints,
-            &roles,
-            task["model"].as_str(),
-            task["role"].as_str(),
-        )?;
-        Self::ensure_local_only(&self.config, &endpoints, std::slice::from_ref(&resolved))
+        let routing = self.load_routing().await?;
+        let resolved =
+            Self::resolve_task_model(&routing, task["model"].as_str(), task["role"].as_str())?;
+        Self::ensure_local_only(&self.config, &routing.endpoints, std::slice::from_ref(&resolved))
             .map_err(|_| {
                 ServiceError::denied(
                     "原提交记录不可读取，无法证明该任务与默认核对端点均为本地；已拒绝重试，请换新 requestId 重新提交",

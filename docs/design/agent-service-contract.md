@@ -29,7 +29,7 @@
 | `CONFLICT` | 同 requestId 不同请求体、活跃编排数达上限、任务已是终态 | false |
 | `TASK_TERMINAL` | 取消已终态任务 | false |
 | `TASK_NOT_RETRYABLE` | 只有 `failed` / `cancelled` 可以重试，其他状态重试被拒 | false |
-| `MODEL_NOT_FOUND` / `MODEL_NOT_LOCAL` | 模型/默认端点缺失；localOnly 预检失败 | false |
+| `MODEL_NOT_FOUND` / `MODEL_NOT_LOCAL` / `MODEL_RETIRED` | 模型/默认端点缺失；localOnly 预检失败；模型已下线（`details = {model, replacedBy[]}`，按替代清单改选，不静默回落） | false |
 | `KNOWLEDGE_UNAVAILABLE` | 无当前发布、授权节点无句子、Grant/接收端绑定失败 | false |
 | `IDEMPOTENCY_IN_PROGRESS` | 同 requestId 请求仍在处理且尚无回执 | true |
 | `JOURNAL_ERROR` | 幂等日志读写失败 | false |
@@ -49,7 +49,7 @@
 | ACCESS_DENIED | POLICY_DENIED | 能力未开、项目/节点未授权、显式模型未许可、写操作非归属 |
 | NOT_FOUND | NOT_FOUND | caller 可见性下他人编排也按不存在返回 |
 | CONFLICT | CONFLICT | 同 requestId 异体、活跃上限、任务终态（取消）等 |
-| MODEL_UNAVAILABLE | MODEL_NOT_FOUND / MODEL_NOT_LOCAL / KERNEL_UNAVAILABLE | 模型缺失、localOnly 预检失败、内核不可用分别归类 |
+| MODEL_UNAVAILABLE | MODEL_NOT_FOUND / MODEL_RETIRED / MODEL_NOT_LOCAL / KERNEL_UNAVAILABLE | 模型缺失、模型已下线、localOnly 预检失败、内核不可用分别归类 |
 | QUEUE_FULL | CONFLICT | 活跃编排数达 maxOpenWorkflowsPerProject；项目准入锁忙返回 CONFLICT(retryable=true) |
 | APPROVAL_REQUIRED | 状态化表达 | 不是错误码：任务非终态时 task_status 返回 waitingFor="approval" |
 | KNOWLEDGE_UNAVAILABLE | KNOWLEDGE_UNAVAILABLE | 同名 |
@@ -65,11 +65,11 @@
 |---|---|---|
 | `apiarist_capabilities` | 始终 | 返回 callerId、能力开关、策略上限、工具清单、可引用知识授权名（不含 token/路径/密钥）、服务版本、taskVisibility、显式模型开关、任务种类 |
 | `apiarist_project_list` | 始终 | 仅白名单内项目（id/name/status 等公开字段） |
-| `apiarist_models` | 始终 | 脱敏端点列表（endpointId/name/models/isDefault/local）与 `localOnlyReady` |
+| `apiarist_models` | 始终 | 可用模型目录（能力画像、推荐角色、并发上限与互斥组）、角色解析、默认路由、`catalogRevision`、`notices`、`policyWarnings`（ADR 0040） |
 | `apiarist_task_submit` | `allowTaskSubmit` | 幂等提交工作流；回执不等于完成 |
 | `apiarist_task_status` | 始终 | 工作流或单任务状态、`terminal`/`verified`/`verdict`/`epoch`、每任务含 metrics |
 | `apiarist_task_result` | 始终 | 终态声明/证据/产物；受截断策略约束、结果内容脱敏 + metrics |
-| `apiarist_events` | 始终 | 按 seq 游标增量读取事件，支持 `waitSeconds` 有界等待 |
+| `apiarist_events` | 始终 | 按 seq 游标增量读取编排事件，支持 `waitSeconds` 有界等待；可选 `afterRevision` 同时拉取模型目录事件（`model.added/model.retired/model.changed`） |
 | `apiarist_task_control` | `allowTaskControl` | `cancel` / `retry`（带 requestId 幂等） |
 | `apiarist_knowledge_query` | `allowKnowledgeQuery` | 只读已授权节点当前已发布句子 |
 | `apiarist_knowledge_propose` | `allowKnowledgePropose` | 仅创建 draft 候选卡，等待本地裁定 |
@@ -98,7 +98,7 @@
 |---|---|---|
 | `policy.taskVisibility` | `project` | `project`：同项目内所有编排的**读**（status/result/events）对策略持有者可见（单用户本机语义）；但写操作（cancel/retry）仅允许提交者 callerId 执行，其他调用方返回 `POLICY_DENIED`。`caller`：只暴露本策略（本 callerId）提交过的编排，其余读写一律 `NOT_FOUND`。归属按幂等日志已完成提交记录里的 `caller`+`projectId`+`workflowId` 判定，多个调用方共用日志目录同样成立；无法证明归属的记录按拒绝处理 |
 | `policy.allowExplicitModel` | `false` | true 才允许 `tasks[].model` 显式指定模型；false 时任一任务带 `model` 返回 `POLICY_DENIED`（在 scope 创建前拒绝） |
-| `models.visibleEndpoints` | 空 | 空 = 不额外过滤；填写后 `apiarist_models` 只返回这些端点及其模型名 |
+| `models.visibleEndpoints` | 空 | 空 = 不额外过滤；填写后 `apiarist_models` 只返回这些端点及其模型、通知；默认路由落在不可见端点时为 `null` |
 | `models.localEndpoints` | 空 | 操作员显式判定为「本地」的端点；未列入的一律按远端对待 |
 
 任务项：`title`（必填，≤200 字符）、`description`（≤20000 字符）、`kind`（`llm`/`command`/`human`，默认 `llm`）、`model`（human 节点也会原样落库到任务 model；仅当 `policy.allowExplicitModel=true` 才允许调用方指定 `model`；默认 false，未许可时任一任务带 `model` 返回 `POLICY_DENIED`（不创建任何内核数据），只能用 `role` 绑定模型）、`role`、`command`（仅 command）、`deps`（数组下标，0 起，不能自依赖/越界/成环）、`ask`（仅 human，对象；适配层做嵌套字段白名单，未知字段返回 `INVALID_ARGUMENT`。顶层仅允许 `question`/`options`/`multi`/`default_choice`/`human_timeout_ms`/`branches`，其中 `branches` 每个分支的任务模板仅允许 `title`/`kind`/`command`/`model`；语义校验仍由内核完成）。
@@ -130,7 +130,16 @@
 
   内容脱敏：`claim`、`evidence`、`artifacts` 递归删除 `workerSessionId`、`sessionId`、`parentSessionId`、`endpoint` 字段，并把字符串中的本地绝对路径 token（`X:\` 或 `X:/` 盘符路径、`/Users/`、`/home/`、`/root/`、`/tmp/`、`/var/`、`/etc/`、`\\` 开头）替换为 `<redacted-path>`；截断与预算仍按脱敏后的对象计算。
 
-- `apiarist_events`：`projectId` 必填，可选 `workflowId/taskId`、`limit`（1–200，默认 50）、`waitSeconds`（0–60）、`afterSeq`（默认 0，负数拒绝）。按 seq 升序返回 `events`、`cursor`、`hasMore`、`payloadsOmitted`、`resyncRequired`。
+- `apiarist_models`（可选入参 `sinceRevision`，非负整数）：返回兼容旧字段 `endpoints[]`（endpointId/name/models/isDefault/local）、`defaultEndpointId`、`localOnlyReady`、`filtered`，并新增：
+  - `catalogRevision`：模型目录修订号，单调递增；`sinceRevision` 只过滤 `notices[]`（`revision > sinceRevision`）。
+  - `models[]`：仅当前 active 模型。字段：`endpointId, model, local, state(cold|resident|null), contextWindow, vision, toolCalling, reasoning, reasoningEfforts[], maxConcurrency, exclusiveModel, concurrencyGroup, capabilities{tags[], useCases[], strengths[], limits[]}, recommendedRoles[]`。**已下线模型不进入 `models[]`**。
+  - `roles[]`：`role, model, resolved, reason?`（`unbound` / `model_retired` / `model_not_found`），悬空且因下线时附 `replacedBy[]`。
+  - `defaultRoute`：`{endpointId, model}` 或 `null`；调用方未显式指定模型且角色未绑定时解析到此路由。
+  - `notices[]`：`revision, kind(model_added|model_retired|model_changed), endpointId, model`，退役通知另带 `replacedBy[]`；**通知只带名称与替代指针，不带任何能力/画像字段**。
+  - `policyWarnings[]`：默认路由缺失、默认端点非本地、角色绑定悬空等策略提示。
+  - 解析规则（ADR 0040）：`tasks[].model` → 角色绑定模型 → `defaultRoute`。指定或绑定的模型已下线返回 `MODEL_RETIRED`（`details.replacedBy[]`），未知返回 `MODEL_NOT_FOUND`，均不静默回落。
+- `apiarist_events`：`projectId` 必填，可选 `workflowId/taskId`、`limit`（1–200，默认 50）、`waitSeconds`（0–60）、`afterSeq`（默认 0，负数拒绝）、`afterRevision`（可选，非负整数；负数拒绝）。按 seq 升序返回 `events`、`cursor`、`hasMore`、`payloadsOmitted`、`resyncRequired`。
+  - **模型目录事件通道**（传入 `afterRevision` 时启用，独立于项目事件 `seq`）：额外返回 `catalogRevision`、`modelEvents[]`、`modelCursor`、`modelHasMore`。事件为 `{revision, type, endpointId, model, replacedBy?}`：`type` 为 `model.added` / `model.retired` / `model.changed`；退役事件只带这五个白名单字段（无 `replacedBy` 时省略），**绝不携带画像、上下文窗口、视觉或任何观测字段**。`models.visibleEndpoints` 同样过滤模型事件；隐藏端点通知只推进游标不泄露名称。`limit` 或 `maxResultBytes` 裁剪时 `modelCursor` 只推进到真正交付的事件，按 `modelCursor` 续拉不跳事件；`waitSeconds` 长轮询期间项目事件或模型事件任一就绪即返回。未传 `afterRevision` 时响应保持旧形状（无上述四个字段）。
   - **交付语义是「连续前缀」**：从 `afterSeq` 之后最早的事件开始装，装不下就停；`cursor` 只推进到**真正返回的最后一**条，`hasMore=true` 表示还有未交付的匹配事件。调用方按 `cursor` 续拉不会跳过任何已存在的事件。
   - 超限先置 `payload=null` 与 `payloadOmitted=true`；单条事件仍超限时退化为最小表示（消息按 200/80/32/8/0 字符逐级截断、`truncated=true`），并对最终响应对象复验体积，保证游标能前进。
   - 预算按整个响应对象的序列化体积计量（含外层字段与真实布尔值）：JSON 中 `true` 4 字节、`false` 5 字节，探测取更长的 `false` 占位，最终再按实际 `payloadsOmitted` 复验。
@@ -172,7 +181,9 @@
 
 ## 3. 与内核契约的关系
 
-适配层只调用既有 RPC：`project/list`、`_apiarist/model/list`、`orchestration/roles/get`、`orchestration/scope/{create,list,pause,resume,stop}`、`orchestration/task/{create,list,cancel,retry}`、`orchestration/event/list`、`knowledge/reader/get`、`knowledge/scope/{get,set}`、`knowledge/pending/list`（仅用于知识查询侧未决口径）、`knowledge/snapshot/list`、`knowledge/snapshot/get`、`knowledge/card/create`。不新增 RPC、不改内核 SQLite schema；`Client::connect_endpoint(port, token)` 仅为客户端复用能力；`client::TransportError` 是客户端内部的结构化错误类型，不改变线协议。
+适配层只调用既有 RPC：`project/list`、`_apiarist/model/list`、`orchestration/roles/get`、`orchestration/scope/{create,list,pause,resume,stop}`、`orchestration/task/{create,list,cancel,retry}`、`orchestration/event/list`、`knowledge/reader/get`、`knowledge/scope/{get,set}`、`knowledge/pending/list`（仅用于知识查询侧未决口径）、`knowledge/snapshot/list`、`knowledge/snapshot/get`、`knowledge/card/create`。不新增内核 SQLite schema；`Client::connect_endpoint(port, token)` 仅为客户端复用能力；`client::TransportError` 是客户端内部的结构化错误类型，不改变线协议。
+
+> 面向本地运维的内核 RPC `_apiarist/config/reload`（ADR 0040 D3）不开放给外部 Agent 适配层：热重载 `apiarist.toml` 的模型端点/目录/并发规则/`default_model`/显式覆盖，并在同一响应中返回对账摘要与告警；`mcp`、`browser`、`compactThresholdPct` 仍需重启生效。
 
 **提交恢复语义**：同一 requestId 从登记到执行/恢复结束全程持有 `<sha256(key)>.lock` 的操作系统独占文件锁（`std::fs::File::try_lock`）。锁随进程退出由操作系统自动释放：原持有者存活（即使某次 RPC 慢于 15 秒）时，并发同键请求拿不到锁，只能等待并返回 `IDEMPOTENCY_IN_PROGRESS`，不会停止其正在建造的编排，也不存在「租约过期互相抢占」或「迟到释放误删占位」问题。拿到该键的操作系统独占锁即证明原持有者已退出，立即进入恢复判定（不再按记录新旧等待 15 秒）：先重读记录（原持有者可能已完成），再按 `scopeId` 或名称后缀 ` [ext:<tag>]` 找存活编排；任务数与提交时的期望一致才算已受理，缺少期望任务数的历史记录只能在任务非空时接受并带 `recoveredWithoutExpectedTasks:true`。**残缺编排（任务数不足）只有 `scope/stop` 明确成功才允许重来**；stop 失败时保留 pending 并返回错误，等下次重放再试。`scope/create` 或逐条建任务返回 `KERNEL_UNAVAILABLE`/`KERNEL_ERROR` 且 `scopeId` 未落日志时保留 pending（内核可能已创建部分对象），靠名称后缀找回；只有参数/策略/模型等明确拒绝才放弃 pending。正常提交路径与恢复路径都校验实际任务数，不足时不以 `accepted:true` 返回。知识路径在 pause、读目录、读指纹、写授权、每个任务创建、resume 成功后都刷新 pending 并写 `phase`（`paused_for_grant`/`tasks_created`/`running`）；自动 `resume` 只发生在「知识路径且 `phase == paused_for_grant`」的确定内部暂停上——`tasks_created` 之后 resume 是否已执行成功无法从日志区分，此时发现 paused 可能是用户主动暂停，保留暂停不自动恢复。恢复回执与原回执同形：带 `localOnly`，提交时带了 `knowledgeRef` 也会带回来。日志写入先写临时文件并 `sync_all` 落盘，再 `rename` 替换（Windows 短暂占用时短重试），避免半截文件；Windows 故障注入实测：目标记录被外部进程以独占共享模式占用时，保存失败会返回权限错误、清理本轮临时文件并保持旧记录完整；持有 `.lock` 的进程被强制终止后，操作系统自动释放锁，同键请求可立即重领恢复。掉电/磁盘持久性不在本契约保证范围；日志目录读取仍为每次扫描，无跨调用索引缓存。**活跃编排上限**：`maxOpenWorkflowsPerProject` 的「列活跃数 → 创建 scope」现在包在一把项目级操作系统独占锁（`admission` 键，短暂等待重试）中，锁文件位于本机当前用户的临时目录 `apiarist-agent-service-locks/`：同一台机器、同一 OS 用户下的多个服务实例/进程即使 `journalDir` 不同也会串行通过预检与创建，后到者复查时能看到先到者已创建的 scope 并返回 `CONFLICT`。局限：不同机器或不同 OS 用户之间无法靠该锁互斥（内核 scope/create 仍非事务、无容量预留）；等待超过约 2 秒返回 `CONFLICT`（`retryable=true`）。
 

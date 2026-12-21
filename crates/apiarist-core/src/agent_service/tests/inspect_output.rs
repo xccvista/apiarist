@@ -1,8 +1,10 @@
 //! 输出投影：模型脱敏、任务结果分级截断、事件与知识目录裁剪。
 
 use super::super::inspect::{
-    metrics_view, models_view, parse_endpoints, task_result_view, task_view,
+    metrics_view, parse_endpoints, parse_roles, task_result_view, task_view,
 };
+use super::super::inspect_catalog::parse_catalog;
+use super::super::inspect_catalog_view::models_view;
 use super::super::inspect_events::event_view;
 use super::super::inspect_output::{
     project_catalog, sanitize_result_content, strip_internal_session_fields,
@@ -56,7 +58,9 @@ fn models_view_never_exposes_urls_or_keys() {
         }]
     });
     let eps = parse_endpoints(&raw);
-    let view = models_view(&eps, &["ep1".to_string()], &[]);
+    let roles = parse_roles(&json!({}));
+    let catalog = parse_catalog(&raw);
+    let view = models_view(&eps, &roles, &catalog, &["ep1".to_string()], &[]);
     let text = view.to_string();
     assert!(!text.contains("secret-host"), "不得泄露模型地址: {text}");
     assert!(!text.contains("keychain"), "不得泄露密钥引用: {text}");

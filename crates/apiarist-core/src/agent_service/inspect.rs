@@ -69,35 +69,6 @@ pub(super) fn parse_roles(get_result: &Value) -> Vec<RoleInfo> {
         .unwrap_or_default()
 }
 
-pub(super) fn models_view(
-    endpoints: &[EndpointInfo],
-    local_ids: &[String],
-    visible_ids: &[String],
-) -> Value {
-    let is_local = |id: &str| local_ids.iter().any(|l| l == id);
-    let visible = |id: &str| visible_ids.is_empty() || visible_ids.iter().any(|v| v == id);
-    let endpoints: Vec<&EndpointInfo> = endpoints.iter().filter(|e| visible(&e.id)).collect();
-    let items: Vec<Value> = endpoints
-        .iter()
-        .map(|e| {
-            json!({
-                "endpointId": e.id,
-                "name": e.name,
-                "models": e.models,
-                "isDefault": e.is_default,
-                "local": is_local(&e.id),
-            })
-        })
-        .collect();
-    let default = endpoints.iter().find(|e| e.is_default);
-    json!({
-        "endpoints": items,
-        "defaultEndpointId": default.map(|e| e.id.clone()),
-        "localOnlyReady": default.is_some_and(|e| is_local(&e.id)),
-        "filtered": !visible_ids.is_empty(),
-    })
-}
-
 pub(super) fn is_terminal(status: &str) -> bool {
     matches!(status, "verified" | "failed" | "cancelled" | "skipped")
 }

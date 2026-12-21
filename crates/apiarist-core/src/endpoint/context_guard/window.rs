@@ -1,11 +1,10 @@
-//! 上下文窗口解析：显式配置 → 进程缓存 → `/props` 探测 → 兜底。
+//! 上下文窗口解析：显式配置（模型级 → 端点级）→ 进程缓存 → `/props` 探测 → 兜底。
 //!
-//! 显式配置与探测结果都**按端点**隔离，每端点每进程只探测一次并连来源一起缓存
-//! （重启重新探测），避免每轮多一次 HTTP。探测请求**必须带 `model`**：多模型网关
-//! （radiance / Strata 系）不带 model 会直接 400，探测落空只能退回兜底窗口，占用率
-//! 被放大几十倍、每轮假触发压缩。按端点缓存隐含「同端点各模型窗口一致」——当前
-//! 部署成立（qwen3.8-27b 与 qwen4-35b 同为 262144）；若未来同端点混挂不同窗口的
-//! 模型，需把缓存键升级为 `(端点, 模型)`。
+//! 显式配置与探测结果都**按 `(端点, 模型)` 隔离**（模型目录 ADR 0040）：同端点混挂
+//! 不同窗口的模型（如 262144 与 1048576）不能再共用一份端点级缓存。每模型每进程只
+//! 探测一次并连来源一起缓存（重启重新探测）。探测请求**必须带 `model`**：多模型网关
+//! 不带 model 会直接 400，探测落空只能退回兜底窗口，占用率被放大几十倍、每轮假触发
+//! 压缩。
 
 use serde_json::Value;
 
@@ -31,14 +30,16 @@ pub(crate) async fn resolve_window(
     base_url: &str,
     api_key: Option<&str>,
 ) -> (u32, &'static str) {
-    if let Some(v) = runtime.endpoints.cached_window(endpoint_id) {
+    if let Some(v) = runtime.endpoints.cached_window(endpoint_id, model) {
         return v;
     }
     let resolved = match probe_window_tokens(base_url, model, api_key).await {
         Some(v) => (v, "props 探测"),
         None => (FALLBACK_WINDOW, "兜底默认"),
     };
-    runtime.endpoints.remember_window(endpoint_id, resolved);
+    runtime
+        .endpoints
+        .remember_window(endpoint_id, model, resolved);
     resolved
 }
 
@@ -86,6 +87,7 @@ pub(super) async fn probe_window_tokens(
 pub(crate) fn cached_window(
     runtime: &AgentRuntime,
     endpoint_id: &str,
+    model: Option<&str>,
 ) -> Option<(u32, &'static str)> {
-    runtime.endpoints.cached_window(endpoint_id)
+    runtime.endpoints.cached_window(endpoint_id, model)
 }

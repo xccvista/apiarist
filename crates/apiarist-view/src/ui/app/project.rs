@@ -114,12 +114,19 @@ impl ApiaristView {
             self.orch_event_log.clear();
             self.orch_schedules.clear();
             self.stage_strip = Default::default();
+            self.settings.roles.reset();
         }
         self.active_project = id;
+        if self.view == shell::View::Settings {
+            self.refresh_roles(cx);
+        }
         cx.notify();
     }
 
     pub(crate) fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
+        if self.role_guard_project_switch(project_id.clone(), cx) {
+            return;
+        }
         self.preview.flow.reset();
         self.preview.pending.reset();
         self.reader.project_request += 1;

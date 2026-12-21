@@ -28,11 +28,23 @@ impl AgentService {
         Ok(json!({ "projects": projects, "activeProjectId": active }))
     }
 
-    pub(super) async fn models(&mut self) -> Result<Value, ServiceError> {
-        let res = self.rpc("_apiarist/model/list", json!({})).await?;
+    pub(super) async fn models(
+        &mut self,
+        since_revision: Option<i64>,
+    ) -> Result<Value, ServiceError> {
+        let params = match since_revision {
+            Some(v) => json!({ "sinceRevision": v }),
+            None => json!({}),
+        };
+        let res = self.rpc("_apiarist/model/list", params).await?;
+        let roles_res = self.rpc("orchestration/roles/get", json!({})).await?;
         let endpoints = inspect::parse_endpoints(&res);
-        Ok(inspect::models_view(
+        let roles = inspect::parse_roles(&roles_res);
+        let catalog = super::inspect_catalog::parse_catalog(&res);
+        Ok(super::inspect_catalog_view::models_view(
             &endpoints,
+            &roles,
+            &catalog,
             &self.config.models.local_endpoints,
             &self.config.models.visible_endpoints,
         ))

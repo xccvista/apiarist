@@ -24,6 +24,7 @@ impl ApiaristView {
         self.sync_setting_inputs(window, cx);
         let mut rows: Vec<AnyElement> = Vec::new();
         rows.push(self.settings_perm_row(&view));
+        rows.push(self.render_roles_section(window, &view, cx));
         rows.extend(self.settings_control_rows(window, &view, cx));
         if rows.is_empty() {
             rows.push(

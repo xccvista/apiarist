@@ -2,6 +2,7 @@
 
 mod consts;
 mod project;
+pub mod requirement;
 mod requirements;
 mod segments;
 mod session;

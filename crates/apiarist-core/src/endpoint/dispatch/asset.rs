@@ -88,6 +88,42 @@ pub(super) async fn dispatch_asset_1(
             }
         }
 
+        "asset/read" => {
+            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            match crate::assets::read_text(&app.store, aid) {
+                Ok(text) => result_frame(id, json!(text)),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
+
+        "asset/save" => {
+            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            let expected = params
+                .get("expectedHash")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let editor = params
+                .get("sessionId")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("user");
+            match crate::assets::save_text(&app.store, aid, body, editor, expected) {
+                Ok(crate::assets::SaveResult::Saved {
+                    asset,
+                    content_hash,
+                }) => result_frame(
+                    id,
+                    json!({ "saved": true, "asset": *asset, "contentHash": content_hash }),
+                ),
+                Ok(crate::assets::SaveResult::Conflict { current_hash }) => result_frame(
+                    id,
+                    json!({ "saved": false, "conflict": { "currentHash": current_hash } }),
+                ),
+                Err(e) => error_frame(id, &e.to_string()),
+            }
+        }
+
         "asset/request-delete" => {
             let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
             match crate::assets::request_delete(&app.store, aid) {

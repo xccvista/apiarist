@@ -15,7 +15,10 @@ use axum::Router;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+pub(crate) mod config_apply;
+mod config_flags;
 pub(crate) mod providers;
+pub(crate) mod reload;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct EndpointInfo {
@@ -129,6 +132,8 @@ pub async fn run() -> Result<()> {
             profiles: overrides.profile_overrides,
             windows: overrides.windows,
             visions: overrides.visions,
+            model_windows: overrides.model_windows,
+            model_visions: overrides.model_visions,
         },
     );
     let orch = crate::orchestrator::Orchestrator::with_workers(store.clone(), runtime.clone());

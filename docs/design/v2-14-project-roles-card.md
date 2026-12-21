@@ -1,8 +1,8 @@
 # V2-14 · O24 项目角色管理实现卡（第一批：内核角色目录与 RPC）
 
-日期：2026-12-19 · 状态：**待执行**（尚未实现） · 依据：[ADR 0038](../decisions/0038-project-role-management.md)、[开发指南](../requirements/development-guide.md) FR-MODEL-06 / O24、[V2 契约](../requirements/ui-v2-contract.md) V2-14
+日期：2026-12-19 · 状态：**已执行**（内核第一批已实现，2026-12-20；视图与冻结字段待后续卡） · 依据：[ADR 0038](../decisions/0038-project-role-management.md)、[开发指南](../requirements/development-guide.md) FR-MODEL-06 / O24、[V2 契约](../requirements/ui-v2-contract.md) V2-14
 
-> 本卡是待执行任务卡，不是已实现事实。按[协作指南](../../CONTRIBUTING.md) §2 模板与 §1 隔离要求执行：开发隔离在独立 worktree（分支 `agent/V2-14-roles`），不直接改主线工作区；动 Rust 前先加载 `.agents/skills/rust-best-practices/SKILL.md`，补测试前按 `apiarist-test-case-design` 出用例清单并遵守 [Rust 测试规范](rust-test-authoring-spec.md)。
+> 本卡已执行（内核第一批，2026-12-20）：实现与验证记录见 §11；视图、任务冻结字段与旧绑定迁移仍属后续卡（§10）。
 
 ## 1. 目标 / 非目标
 
@@ -120,5 +120,17 @@ python scripts/gen_integration_manifest.py --check
 ## 10. 后续卡（本卡完成后）
 
 1. **任务冻结与派发校验**：`tasks` 增 `role_id` / `role_revision` / `effective_model` / `model_source`；派发时写冻结并校验停用角色；worker / agent_service 解析改读项目角色表，旧 `orch.roleBindings` 保留兼容只读并迁移。
-2. **V2-14 视图**：设置 → Agent 角色配置（按项目、新建 / 复制 / 停用、提示词预览、未保存提示、任务详情显示实际选择与修订）。
-3. **O25 实现卡**（页面标签与分栏编辑契约）、**O23 实现卡**（需求生命周期与交付检查）按 ADR 0039 / 0037 依次拆卡。
+2. **V2-14 视图**：设置 → Agent 角色配置（按项目、新建 / 复制 / 停用、提示词预览、未保存提示、任务详情显示实际选择与修订）。视图卡见 [V2-14 角色管理视图卡](v2-14-roles-view-card.md)（待执行）。
+3. **O25 实现卡**（页面标签与分栏编辑契约）见 [V2-03/V2-08 文件读写契约实现卡](v2-03-file-editing-contract-card.md)；**O23 实现卡**（需求生命周期与交付检查）见 [V2-10 需求生命周期实现卡](v2-10-requirement-lifecycle-card.md)，按 ADR 0039 / 0037 依次拆卡。
+
+## 11. 执行记录（2026-12-20）
+
+- 分支 / 基线：在主工作区直接执行（分支 `refactor/V2-01-readonly-intake`，HEAD `ea8e592`，改动未提交；未另开 worktree）。
+- 交付：
+  - 迁移 v43：`crates/apiarist-core/src/state/project_roles.rs`（`project_roles` 表、唯一约束与索引）；`SCHEMA_VERSION` 升至 43，`state/migrations.rs` 与 `state/backup_maintenance.rs` 台账清单同步（随后 V2-10 卡将 `SCHEMA_VERSION` 升至 44，v43 迁移与台账记录不变）。
+  - 内核模块：`crates/apiarist-core/src/project_roles/{mod.rs,catalog.rs,rpc.rs}` 与 `tests/{mod.rs,lifecycle.rs}`；`lib.rs` 挂载；`settings_roles::BUILTIN` 开放为 `pub const`。
+  - 分发：`endpoint/dispatch/orchestration_roles.rs` 新增 `orchestration/roles/{list,create,copy,update,disable,enable}`；旧 `get`/`set` 行为不变。
+  - 生成物：`docs/integration/manifest.json` 重生成（184 个 RPC 方法、20 域）。
+- 测试：`cargo test -p apiarist-core --lib project_roles` → 11 passed；`cargo test -p apiarist-core --lib settings_roles` → 7 passed；`cargo test -p apiarist-core --lib state::` → 112 passed。
+- 门禁：`cargo fmt --all -- --check` 通过；`cargo clippy -p apiarist-core --all-targets -- -D warnings` 通过；`bash scripts/check_rs_lines.sh` PASS（全部 < 300 行）；`python3 scripts/unwrap_scan.py --gate` 门禁通过；`python scripts/gen_integration_manifest.py --check`、`python scripts/check_docs.py`、`python scripts/test_check_docs.py`、`git diff --check` 通过。
+- 未测项 / 后续：任务冻结字段与派发校验、worker / agent_service 改读项目角色表、旧 `orch.roleBindings` 迁移、V2-14 视图（§10）；批次末统一 `cargo test --workspace` 尚未运行。
