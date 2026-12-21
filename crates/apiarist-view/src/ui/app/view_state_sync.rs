@@ -34,6 +34,8 @@ impl ApiaristView {
             inspector_collapsed: self.overlay.insp_collapsed,
             session_list_collapsed: self.overlay.sess_col_collapsed,
             session_sort: self.sess_list.sort.key().to_string(),
+            // 页面集挂载在后续批次接入；此处先保留空表，避免丢失旧字段写盘。
+            pages: std::collections::BTreeMap::new(),
         });
     }
 

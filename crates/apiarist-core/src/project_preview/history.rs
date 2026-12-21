@@ -36,6 +36,9 @@ pub(super) fn read(root: &Path, limit: usize) -> Result<Vec<History>> {
             "--no-show-signature",
             "--format=%H%x1f%s",
         ])
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", global)
         .env("GIT_OPTIONAL_LOCKS", "0")

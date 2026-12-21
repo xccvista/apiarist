@@ -72,6 +72,9 @@ fn git(root: &Path, args: &[&str]) {
             "commit.gpgsign=false",
         ])
         .args(args)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", root.join(".git-no-config"))
         .output()
