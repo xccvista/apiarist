@@ -39,7 +39,7 @@ mod view_state_tests {
 
     #[test]
     fn parse_rejects_unknown_version_and_garbage() {
-        assert!(parse(r#"{"version":2,"tabs":["a"]}"#).is_none());
+        assert!(parse(r#"{"version":3,"tabs":["a"]}"#).is_none());
         assert!(parse(r#"{"tabs":["a"]}"#).is_none());
         assert!(parse("not json").is_none());
     }
@@ -171,6 +171,7 @@ mod view_state_tests {
             session_list_collapsed: false,
             // 空串 = 默认档「最近活跃」，写盘读回都应是空串
             session_sort: String::new(),
+            pages: std::collections::BTreeMap::new(),
         };
         save_to(&path, &st).expect("应能写盘");
         assert_eq!(load_from(&path), Some(st));
@@ -202,6 +203,7 @@ mod view_state_tests {
             session_list_collapsed: true,
             // 非默认值才能证明 `inspectorCollapsed` / `sessionSort` 这两个键过了 encode/parse
             session_sort: "assets".to_string(),
+            pages: std::collections::BTreeMap::new(),
         };
         let back = parse(&encode(&st)).expect("应能读回");
         assert_eq!(back, st);
