@@ -102,6 +102,24 @@ pub(crate) const ROLE_EDITOR_CONFIRM: &str = "role-editor-confirm";
 pub(crate) const ROLE_EDITOR_CONFIRM_DISCARD: &str = "role-editor-confirm-discard";
 pub(crate) const ROLE_EDITOR_CONFIRM_KEEP: &str = "role-editor-confirm-keep";
 
+/// 项目级页面栏（V2-03 / O25）：容器、固定工作台页、资产页「在页面中打开」入口、文件页正文、
+/// 未保存页关闭确认条及其两个按钮。动态键见 DYNAMIC_PREFIXES：
+/// `page-tab-file-{assetId}`、`page-tab-close-{assetId}`、`page-file-error-{assetId}`。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_BAR: &str = "page-bar";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_TAB_WORKSPACE: &str = "page-tab-workspace";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const ASSET_OPEN_PAGE: &str = "asset-open-page";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_FILE_BODY: &str = "page-file-body";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_CLOSE_CONFIRM: &str = "page-close-confirm";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_CLOSE_CONFIRM_DISCARD: &str = "page-close-confirm-discard";
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const PAGE_CLOSE_CONFIRM_KEEP: &str = "page-close-confirm-keep";
+
 /// 会话搜索框（会话列头部）。按名称子串过滤会话列表。
 pub(crate) const SESSION_SEARCH: &str = "session-search";
 
@@ -153,6 +171,9 @@ pub(crate) const DYNAMIC_PREFIXES: &[&str] = &[
     "role-copy-",
     "role-disable-",
     "role-enable-",
+    "page-tab-file-",
+    "page-tab-close-",
+    "page-file-error-",
 ];
 
 /// 斜杠命令菜单（输入框以 `/` 开头时出现）：容器 `slash-menu`，
