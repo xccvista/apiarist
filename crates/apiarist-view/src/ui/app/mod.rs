@@ -82,6 +82,7 @@ pub(crate) mod orchestration_control;
 pub(crate) mod orchestration_render;
 pub(crate) mod orchestration_schedule;
 pub(crate) mod orchestration_setup;
+pub(crate) mod page_file_render;
 pub(crate) mod overlay_render;
 pub(crate) mod palette;
 pub(crate) mod project;
