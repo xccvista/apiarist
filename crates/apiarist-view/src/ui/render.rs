@@ -220,7 +220,9 @@ impl Render for ApiaristView {
         let rail = self.render_navigation(&view, compact);
         // 授权面板固定在窗口级：不放进任何 tab 内容区 / 滚动容器
         let permission_layer = permission_panel::render(&view, &self.permissions);
-        let body = if self.view == shell::View::Sessions {
+        let body = if self.pages.active_file_asset(&self.active_project).is_some() {
+            self.render_page_file_body(&view)
+        } else if self.view == shell::View::Sessions {
             self.render_sessions(&view, cx)
         } else if self.view == shell::View::Orchestration {
             self.render_orchestration(&view, cx)
@@ -268,6 +270,7 @@ impl Render for ApiaristView {
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
             .child(titlebar)
+            .child(self.render_page_bar(&view))
             .child(status_bar)
             .child(permission_layer)
             .child({

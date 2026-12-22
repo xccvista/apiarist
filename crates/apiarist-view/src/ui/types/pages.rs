@@ -2,8 +2,6 @@
 //!
 //! 仅内存态 + 经 `view_state` v2 持久化的页面列表；不直接读盘写盘（正文来自 `asset/read`）。
 
-#![allow(dead_code)] // 页面栏渲染/动作接入前暂未在非测试构建引用，接入后移除。
-
 use std::collections::{BTreeMap, HashMap};
 
 use crate::view_state::{PageKind, PageState, ProjectPages, ViewState};

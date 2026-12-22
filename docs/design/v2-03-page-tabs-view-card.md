@@ -1,8 +1,8 @@
 # V2-03/V2-08 · O25 页面标签与文件页视图卡（第一批：view-state v2 与页面栏 / 文件页只读）
 
-日期：2026-12-20 · 状态：**待执行**（尚未实现；内核 `asset/read` 已落，见 [V2-03/V2-08 文件读写契约实现卡](v2-03-file-editing-contract-card.md)） · 依据：[ADR 0039](../decisions/0039-page-tabs-and-markdown-editing.md)、[开发指南](../requirements/development-guide.md) FR-SHELL-11 / FR-SHELL-13 / O25、[V2 契约](../requirements/ui-v2-contract.md) V2-03 / V2-08、[V2.20 §2](../requirements/ui-v2.20.md)
+日期：2026-12-20 · 状态：**已执行（第一批，2026-12-22）**（`view_state` v2、页面栏与文件页只读已落；三视图 / 编辑 / 浏览器页为后续卡） · 依据：[ADR 0039](../decisions/0039-page-tabs-and-markdown-editing.md)、[开发指南](../requirements/development-guide.md) FR-SHELL-11 / FR-SHELL-13 / O25、[V2 契约](../requirements/ui-v2-contract.md) V2-03 / V2-08、[V2.20 §2](../requirements/ui-v2.20.md)
 
-> 本卡是待执行任务卡，不是已实现事实。按[协作指南](../../CONTRIBUTING.md) §2 模板与 §1 隔离要求执行：开发隔离在独立 worktree（分支 `agent/V2-03-page-tabs`），不直接改主线工作区；动 Rust 前先加载 `.agents/skills/rust-best-practices/SKILL.md`，补测试前按 `apiarist-test-case-design` 出用例清单并遵守 [Rust 测试规范](rust-test-authoring-spec.md)。
+> 本卡原为任务卡；2026-12-22 第一批已执行（记录见 §11），三视图 / 编辑 / 浏览器页仍为后续卡。按[协作指南](../../CONTRIBUTING.md) §2 模板与 §1 隔离要求执行：开发隔离在独立 worktree（分支 `agent/V2-03-page-tabs`），不直接改主线工作区；动 Rust 前先加载 `.agents/skills/rust-best-practices/SKILL.md`，补测试前按 `apiarist-test-case-design` 出用例清单并遵守 [Rust 测试规范](rust-test-authoring-spec.md)。
 
 ## 1. 目标 / 非目标
 
@@ -134,7 +134,13 @@ python scripts/test_check_docs.py
 
 单卡只跑定向测试；批次末统一 `cargo test --workspace` 与 `python3 scripts/perf_gate.py --gate`。提交前 `git diff --cached --check`，只暂存本卡文件。
 
-## 11. 后续卡（本卡完成后）
+## 11. 执行记录（2026-12-22）
+
+- 代码：`view_state` v2、`ui/types/pages.rs`（`PagePane`）、`ui/app/page_{actions,bar_render,file_render}.rs`、`ui/render.rs` 页面栏挂载与文件页正文替换、`ui/app/asset_render.rs` 的 `asset-open-page`、`ui/app/init_events.rs` 的 `Ctrl+S` 拦截、`ui/test_selectors.rs`、场景 `31-page-tabs-file.json`、无头用例 `ui/tests_page_tabs/`（T4–T12）；场景 `25-orch-visual-walkthrough.json` 点击 `task-answer-t4` 前补 `scroll_to`（页面栏占用高度后 t4 贴容器底）。
+- 命令与结果：`cargo fmt --all -- --check` 通过；`cargo clippy -p apiarist-view --all-targets -- -D warnings` 通过；`cargo test -p apiarist-view --bin apiarist-view tests_page_tabs` 9 passed；`view_state::` 15 passed；`selector_contract` 6 passed；场景 `scenario_runner`（01–31）1 passed；`bash scripts/check_rs_lines.sh` 通过；`python scripts/unwrap_scan.py --gate` 通过；`bash scripts/ui_test_inventory.sh --gate` 通过（31 个场景 / 134 个 gpui 用例）。
+- 未通过（基线既有，与本卡无关）：`python scripts/check_docs.py` 报 `integration index mismatch: docs/design/local-model-delegation-prompt.md`（主线同错）及本 worktree 缺被 `.gitignore` 忽略的 `docs/research/probes/2026-12-19-embedded-browser/README.md`；`python scripts/test_check_docs.py` 同因 1 项基线失败。
+
+## 12. 后续卡（本卡完成后）
 
 1. **Markdown 三视图与编辑（FR-SHELL-13）**：原文 / 分栏 / 预览、滚动联动、预览基于打开时快照、选段引用到会话草稿；消费 `asset/save` 冲突结果（保留草稿与差异、重新读取前提示替换影响）；「同步到编辑稿」只写编辑草稿不发布（编辑稿契约随 O23）。
 2. **内置浏览器内容页（FR-SHELL-12）**：依赖 ADR 0036 探针 P1–P6（暂缓，待 Linux 环境）。
