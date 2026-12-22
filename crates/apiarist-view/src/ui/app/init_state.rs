@@ -255,6 +255,13 @@ pub(crate) fn build_state(
         overlay: OverlayState::default(),
         tabs: Vec::new(),
         doc: crate::ui::types::DocPaneState::default(),
+        pages: {
+            let mut pane = crate::ui::types::PagePane::default();
+            if let Some(saved) = restore.as_ref() {
+                pane.load_saved(saved);
+            }
+            pane
+        },
         pending_view_state: restore,
         view_state_applied: false,
         view_state_writable: true,
