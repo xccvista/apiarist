@@ -24,7 +24,7 @@
 | `nanolize inspect` source lines | 122,464 | 122,192 | **−272** |
 | 自动化测试 | 1555 passed / 0 failed / 4 ignored | 1555 passed / 0 failed / 4 ignored | 持平，全绿 |
 
-> 全仓口径说明：代码快照排除了本次新写的报告文档本身（4,278 tokens）以便与基线同口径比较；包含本报告的完整工作树 `count-tokens` 结果为 7,671,311 tokens。配置 token 比基线 +77，来自 `.githooks/pre-commit` 的 worktree 环境修复（见 §4）。
+> 全仓口径说明：代码快照排除了本次新写的报告文档本身，以便与基线同口径比较；报告文档属于交付物（configuration），不计入代码精简统计。配置 token 比基线 +77，来自 `.githooks/pre-commit` 的 worktree 环境修复（见 §4）。
 
 ## 2. nanolize 学习与安装
 
@@ -100,7 +100,7 @@
 | `crates` | configuration | 35,665 | 35,665 | 0 |
 | `crates` | 已计数文件 | 1,027 | 1,028 | +1 |
 
-> 全仓与 `crates` 的统计均不含本报告文件自身（报告 4,278 tokens，计入 configuration）；`.githooks/pre-commit` 从 1,091 → 1,168 tokens 计入 configuration。
+> 全仓与 `crates` 的统计均不含本报告文件自身（报告属于交付物，计入 configuration 但不参与代码快照比较）；`.githooks/pre-commit` 从 1,091 → 1,168 tokens 计入 configuration。
 > `complete=false` 原因不变：全仓中 87 个二进制/图片文件无法按文本解码（列入 warnings），两次采样一致；`crates` 子树两次均 `complete=true`。
 
 ### 6.2 代码体积与静态复杂度
@@ -128,7 +128,7 @@
 ### 6.4 Token 消耗说明
 
 - 本报告中的“Token”是 nanolize `count-tokens` 对源码/配置文本的**静态 tokenizer 计量**（`cl100k_base`），可重复、可复核；**没有**调用线上大模型，因此不包含也不虚构任何 API 计费 token 或推理 token。
-- 全仓 token 中 configuration 在基线已占 6,081,337（文档、技能、配置等）；本次源码改动使 source 减少 3,345，同时 `.githooks/pre-commit` 环境修复增加 77 configuration tokens；若不计报告文档与 hook 修复，代码 source 的净减少量即 3,345。包含本报告的完整工作树为 7,671,311 tokens。
+- 全仓 token 中 configuration 在基线已占 6,081,337（文档、技能、配置等）；本次源码改动使 source 减少 3,345，同时 `.githooks/pre-commit` 环境修复增加 77 configuration tokens；报告文档自身属于交付物，不计入上述代码快照统计。
 
 ## 7. 限制与未验证项
 
