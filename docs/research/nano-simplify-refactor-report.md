@@ -2,6 +2,7 @@
 
 - 日期：2026-12-24
 - 基线提交：`2dde013`（`2dde013fba67a8e1939c1d07703e5ad1fe8614c1`）
+- 重构提交：`68fa206`
 - 工作分支 / worktree：`agent/nano-simplify` / `.worktrees/nano-simplify`（主线工作区未触碰）
 - 工具版本：nanolize `v1.1`；tokenizer = `tiktoken 0.12.0 / cl100k_base`
 
@@ -61,7 +62,7 @@
 
 ## 4. 重构内容（分支 `agent/nano-simplify`）
 
-原则：只做行为等价的样板收敛与重复 helper 合并；不删公共 API、不删被文档/测试使用的代码、不改协议与界面行为。`git diff --stat`：44 个已跟踪文件，+428 / −542 行；其中 Rust 已跟踪文件 41 个 +247/−541、新增 `crates/apiarist-view/src/ui/app/inspector_widgets.rs`（22 行）、新增本报告（156 行），另含 `.githooks/pre-commit` 的 3+/1− 环境修复。
+原则：只做行为等价的样板收敛与重复 helper 合并；不删公共 API、不删被文档/测试使用的代码、不改协议与界面行为。`git diff --stat`：44 个已跟踪文件，+432 / −542 行；其中 Rust 已跟踪文件 41 个 +247/−541、新增 `crates/apiarist-view/src/ui/app/inspector_widgets.rs`（22 行）、新增本报告（160 行），另含 `.githooks/pre-commit` 的 3+/1− 环境修复。
 
 | 类别 | 改动 | 关键文件 |
 |---|---|---|
