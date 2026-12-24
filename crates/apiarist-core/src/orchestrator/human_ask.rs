@@ -7,6 +7,8 @@
 use anyhow::Result;
 use serde_json::Value;
 
+use super::task_spec::opt_str;
+
 /// 分支内的一条任务模板（`ask.branches[选项文案]`）：作答后物化为新 task，
 /// 之前从不进 tasks 表（append-only：作答时不存在「删除未选分支节点」这一步）。
 pub struct BranchTask {
@@ -167,14 +169,6 @@ pub fn validate_ask(ask: &Value) -> Result<()> {
         parse_branch_tasks(arr, key)?;
     }
     Ok(())
-}
-
-/// 取去空白后的非空字符串；其余（缺失 / 非字符串 / 空白）一律按 None。与 task_spec 同口径。
-fn opt_str(v: Option<&Value>) -> Option<String> {
-    v.and_then(|x| x.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 #[cfg(test)]

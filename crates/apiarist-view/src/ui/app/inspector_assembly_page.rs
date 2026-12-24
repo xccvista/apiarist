@@ -3,6 +3,7 @@
 //! 原型在此页显示 token 分层条与行业包修订，原实现的「概览/上下文/工具」
 //! 三页信息保留为页内区块，不丢能力（其中「证据」页改由消息流承担）。
 
+use super::inspector_widgets::section as section_title;
 use crate::ui::*;
 use crate::*;
 
@@ -202,15 +203,6 @@ impl ApiaristView {
         ));
         out
     }
-}
-
-fn section_title(text: &str) -> AnyElement {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(ACCENT))
-        .child(SharedString::from(text.to_string()))
-        .into_any()
 }
 
 #[cfg(test)]

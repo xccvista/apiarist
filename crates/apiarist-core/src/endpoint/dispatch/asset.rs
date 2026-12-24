@@ -50,7 +50,7 @@ pub(super) async fn dispatch_asset_1(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let path = param_str(params, "path");
             let session_id = params.get("sessionId").and_then(|v| v.as_str());
             let kind = params.get("kind").and_then(|v| v.as_str());
             let purpose = params.get("purpose").and_then(|v| v.as_str());
@@ -67,7 +67,7 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/get" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             match crate::assets::detail(&app.store, aid) {
                 Ok(detail) => result_frame(id, json!({ "detail": detail })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -75,8 +75,8 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/update" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
-            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
+            let body = param_str(params, "body");
             let editor = params
                 .get("sessionId")
                 .and_then(|v| v.as_str())
@@ -89,7 +89,7 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/read" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             match crate::assets::read_text(&app.store, aid) {
                 Ok(text) => result_frame(id, json!(text)),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -97,12 +97,9 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/save" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
-            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
-            let expected = params
-                .get("expectedHash")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let aid = param_str(params, "assetId");
+            let body = param_str(params, "body");
+            let expected = param_str(params, "expectedHash");
             let editor = params
                 .get("sessionId")
                 .and_then(|v| v.as_str())
@@ -125,7 +122,7 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/request-delete" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             match crate::assets::request_delete(&app.store, aid) {
                 Ok(item) => result_frame(id, json!({ "ok": true, "item": item })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -135,7 +132,7 @@ pub(super) async fn dispatch_asset_1(
         // 批准后由 approval::apply 执行软删除）。`force=true` 保留显式旁路
         // （如脚本自动化），旁路本身写审计。
         "asset/delete" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             let force = params
                 .get("force")
                 .and_then(|v| v.as_bool())
@@ -164,7 +161,7 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/preserve" | "asset/archive" | "asset/restore" | "asset/clear" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             let outcome = match method {
                 "asset/preserve" => crate::assets::preserve(&app.store, aid),
                 "asset/archive" => crate::assets::archive(&app.store, aid),
@@ -189,12 +186,12 @@ pub(super) async fn dispatch_asset_1(
         }
 
         "asset/ref" => {
-            let aid = params.get("assetId").and_then(|v| v.as_str()).unwrap_or("");
+            let aid = param_str(params, "assetId");
             let kind = params
                 .get("kind")
                 .and_then(|v| v.as_str())
                 .unwrap_or("session");
-            let ref_id = params.get("refId").and_then(|v| v.as_str()).unwrap_or("");
+            let ref_id = param_str(params, "refId");
             let note = params.get("note").and_then(|v| v.as_str());
             match crate::assets::add_ref(&app.store, aid, kind, ref_id, note) {
                 Ok(asset) => result_frame(id, json!({ "ok": true, "asset": asset })),

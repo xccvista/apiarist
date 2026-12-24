@@ -50,7 +50,7 @@ pub(super) async fn dispatch_knowledge_verdict(
 ) -> String {
     match method {
         "knowledge/verdict/decide" => {
-            let card_id = params.get("cardId").and_then(|v| v.as_str()).unwrap_or("");
+            let card_id = param_str(params, "cardId");
             if let Some(project) = params.get("projectId").filter(|v| !v.is_null()) {
                 match app.store.get_kn_card(card_id).and_then(|card| match card {
                     Some(c) => app.store.get_kn_snapshot(&c.snapshot_id),
@@ -61,7 +61,7 @@ pub(super) async fn dispatch_knowledge_verdict(
                     Err(e) => return error_frame(id, &e.to_string()),
                 }
             }
-            let status = params.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let status = param_str(params, "status");
             let evidence_asset = params.get("evidenceAsset").and_then(|v| v.as_str());
             let superseded_by = params.get("supersededBy").and_then(|v| v.as_str());
             let note = params.get("note").and_then(|v| v.as_str());

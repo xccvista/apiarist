@@ -14,10 +14,7 @@ pub(super) async fn dispatch_session_settings(
 ) -> String {
     match method {
         "session/auth_mode" => {
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
             match params.get("mode").and_then(|v| v.as_str()) {
                 Some(mode) => match app.store.set_session_auth_mode(sid, mode) {
                     Ok(_) => {
@@ -42,10 +39,7 @@ pub(super) async fn dispatch_session_settings(
         }
 
         "session/profile" => {
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
             let sess = match app.store.get_session(sid) {
                 Ok(Some(s)) => s,
                 Ok(None) => return error_frame(id, &format!("会话不存在: {sid}")),

@@ -174,9 +174,4 @@ pub(crate) fn record_migrations(conn: &Connection) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(bytes);
-    format!("{:x}", h.finalize())
-}
+pub(crate) use crate::audit::sha256_hex;

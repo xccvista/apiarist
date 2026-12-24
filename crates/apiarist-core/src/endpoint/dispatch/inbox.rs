@@ -65,7 +65,7 @@ pub(super) async fn dispatch_inbox_1(
                 .get("kind")
                 .and_then(|v| v.as_str())
                 .unwrap_or("notice");
-            let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let title = param_str(params, "title");
             let reason = params.get("reason").and_then(|v| v.as_str());
             let risk = params.get("risk").and_then(|v| v.as_str()).unwrap_or("low");
             let payload = params.get("payload");
@@ -86,8 +86,8 @@ pub(super) async fn dispatch_inbox_1(
         }
 
         "inbox/decide" => {
-            let item_id = params.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
-            let state = params.get("state").and_then(|v| v.as_str()).unwrap_or("");
+            let item_id = param_str(params, "itemId");
+            let state = param_str(params, "state");
             let by = params.get("by").and_then(|v| v.as_str()).unwrap_or("user");
             // 本地单用户应用无身份基础设施：by 为客户端自报，审计标注来源以便甄别伪造。
             let by_source = if params.get("by").and_then(|v| v.as_str()).is_some() {
@@ -135,7 +135,7 @@ pub(super) async fn dispatch_inbox_1(
         }
 
         "inbox/decide_batch" => {
-            let state = params.get("state").and_then(|v| v.as_str()).unwrap_or("");
+            let state = param_str(params, "state");
             let by = params.get("by").and_then(|v| v.as_str()).unwrap_or("user");
             // 本地单用户应用无身份基础设施：by 为客户端自报，审计标注来源以便甄别伪造。
             let by_source = if params.get("by").and_then(|v| v.as_str()).is_some() {

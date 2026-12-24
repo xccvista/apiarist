@@ -24,11 +24,8 @@ pub(super) async fn dispatch_write_intent_1(
         }
 
         "write-intent/upgrade" => {
-            let intent_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let session_id = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let intent_id = param_str(params, "id");
+            let session_id = param_str(params, "sessionId");
             let lease_ms = params
                 .get("leaseMs")
                 .and_then(|v| v.as_i64())

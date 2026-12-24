@@ -2,6 +2,7 @@
 //!
 //! 纯同步函数，不碰 ToolEnv / 授权。敏感文件与依赖目录恒排除（walk 级过滤）。
 
+use super::rel_posix;
 use crate::tools::search::ignore_rules::base_builder;
 use anyhow::{anyhow, Result};
 use globset::GlobSet;
@@ -187,11 +188,4 @@ fn paginate(all: Vec<GrepEntry>, offset: usize, limit: Option<usize>) -> GrepOut
         total,
         no_entries_here: false,
     }
-}
-
-/// 相对 root 的 POSIX 路径。
-fn rel_posix(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"))
 }

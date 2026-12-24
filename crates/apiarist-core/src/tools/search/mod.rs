@@ -18,6 +18,14 @@ mod grep;
 mod ignore_rules;
 mod tool;
 
+use std::path::Path;
+
+/// 相对 root 的 POSIX 路径（Windows 分隔符统一为 `/`；无相对关系时用原路径）。
+pub(super) fn rel_posix(root: &Path, path: &Path) -> String {
+    let stripped = path.strip_prefix(root).unwrap_or(path);
+    stripped.to_string_lossy().replace('\\', "/")
+}
+
 #[cfg(test)]
 mod tests;
 

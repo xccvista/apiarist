@@ -18,7 +18,7 @@ pub(super) async fn dispatch_industry_binding(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())
@@ -113,7 +113,7 @@ pub(super) async fn dispatch_industry_binding(
         }
 
         "industry/scan" => {
-            let dir = params.get("dir").and_then(|v| v.as_str()).unwrap_or("");
+            let dir = param_str(params, "dir");
             if dir.trim().is_empty() {
                 return error_frame(id, "dir 不能为空");
             }

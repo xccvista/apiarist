@@ -9,6 +9,11 @@ pub(crate) fn result_frame(id: Value, result: Value) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
 }
 
+/// 取字符串参数；缺失或非字符串时按空串（RPC 调用的统一缺省口径）。
+pub(crate) fn param_str<'a>(params: &'a Value, key: &str) -> &'a str {
+    params.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
 /// 从 JSON-RPC 响应帧判断是否成功；无法解析时按失败处理。
 pub(crate) fn reply_is_success(frame: &str) -> bool {
     serde_json::from_str::<Value>(frame)

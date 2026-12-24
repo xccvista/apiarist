@@ -15,14 +15,8 @@ pub(super) async fn dispatch_worktree_1(
     params: &Value,
     id: Value,
 ) -> String {
-    let project_id = params
-        .get("projectId")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let worktree_path = params
-        .get("worktreePath")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let project_id = param_str(params, "projectId");
+    let worktree_path = param_str(params, "worktreePath");
 
     match method {
         "worktree/probe" => {

@@ -49,5 +49,6 @@ mod verification;
 mod wake;
 mod workspace_dir;
 
+pub(crate) use notify::status_zh;
 pub use policy::budget_limits;
 pub use types::Orchestrator;

@@ -32,7 +32,9 @@ run_gate() {
   local label="$1"
   shift
   echo "pre-commit: ${label} ..."
-  if ! "$@"; then
+  # linked worktree 下 Git 注入的 GIT_DIR / GIT_INDEX_FILE 是绝对路径；
+  # 测试里在临时目录新建 git 仓库时会误用当前 worktree 的 index（index.lock 冲突）。
+  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX "$@"; then
     echo "" >&2
     echo "pre-commit 阻断提交：${label} 失败。" >&2
     echo "  规范出处：rust-best-practices skill（~/.workbuddy/skills/rust-best-practices/）" >&2

@@ -149,7 +149,7 @@ impl Orchestrator {
 mod restart;
 
 /// 通知明细用的中文状态；表外值兜底为其它，与视图 orch_labels.rs::task_status_label 同口径
-fn status_zh(status: &str) -> &'static str {
+pub(crate) fn status_zh(status: &str) -> &'static str {
     match status {
         "verified" => "已验证",
         "failed" => "已失败",

@@ -160,14 +160,7 @@ pub(crate) fn merge_import(base: &Value, imported: &Value) -> Value {
     Value::Object(merged)
 }
 
-pub(crate) fn valid_slug(id: &str) -> bool {
-    let mut chars = id.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
-        _ => return false,
-    }
-    chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
-}
+pub(crate) use crate::capability::is_slug as valid_slug;
 
 /// `^[0-9]+(\.[0-9]+){0,3}([-+][\w.-]+)?$`
 pub(crate) fn valid_version(version: &str) -> bool {

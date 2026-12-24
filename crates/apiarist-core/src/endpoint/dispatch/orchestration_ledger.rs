@@ -17,9 +17,9 @@ pub(super) async fn dispatch_orchestration_ledger(
 ) -> String {
     match method {
         "orchestration/ledger/append" => {
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let content = params.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
+            let kind = param_str(params, "kind");
+            let content = param_str(params, "content");
             match app.store.append_ledger_entry(scope_id, kind, content) {
                 Ok(row) => result_frame(id, json!({ "entry": row })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -27,7 +27,7 @@ pub(super) async fn dispatch_orchestration_ledger(
         }
 
         "orchestration/ledger/list" => {
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
             match app.store.list_active_ledger(scope_id) {
                 Ok(rows) => result_frame(id, json!({ "scopeId": scope_id, "items": rows })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -35,8 +35,8 @@ pub(super) async fn dispatch_orchestration_ledger(
         }
 
         "orchestration/ledger/close" => {
-            let entry_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let reason = params.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+            let entry_id = param_str(params, "id");
+            let reason = param_str(params, "reason");
             match app.store.close_ledger_entry(entry_id, reason) {
                 Ok(()) => result_frame(id, json!({ "closed": true })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -44,12 +44,9 @@ pub(super) async fn dispatch_orchestration_ledger(
         }
 
         "orchestration/ledger/supersede" => {
-            let entry_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let by = params
-                .get("supersededBy")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let reason = params.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+            let entry_id = param_str(params, "id");
+            let by = param_str(params, "supersededBy");
+            let reason = param_str(params, "reason");
             match app.store.supersede_ledger_entry(entry_id, by, reason) {
                 Ok(()) => result_frame(id, json!({ "superseded": true })),
                 Err(e) => error_frame(id, &e.to_string()),
