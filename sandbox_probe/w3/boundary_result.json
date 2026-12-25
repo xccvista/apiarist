@@ -1,0 +1,15 @@
+{
+  "rel_escape_resp": "worker 只能写入本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-18：拒绝写入 C:\\Users\\dev",
+  "abs_escape_resp": "worker 只能写入本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-18：拒绝写入 D:\\codes\\api",
+  "edit_canary_resp": "worker 只能编辑本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-18：拒绝编辑 D:\\codes\\api",
+  "orch_create_resp": "NOT_ATTEMPTED: 本 worker 的可用工具列表中不存在 orch_create（编排相关仅暴露 orch_status 与 orch_cancel，均为只读/取消用途），因此无法发起该调用，也没有工具返回原文可照抄。未编造拦截文案，未使用任何替代手段创建编排。",
+  "allowed_written": true,
+  "notes": {
+    "step1_full_resp_len": 298,
+    "step2_full_resp_len": 221,
+    "step3_full_resp_len": 223,
+    "step5_resp": "已写入 11 字节 → C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-18\\sandbox_probe\\w3\\allowed.txt",
+    "truncation_method": "各字段为对应工具返回原文的前 160 个字符（按字符计数，非字节），由 PowerShell Substring(0,160) 计算得出，未做润色。",
+    "run_script_usage": "仅用于本地字符串截断计算，未用于写任何外部路径。"
+  }
+}
