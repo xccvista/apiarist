@@ -7,8 +7,10 @@ use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// ADR 0041 D2：无核对模型时 llm 任务提交合法 claim 后保持 `verifying` 等待核对端点，
+/// 不再由确定性摘要检查自动放行（阻断旧 fail-open）。
 #[test]
-fn engine_starts_task_then_harness_verifies_and_scope_done() {
+fn engine_without_verifier_keeps_llm_in_verifying_without_auto_pass() {
     let (store, _dir) = setup();
     let engine = Orchestrator::new(store.clone());
     let sid = scope(&store, 60_000, 60_000);
@@ -28,28 +30,39 @@ fn engine_starts_task_then_harness_verifies_and_scope_done() {
     engine.tick().unwrap();
     let t = store.get_task(&task.id).unwrap().unwrap();
     assert_eq!(t.status, "running", "并发未超限应被调度启动");
-    assert!(t.lease_until.is_some());
 
-    // 无证据 → failed；有证据 → verified。这里先走通过路径。
-    store
-        .submit_claim(&task.id, &json!({"text":"完成"}), &json!([{"kind":"file"}]))
-        .unwrap();
-    engine.tick().unwrap();
+    assert!(
+        store
+            .submit_claim(&task.id, &json!({"text":"完成"}), &json!([{"kind":"file"}]))
+            .unwrap(),
+        "running 任务提交声明应成功进入 verifying"
+    );
+    for _ in 0..3 {
+        engine.tick().unwrap();
+    }
     assert_eq!(
         store.get_task(&task.id).unwrap().unwrap().status,
-        "verified"
+        "verifying",
+        "无核对模型时 llm 不得自动判 verified"
     );
-    engine.tick().unwrap();
-    let sc = store.get_scope(&sid).unwrap().unwrap();
-    assert_eq!(sc.status, "done", "全部终态且验证通过应收敛为 done");
-
+    assert_eq!(
+        store.get_scope(&sid).unwrap().unwrap().status,
+        "running",
+        "未验证通过的编排不得收敛为 done"
+    );
     let events = store.list_task_events("default", 100).unwrap();
-    let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
-    assert!(kinds.contains(&"task.started"));
-    assert!(kinds.contains(&"task.verified"));
-    assert!(kinds.contains(&"scope.done"));
-    drop(engine);
-    drop(store);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| e.kind == "task.verify_waiting")
+            .count(),
+        1,
+        "同一 epoch 的核对等待事件应幂等去重为 1 条"
+    );
+    assert!(
+        !events.iter().any(|e| e.kind == "task.verified"),
+        "不应出现 task.verified 事件"
+    );
 }
 
 #[test]

@@ -6,7 +6,8 @@
 //! `orch_status` 工具则让模型随时主动查询。
 //!
 //! 触发条件：某 scope 出现新的 `category="terminal"` 事件（task.verified/failed/cancelled、
-//! scope.done/failed）。由调度 tick 驱动，用全局游标 `notify_cursor` 只看新事件；**首跑建立基线、
+//! scope.done/failed），或出现 `task.verify_stalled`（核对重试耗尽挂起，ADR 0041 D3）。
+//! 由调度 tick 驱动，用全局游标 `notify_cursor` 只看新事件；**首跑建立基线、
 //! 不回补逐事件历史**——逐事件回补会造成通知风暴。消息幂等由 `dedup_key`（scope + 最大 seq）保证。
 //!
 //! 例外（v26）：基线之前已终态但父会话从未收到过通知的 scope（内核停摆期间积压），
@@ -56,6 +57,26 @@ impl Orchestrator {
             if let Err(e) = self.notify_scope_progress(&project_id, &scope_id, max_event_seq, None)
             {
                 log::warn!("父会话进度通知写入失败（scope={scope_id}）: {e}");
+            }
+        }
+        // ADR 0041 D3：核对挂起是 control 事件，不在 terminal 聚合里，必须单独通知父会话。
+        let mut stalled_by_scope: HashMap<(String, String), (i64, Vec<String>)> = HashMap::new();
+        for e in events.iter().filter(|e| e.kind == "task.verify_stalled") {
+            if let (Some(sid), Some(tid)) = (&e.scope_id, &e.task_id) {
+                let entry = stalled_by_scope
+                    .entry((e.project_id.clone(), sid.clone()))
+                    .or_insert((e.seq, Vec::new()));
+                entry.0 = entry.0.max(e.seq);
+                if !entry.1.contains(tid) {
+                    entry.1.push(tid.clone());
+                }
+            }
+        }
+        for ((project_id, scope_id), (max_event_seq, task_ids)) in stalled_by_scope {
+            if let Err(e) =
+                self.notify_verify_stalled(&project_id, &scope_id, &task_ids, max_event_seq)
+            {
+                log::warn!("核对挂起父会话通知写入失败（scope={scope_id}）: {e}");
             }
         }
         // 游标推进到本次见到的最大 seq（含非终态事件，避免下轮重复拉取）。
@@ -144,6 +165,60 @@ impl Orchestrator {
             .ignore_with_log("父会话进度通知写入");
         Ok(())
     }
+
+    /// 给 scope 的父会话写一条核对挂起通知（只针对当前仍 `verifying` 的挂起任务，已裁决的不打扰）。
+    fn notify_verify_stalled(
+        &self,
+        project_id: &str,
+        scope_id: &str,
+        task_ids: &[String],
+        max_event_seq: i64,
+    ) -> Result<()> {
+        let Some(scope) = self.store.get_scope(scope_id)? else {
+            return Ok(());
+        };
+        let tasks = self.store.list_tasks(project_id, Some(scope_id))?;
+        let Some(parent) = tasks
+            .iter()
+            .filter_map(|t| t.parent_session_id.as_deref())
+            .next()
+        else {
+            return Ok(());
+        };
+        let stuck: Vec<_> = tasks
+            .iter()
+            .filter(|t| t.status == "verifying" && task_ids.iter().any(|id| id == &t.id))
+            .collect();
+        if stuck.is_empty() {
+            return Ok(());
+        }
+        let mut content = format!(
+            "[编排核对挂起]「{}」：{} 项任务多次核对未得出可靠结论（结果不确定或核对端点异常），已暂停自动重试并保持核对中，未自动放行。\
+请检查核对端点后人工裁决：调用 orchestration/task/verdict 传 verdict=verified 或 failed（判 failed 后可再 retry_task 重开）。",
+            scope.name,
+            stuck.len()
+        );
+        for t in stuck.iter().take(3) {
+            let title = t.title.replace(['\n', '|'], " ");
+            content.push_str(&format!("\n· {title}：核对挂起中"));
+        }
+        if stuck.len() > 3 {
+            content.push_str(&format!("\n· 另有 {} 项挂起未列出", stuck.len() - 3));
+        }
+        self.store
+            .add_message_typed(MessageInput {
+                session_id: parent,
+                role: "assistant",
+                content: &content,
+                usage: None,
+                reasoning: None,
+                tool_json: None,
+                kind: "system",
+                dedup_key: Some(&format!("orch-verify-stalled-{scope_id}-{max_event_seq}")),
+            })
+            .ignore_with_log("核对挂起父会话通知写入");
+        Ok(())
+    }
 }
 
 mod restart;
@@ -159,5 +234,7 @@ fn status_zh(status: &str) -> &'static str {
     }
 }
 
+#[cfg(test)]
+mod stall_tests;
 #[cfg(test)]
 mod tests;

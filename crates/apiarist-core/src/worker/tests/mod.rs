@@ -1,11 +1,14 @@
 //! worker 测试：本文件只声明子模块与共享夹具，不含用例（规范 §2）。
 //! CommandRunner 行为见 [`command_runner`]，角色路由与可用性见 [`role_routing`]。
 mod command_runner;
+mod complete_idle;
 mod prompts;
 mod role_binding_priority;
 mod role_routing;
 mod routing_strict;
 mod verify_input;
+mod verify_routing;
+mod verify_verdict;
 
 use crate::models::ModelManager;
 use crate::state::{ScopeRow, Store, TaskRow};

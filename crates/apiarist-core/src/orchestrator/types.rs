@@ -2,7 +2,7 @@
 
 use crate::state::Store;
 use crate::worker::WorkerBackend;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicI64;
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,8 @@ pub struct Orchestrator {
     /// 正在执行 / 正在核对的 taskId，避免重复派发。
     pub(super) executing: Mutex<HashSet<String>>,
     pub(super) verifying: Mutex<HashSet<String>>,
+    /// 核对重试账本（键 `{taskId}:{epoch}`，内存态：重启清零重给一轮机会，见 ADR 0041 D3）。
+    pub(super) verify_ledger: Mutex<HashMap<String, super::verify_policy::VerifyRetry>>,
     /// 正在进行合并窗口语义核对的项目，避免同一窗口重复调用模型。
     pub(super) window_verifying: Mutex<HashSet<String>>,
     /// 进程启动以来窗口语义核对的模型调用次数（界面状态条展示）。

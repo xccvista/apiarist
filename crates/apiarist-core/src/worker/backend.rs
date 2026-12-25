@@ -22,6 +22,12 @@ pub trait WorkerBackend: Send + Sync {
         let _ = task;
         self.available()
     }
+    /// 该任务当前是否具备核对条件：默认与 `available()` 一致；LLM 后端按
+    /// 核对专用解析链（含 review 回退、protected 锁指纹）判定（ADR 0041 D2/D7）。
+    fn can_verify(&self, task: &TaskRow) -> bool {
+        let _ = task;
+        self.available()
+    }
     fn execute<'a>(
         &'a self,
         task: &'a TaskRow,
@@ -93,6 +99,65 @@ impl LlmWorker {
         self.rt.models.resolve_default(&endpoints)
     }
 
+    /// 核对专用模型解析（ADR 0041 D7）：
+    /// - protected scope 恒走 `resolve_for(task)`，保证与知识授权接收端指纹一致；
+    /// - 非 protected 优先 `review` 角色绑定的模型；绑定模型已下线/不存在时回退
+    ///   `resolve_for(task)` 并记录 `review_fallback_reason`，不阻断核对；未绑定 review 走 `resolve_for`。
+    pub(crate) fn resolve_for_verify(&self, task: &TaskRow) -> Result<VerifyRoute> {
+        if crate::knowledge::delivery::scope::protected(&self.rt.store, &task.scope_id)? {
+            let (endpoint, model) = self.resolve_for(task)?;
+            return Ok(VerifyRoute {
+                endpoint,
+                model,
+                independent: false,
+                review_fallback_reason: None,
+            });
+        }
+        let endpoints = self.rt.models.list()?;
+        let review_bound =
+            crate::settings_roles::find(&self.rt.store, "review").and_then(|entry| {
+                non_empty(entry.get("model").and_then(Value::as_str)).map(str::to_string)
+            });
+        if let Some(bound) = review_bound {
+            match self.rt.models.resolve_explicit(&endpoints, &bound) {
+                Ok((endpoint, model)) => {
+                    let author = non_empty(
+                        task.claim
+                            .as_ref()
+                            .and_then(|c| c.get("model"))
+                            .and_then(Value::as_str),
+                    )
+                    .or_else(|| non_empty(task.model.as_deref()));
+                    let independent = author.map(|a| a != model.as_str()).unwrap_or(true);
+                    return Ok(VerifyRoute {
+                        endpoint,
+                        model,
+                        independent,
+                        review_fallback_reason: None,
+                    });
+                }
+                Err(err) => {
+                    let (endpoint, model) = self.resolve_for(task)?;
+                    return Ok(VerifyRoute {
+                        endpoint,
+                        model,
+                        independent: false,
+                        review_fallback_reason: Some(format!(
+                            "review 绑定模型 {bound} 不可用，已回退任务解析链：{err}"
+                        )),
+                    });
+                }
+            }
+        }
+        let (endpoint, model) = self.resolve_for(task)?;
+        Ok(VerifyRoute {
+            endpoint,
+            model,
+            independent: false,
+            review_fallback_reason: None,
+        })
+    }
+
     /// 无任务场景（窗口核对）的默认路由解析。
     pub(crate) fn resolve_default(&self) -> Result<(EndpointRow, String)> {
         self.rt.models.resolve_default(&self.rt.models.list()?)
@@ -114,6 +179,14 @@ impl LlmWorker {
 
 fn non_empty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// 核对路由解析结果（含独立性与回退留痕字段）。
+pub(crate) struct VerifyRoute {
+    pub(crate) endpoint: EndpointRow,
+    pub(crate) model: String,
+    pub(crate) independent: bool,
+    pub(crate) review_fallback_reason: Option<String>,
 }
 
 pub(crate) struct Completion {

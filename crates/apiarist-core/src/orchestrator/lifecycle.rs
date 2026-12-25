@@ -45,6 +45,7 @@ impl Orchestrator {
             worker,
             executing: Mutex::new(HashSet::new()),
             verifying: Mutex::new(HashSet::new()),
+            verify_ledger: Mutex::new(std::collections::HashMap::new()),
             window_verifying: Mutex::new(HashSet::new()),
             window_model_calls: AtomicI64::new(0),
             window_saved_inference: AtomicI64::new(0),
@@ -129,7 +130,7 @@ impl Orchestrator {
                 }
             };
             for t in tasks {
-                // verifying 交给 tick：有 worker 走 LLM 核对，否则确定性核对。
+                // verifying 交给 tick：机器硬判据优先；有核对模型走限次退避核对，无模型 llm 挂起、command 确定性裁定。
                 if t.status == "awaiting" {
                     if let Ok(true) = self.store.finish_task(&t.id, "failed", Some("failed")) {
                         self.emit(TaskEventInput {

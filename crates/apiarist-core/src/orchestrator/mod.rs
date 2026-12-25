@@ -2,8 +2,8 @@
 //!
 //! 定位：**确定性代码**负责调度、租约、预算、终态吸收与投递；**worker 执行**
 //! 与 **LLM 语义核对**都由模型完成，但只通过 `submit_claim` / `finish_task`
-//! 改状态，和人工 worker 走同一条路径。未注入 worker 时保持确定性核对，
-//! 便于测试与离线运行。合并窗口结束时每个项目只做**一次** LLM 概要核对
+//! 改状态，和人工 worker 走同一条路径。任务级核对先做机器硬判据；无可用核对模型时
+//! `llm` 保持 `verifying` 挂起等待（不自动 pass），`command` 按退出码确定性裁定（ADR 0041）。合并窗口结束时每个项目只做**一次** LLM 概要核对
 //! （`scheduler.verified`，modelCalls=1）；无 worker 或调用失败时降级为确定性
 //! 记录（modelCalls=0）。窗口核对只产出摘要/建议，不改写任务终态；任务级语义核对
 //! 仍记录在 `task.verified` / `task.failed`（harness=llm）。
@@ -16,7 +16,8 @@
 //! - `consts`：调度 / 租约 / 窗口时间常量；
 //! - `lifecycle`：构造、状态查询、启动调度循环与重启恢复；
 //! - `tick`：单个 tick 与单 scope 推进（harness / 双时钟 / 并发 / join）；
-//! - `dispatch`：worker 执行派发、LLM 核对派发与确定性裁定；
+//! - `dispatch`：worker 执行派发；
+//! - `task_verify` / `verify_policy`：任务级核对派发、机器硬判据与重试退避（ADR 0041）；
 //! - `isolation`：scope 级 worktree 隔离（ADR 0019 §3 遗留项）的执行前准备与收尾提交；
 //! - `workspace_dir`：isolation=none 时 worker 交付目录的结构化命名与占坑分配；
 //! - `gating`：DAG 依赖门控与失败传播（skipped）；
@@ -41,11 +42,13 @@ mod outbox;
 mod policy;
 mod settle;
 pub mod task_spec;
+mod task_verify;
 #[cfg(test)]
 mod tests;
 mod tick;
 mod types;
 mod verification;
+mod verify_policy;
 mod wake;
 mod workspace_dir;
 

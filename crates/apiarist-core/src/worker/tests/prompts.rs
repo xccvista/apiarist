@@ -1,9 +1,9 @@
-//! worker 提示词与解析单测：执行/核对/窗口提示、claim 拆分、verdict 与结果摘要。
+//! worker 提示词与解析单测：执行/核对/窗口提示、claim 拆分与结果摘要。
 
 use super::{scope, task};
 use crate::worker::{
-    build_exec_messages, build_verify_messages, build_window_messages, parse_verdict,
-    parse_window_summary, split_claim, ExecContext, TaskResult, WindowBatch, WindowEvent,
+    build_exec_messages, build_verify_messages, build_window_messages, parse_window_summary,
+    split_claim, ExecContext, TaskResult, WindowBatch, WindowEvent,
 };
 use serde_json::json;
 
@@ -182,22 +182,6 @@ fn window_summary_prefers_json_then_falls_back() {
         "一次失败，整体可接受"
     );
     assert_eq!(parse_window_summary("整体正常"), "整体正常");
-}
-
-#[test]
-fn verdict_parser_is_strict_but_tolerates_fences() {
-    assert!(
-        parse_verdict("{\"verdict\":\"pass\",\"reason\":\"证据充分\"}")
-            .unwrap()
-            .0
-    );
-    let (ok, reason) =
-        parse_verdict("```json\n{\"verdict\":\"fail\",\"reason\":\"缺少数据\"}\n```").unwrap();
-    assert!(!ok);
-    assert_eq!(reason, "缺少数据");
-    assert!(parse_verdict("看起来通过了").is_err());
-    assert!(parse_verdict("{\"verdict\":\"maybe\"}").is_err());
-    assert!(parse_verdict("{}").is_err());
 }
 
 #[test]

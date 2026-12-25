@@ -1,11 +1,11 @@
-//! 编排调度器：worker 执行派发与语义核对派发。
+//! 编排调度器：worker 执行派发（任务级核对在 `task_verify.rs`）。
 
 use crate::logging::LogErr;
 
 use crate::state::{ScopeRow, TaskEventInput, TaskRow};
 use crate::sync_ext::MutexExt;
 use crate::worker::ExecCtx;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::sync::Arc;
 
 use super::consts::DEFAULT_LEASE_MS;
@@ -151,121 +151,6 @@ impl Orchestrator {
                 message: &format!("worker 执行失败：{error}"),
                 payload: Some(&json!({ "harness": "worker", "error": error })),
                 dedupe_key: Some(&format!("worker-failed-{}-{}", task.id, task.epoch)),
-            })
-            .ignore_with_log("编排事件补记");
-        }
-    }
-
-    /// 派发 LLM 语义核对；结论只经 `finish_task` 生效。
-    pub(super) fn dispatch_verification(self: &Arc<Self>, task: TaskRow, scope: ScopeRow) {
-        let Some(worker) = self.worker.clone() else {
-            self.verify_task(&task);
-            return;
-        };
-        if !worker.available() {
-            self.verify_task(&task);
-            return;
-        }
-        {
-            let mut set = self.verifying.lock_recover();
-            if !set.insert(task.id.clone()) {
-                return;
-            }
-        }
-        let engine = self.clone();
-        tokio::spawn(async move {
-            let heartbeat = spawn_lease_keeper(
-                engine.store.clone(),
-                task.id.clone(),
-                task.epoch,
-                &["verifying"],
-                DEFAULT_LEASE_MS,
-            );
-            let result = worker.verify(&task, &scope).await;
-            heartbeat.abort();
-            engine.verifying.lock_recover().remove(&task.id);
-            let (status, message, payload) = match result {
-                Ok(v) if v.passed => (
-                    "verified",
-                    v.reason,
-                    json!({ "harness": "llm", "model": v.model, "verdict": "pass" }),
-                ),
-                Ok(v) => (
-                    "failed",
-                    v.reason,
-                    json!({ "harness": "llm", "model": v.model, "verdict": "fail" }),
-                ),
-                Err(e) => (
-                    "failed",
-                    format!("语义核对失败：{e}"),
-                    json!({ "harness": "llm", "error": e.to_string() }),
-                ),
-            };
-            if let Ok(true) = engine.store.finish_task(&task.id, status, Some(status)) {
-                engine
-                    .emit(TaskEventInput {
-                        project_id: &task.project_id,
-                        scope_id: Some(&task.scope_id),
-                        task_id: Some(&task.id),
-                        kind: if status == "verified" {
-                            "task.verified"
-                        } else {
-                            "task.failed"
-                        },
-                        category: "terminal",
-                        message: &message,
-                        payload: Some(&payload),
-                        dedupe_key: Some(&format!(
-                            "llm-verify-{}-{}-{}",
-                            task.id, task.epoch, status
-                        )),
-                    })
-                    .ignore_with_log("编排事件补记");
-            }
-        });
-    }
-
-    /// harness：claim 与证据齐备才算通过；无证据不得进入 verified（FR-ORCH-26）。
-    pub(super) fn verify_task(&self, t: &TaskRow) {
-        let claim_ok = match &t.claim {
-            Some(Value::String(s)) => !s.trim().is_empty(),
-            Some(Value::Object(m)) => !m.is_empty(),
-            Some(Value::Null) | None => false,
-            Some(_) => true,
-        };
-        let evidence = t
-            .evidence
-            .as_ref()
-            .and_then(|e| e.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0);
-        // 执行结果本身是 failed（如命令退出码非零、超时）时，有声明有证据也不算通过。
-        let result_failed = t
-            .claim
-            .as_ref()
-            .and_then(|c| c.get("status"))
-            .and_then(|v| v.as_str())
-            == Some("failed");
-        let (ok, message) = if !claim_ok {
-            (false, "完成声明为空，不能进入 verified".to_string())
-        } else if result_failed {
-            (false, "执行结果为 failed，不能进入 verified".to_string())
-        } else if evidence == 0 {
-            (false, "无证据：完成是声称不是返回值".to_string())
-        } else {
-            (true, format!("机械验证通过（{evidence} 条证据）"))
-        };
-        let status = if ok { "verified" } else { "failed" };
-        if let Ok(true) = self.store.finish_task(&t.id, status, Some(status)) {
-            self.emit(TaskEventInput {
-                project_id: &t.project_id,
-                scope_id: Some(&t.scope_id),
-                task_id: Some(&t.id),
-                kind: if ok { "task.verified" } else { "task.failed" },
-                category: "terminal",
-                message: &message,
-                payload: Some(&json!({ "evidence": evidence, "harness": "deterministic" })),
-                dedupe_key: Some(&format!("harness-{}-{}-{}", t.id, t.epoch, status)),
             })
             .ignore_with_log("编排事件补记");
         }

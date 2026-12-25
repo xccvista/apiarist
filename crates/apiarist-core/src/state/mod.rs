@@ -131,6 +131,8 @@ mod test_orchestration_retry;
 #[cfg(test)]
 mod test_orchestration_tasks;
 #[cfg(test)]
+mod test_orchestration_verify_guard;
+#[cfg(test)]
 mod test_orchestration_wake;
 #[cfg(test)]
 mod test_outbox;

@@ -51,10 +51,10 @@ fn status_of(store: &crate::state::Store, id: &str) -> String {
 }
 
 /// 门控：只有无未 verified 上游的 pending 任务能进 ready 被启动。
-#[test]
-fn gating_starts_only_root_and_serializes_chain() {
+#[tokio::test]
+async fn gating_starts_only_root_and_serializes_chain() {
     let (store, _dir) = setup();
-    let engine = Orchestrator::new(store.clone());
+    let engine = Orchestrator::with_backend(store.clone(), Arc::new(FakeWorker));
     let (_sid, ids) = chain_scope(&store, 3);
 
     engine.tick().unwrap();
@@ -66,14 +66,64 @@ fn gating_starts_only_root_and_serializes_chain() {
     );
     assert_eq!(status_of(&store, &ids[2]), "pending");
 
-    // 第一步通过 → 第二步才可启动（链上严格推进）。
+    // 第一步经 LLM 核对通过 → 第二步才可启动（链上严格推进）。
     store
         .submit_claim(&ids[0], &json!({"text":"完成"}), &json!([{"kind":"file"}]))
         .unwrap();
+    for _ in 0..100 {
+        engine.tick().unwrap();
+        if status_of(&store, &ids[0]) == "verified" && status_of(&store, &ids[1]) == "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        status_of(&store, &ids[0]),
+        "verified",
+        "LLM 核对通过后上游应 verified"
+    );
+    assert_eq!(
+        status_of(&store, &ids[1]),
+        "running",
+        "上游 verified 后第二步可启动"
+    );
+    assert_eq!(
+        status_of(&store, &ids[2]),
+        "pending",
+        "第二步未通过前第三步仍 pending"
+    );
+}
+
+/// ADR 0041 D2：无核对模型时上游停在 verifying 并发出 verify_waiting，下游 DAG 不得提前放行。
+#[test]
+fn gating_holds_downstream_while_llm_awaits_verifier() {
+    let (store, _dir) = setup();
+    let engine = Orchestrator::new(store.clone());
+    let (_sid, ids) = chain_scope(&store, 3);
+
     engine.tick().unwrap();
-    assert_eq!(status_of(&store, &ids[0]), "verified");
-    assert_eq!(status_of(&store, &ids[1]), "running");
+    store
+        .submit_claim(&ids[0], &json!({"text":"完成"}), &json!([{"kind":"file"}]))
+        .unwrap();
+    for _ in 0..3 {
+        engine.tick().unwrap();
+    }
+    assert_eq!(
+        status_of(&store, &ids[0]),
+        "verifying",
+        "无核对模型时根任务挂起等待"
+    );
+    assert_eq!(
+        status_of(&store, &ids[1]),
+        "pending",
+        "未 verified 不得放行下游"
+    );
     assert_eq!(status_of(&store, &ids[2]), "pending");
+    let events = store.list_task_events("default", 100).unwrap();
+    assert!(
+        events.iter().any(|e| e.kind == "task.verify_waiting"),
+        "应记录核对等待事件供观测"
+    );
 }
 
 /// D4 验收主案：链式 0→1→2，1 失败 → 2 变 skipped、scope 收敛 failed、

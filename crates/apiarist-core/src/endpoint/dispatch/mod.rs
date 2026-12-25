@@ -48,6 +48,8 @@ mod test_orchestration_ledger;
 #[cfg(test)]
 mod test_orchestration_scope_create;
 #[cfg(test)]
+mod test_orchestration_verdict;
+#[cfg(test)]
 mod test_project_intake;
 mod worktree;
 mod write_intent;

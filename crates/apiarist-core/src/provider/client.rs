@@ -18,9 +18,16 @@ pub(crate) const UPSTREAM_CONNECT_SECS: u64 = 15;
 pub(crate) const UPSTREAM_READ_SECS: u64 = 120;
 
 pub(crate) fn build_client() -> Result<reqwest::Client> {
+    build_client_with_read_timeout(std::time::Duration::from_secs(UPSTREAM_READ_SECS))
+}
+
+/// 构造带指定**读空闲超时**的客户端（读空闲不是总 deadline，每次读到数据重置）。
+pub(crate) fn build_client_with_read_timeout(
+    read_timeout: std::time::Duration,
+) -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(UPSTREAM_CONNECT_SECS))
-        .read_timeout(std::time::Duration::from_secs(UPSTREAM_READ_SECS))
+        .read_timeout(read_timeout)
         .build()
         .map_err(|e| anyhow!("构建 HTTP 客户端失败：{e}"))
 }

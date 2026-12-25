@@ -30,17 +30,35 @@ pub(crate) async fn stream_checked(
     req: &ChatRequest,
     delivery: Option<&dyn RequestCheck>,
 ) -> Result<mpsc::Receiver<Result<Delta>>> {
+    stream_checked_with_read_timeout(
+        base_url,
+        api_key,
+        req,
+        delivery,
+        std::time::Duration::from_secs(UPSTREAM_READ_SECS),
+    )
+    .await
+}
+
+/// 指定读空闲超时的流式对话（`read_timeout` 由 reqwest 按每次读到数据重置实现）。
+pub(crate) async fn stream_checked_with_read_timeout(
+    base_url: &str,
+    api_key: Option<&str>,
+    req: &ChatRequest,
+    delivery: Option<&dyn RequestCheck>,
+    read_timeout: std::time::Duration,
+) -> Result<mpsc::Receiver<Result<Delta>>> {
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
     // 授权仅对原地址有效，禁止底层自动转发或绕过复检重发。
     let client = if delivery.is_some() {
         reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(UPSTREAM_CONNECT_SECS))
-            .read_timeout(std::time::Duration::from_secs(UPSTREAM_READ_SECS))
+            .read_timeout(read_timeout)
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .build()?
     } else {
-        build_client()?
+        build_client_with_read_timeout(read_timeout)?
     };
     // 消息序列先按端点档位整形（Qwen3/Strata：并行结果加标签；通用档保持原样）。
     let mut messages = serde_json::to_value(&req.messages)?;
@@ -109,7 +127,12 @@ pub(crate) async fn stream_checked(
                 Ok(c) => c,
                 Err(e) => {
                     let msg = if e.is_timeout() {
-                        format!("上游空闲超时（{UPSTREAM_READ_SECS}s 未读到数据）：{e}")
+                        let idle_label = if read_timeout.as_millis() % 1000 == 0 {
+                            format!("{}s", read_timeout.as_secs())
+                        } else {
+                            format!("{}ms", read_timeout.as_millis())
+                        };
+                        format!("上游空闲超时（{idle_label} 未读到数据）：{e}")
                     } else {
                         format!("响应流中断：{e}")
                     };

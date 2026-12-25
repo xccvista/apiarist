@@ -40,13 +40,10 @@ impl Orchestrator {
         let human = scope.control_mode == "human";
         let mut tasks = self.store.list_tasks(&scope.project_id, Some(&scope.id))?;
 
-        // 1) harness：有 worker 时交给 LLM 语义核对；否则确定性规则裁定。
+        // 1) 核对：机器硬判据先行；有核对模型走带退避上限的 LLM 核对；
+        //    无核对模型时 command 确定性裁定、llm 保持 verifying 挂起（ADR 0041）。
         for t in tasks.iter().filter(|t| t.status == "verifying") {
-            if self.worker_available() {
-                self.dispatch_verification(t.clone(), scope.clone());
-            } else {
-                self.verify_task(t);
-            }
+            self.advance_verification(t, scope, now);
         }
 
         // 2) 双时钟：进度预算（仅 running）与租约阶梯。

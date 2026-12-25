@@ -68,12 +68,24 @@ pub struct WorkOutcome {
     pub result: TaskResult,
 }
 
+/// 核对结论三态（ADR 0041 D3）：区分“通过”“不合格”与“证据/调用不足以定论”。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerifyVerdict {
+    Pass,
+    Fail,
+    Unknown,
+}
+
 /// 一次语义核对结论。
 #[derive(Debug, Clone)]
 pub struct VerifyOutcome {
-    pub passed: bool,
+    pub verdict: VerifyVerdict,
     pub reason: String,
     pub model: String,
+    /// 核对模型与作者模型不同（独立核对路径）；回退或未配 review 绑定为 false。
+    pub independent: bool,
+    /// review 绑定不可用而回退到 `resolve_for` 时记录原因，随事件留痕。
+    pub review_fallback_reason: Option<String>,
 }
 
 /// 合并窗口内的一条事件（只保留语义核对需要的字段）。

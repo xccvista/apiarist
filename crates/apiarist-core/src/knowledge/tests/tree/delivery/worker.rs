@@ -153,7 +153,13 @@ pub(super) async fn compare(f: &Case, sink: &mut Sink, primary: &str, rows: &[Va
         .submit_claim(&full.id, &json!({"text":"prior"}), &json!([]))
         .unwrap());
     let claimed = store.get_task(&full.id).unwrap().unwrap();
-    assert!(worker.verify(&claimed, &sc).await.unwrap().passed);
+    let outcome = worker.verify(&claimed, &sc).await.unwrap();
+    assert_eq!(
+        outcome.verdict,
+        crate::worker::VerifyVerdict::Pass,
+        "核对应判通过，实际理由：{}",
+        outcome.reason
+    );
     let check = sink.received().to_string();
     assert!(check.contains("prior"));
     assert!(!check.contains("OLD_PAGE"));

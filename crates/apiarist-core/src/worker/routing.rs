@@ -1,7 +1,8 @@
 //! worker：执行路由后端——按任务声明的 `kind` 分派到命令执行或 LLM 补全。
 //!
-//! `verify` / `verify_window` 始终走 LLM：命令子任务的语义核对同样要看模型结论；
-//! 没有可用端点时由调度器退回确定性 harness（见 `orchestrator::tick`）。
+//! `verify` / `verify_window` 在具备核对模型时走 LLM；进入 `verify` 前由编排器先做
+//! 机器硬判据（非零退出/超时/`claim.status=failed` 直接判败），无核对模型时 `llm` 挂起、
+//! `command` 退出码为 0 走确定性裁定（ADR 0041 D1/D2，见 `orchestrator::task_verify`）。
 
 use super::{
     CommandRunner, ExecCtx, LlmWorker, VerifyOutcome, WindowBatch, WindowOutcome, WorkOutcome,
@@ -37,6 +38,10 @@ impl WorkerBackend for RoutingWorker {
     fn can_execute(&self, task: &TaskRow) -> bool {
         // command 子任务不依赖模型配置；llm 子任务跟随 LLM 可用性。
         task.kind == "command" || self.llm.available()
+    }
+
+    fn can_verify(&self, task: &TaskRow) -> bool {
+        self.llm.can_verify(task)
     }
 
     fn execute<'a>(

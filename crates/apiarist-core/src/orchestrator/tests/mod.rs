@@ -2,7 +2,8 @@
 
 use crate::state::{ScopeInput, ScopeRow, Store, TaskRow};
 use crate::worker::{
-    ExecCtx, TaskResult, VerifyOutcome, WindowBatch, WindowOutcome, WorkOutcome, WorkerBackend,
+    ExecCtx, TaskResult, VerifyOutcome, VerifyVerdict, WindowBatch, WindowOutcome, WorkOutcome,
+    WorkerBackend,
 };
 use anyhow::Result;
 use serde_json::json;
@@ -18,6 +19,10 @@ mod notify_tool_e2e;
 mod receipt;
 mod round_boundary;
 mod task_flow;
+mod task_verify;
+mod task_verify_epoch;
+mod task_verify_gate;
+mod verifier_stub;
 mod wake;
 mod window;
 
@@ -123,9 +128,11 @@ impl WorkerBackend for FakeWorker {
     ) -> futures_util::future::BoxFuture<'a, Result<VerifyOutcome>> {
         Box::pin(async move {
             Ok(VerifyOutcome {
-                passed: true,
+                verdict: VerifyVerdict::Pass,
                 reason: "证据与任务要求一致".into(),
                 model: "fake-model".into(),
+                independent: true,
+                review_fallback_reason: None,
             })
         })
     }

@@ -221,28 +221,30 @@ pub(crate) fn build_verify_messages(task: &TaskRow, scope: &ScopeRow) -> Vec<Cha
     vec![
         ChatMessage {
             role: "system".into(),
-            content: "你是独立的语义核对器。只依据任务要求与 worker 提交的声明、证据、\
-产物与落盘清单判断是否真正完成；不得替 worker 补全，也不得把空洞声称当作完成。\
+            content: "你是独立的语义核对器。只依据任务要求与可核对证据判断是否真正完成；不得替 worker 补全，也不得把空洞声称当作完成。\
 `delivered_files` 是交付目录的实际文件清单（含文件名与正文摘录），是文件已落盘的客观证据；\
 正文里贴代码但清单为空，说明文件并未真正写入。\
 完成声明 claim 由内核从最终正文提取（优先 CLAIM: 行，缺失时取正文前 200 字符），\
 model_output 产物是去掉 CLAIM: 行后的正文；不要仅因缺少 CLAIM: 字样判 fail，\
 也不要在正文摘录之外臆测未展示内容。\
-只输出严格 JSON：{\"verdict\":\"pass\"|\"fail\",\"reason\":\"不超过 120 字\"}"
+判定规则：只有上方证据与产物摘录能逐项支撑任务要求时才判 pass；发现与任务要求明确不符判 fail；\
+关键正文未展示或被截断、只有文件名缺内容、或缺必需的客观运行结果以致无法确认时，判 unknown 并在 reason 写明缺什么证据，不要猜 pass。\
+完成声明是作者单方自述，放在最后仅供对照，不能单独作为 pass 依据。\
+只输出严格 JSON：{\"reason\":\"不超过 300 字，先写核对依据\",\"verdict\":\"pass\"|\"fail\"|\"unknown\"}"
                 .into(),
             ..Default::default()
         },
         ChatMessage {
             role: "user".into(),
             content: format!(
-                "项目：{}\n编排：{}\n任务：{}\n\n任务定义：{}\n\n完成声明：{}\n\n证据：{}\n\n产物与落盘清单：{}",
+                "项目：{}\n编排：{}\n任务：{}\n\n任务定义：{}\n\n证据：{}\n\n产物与落盘清单：{}\n\n完成声明（作者单方自述，仅供参考，不得单独作为通过依据）：{}",
                 task.project_id,
                 scope.name,
                 task.title,
                 task_brief(task),
-                claim,
                 evidence,
-                artifacts
+                artifacts,
+                claim
             ),
             ..Default::default()
         },

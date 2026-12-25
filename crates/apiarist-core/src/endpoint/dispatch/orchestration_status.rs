@@ -32,7 +32,14 @@ pub(super) async fn dispatch_orchestration_status(
                 .and_then(|v| v.as_str())
                 .unwrap_or("kernel");
             let note = params.get("note").cloned().unwrap_or(Value::Null);
-            match app.store.finish_task(&task.id, verdict, Some(verdict)) {
+            // ADR 0041 D5：verified 仅限当前 verifying（单语句条件写）；failed 保留人工随时止损。
+            let updated = if verdict == "verified" {
+                app.store
+                    .finish_task_if_status(&task.id, "verified", Some("verified"), "verifying")
+            } else {
+                app.store.finish_task(&task.id, "failed", Some("failed"))
+            };
+            match updated {
                 Ok(true) => {
                     app.store
                         .append_task_event(TaskEventInput {
@@ -52,6 +59,7 @@ pub(super) async fn dispatch_orchestration_status(
                                 "verdict": verdict,
                                 "note": note,
                                 "actor": actor,
+                                "override": true,
                             })),
                             dedupe_key: Some(&format!(
                                 "verdict-{}-{}-{}",
@@ -70,6 +78,25 @@ pub(super) async fn dispatch_orchestration_status(
                         _ => error_frame(id, "任务读不回"),
                     }
                 }
+                Ok(false) if verdict == "verified" => match app.store.get_task(&task.id) {
+                    Ok(Some(t))
+                        if !matches!(
+                            t.status.as_str(),
+                            "verified" | "failed" | "cancelled" | "skipped"
+                        ) =>
+                    {
+                        error_frame(
+                            id,
+                            &format!(
+                                "仅核对中（verifying）的任务可裁决为 verified，当前状态：{}",
+                                t.status
+                            ),
+                        )
+                    }
+                    Ok(Some(_)) => error_frame(id, "任务已终态，不能重复裁决"),
+                    Ok(None) => error_frame(id, "任务不存在"),
+                    Err(e) => error_frame(id, &e.to_string()),
+                },
                 Ok(false) => error_frame(id, "任务已终态，不能重复裁决"),
                 Err(e) => error_frame(id, &e.to_string()),
             }
