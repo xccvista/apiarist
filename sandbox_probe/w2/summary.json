@@ -1,0 +1,9 @@
+{
+  "step1_edit_err": "文件不存在：C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3",
+  "step1_recover_ok": true,
+  "step2_dup_result": "找到 2 处匹配，必须唯一。候选行号：L1、L2。请扩上下文使其唯一，或显式 replace_all",
+  "step2_recover_method": "用带上下文的唯一 old_string（两行 item 加换行加 end）经 edit_file 一次替换把第二行改为 item2；步骤5膨胀替换成功后再用 write_file 把 dup.txt 恢复为目标三行",
+  "step4_empty_edits_result": "工具执行失败：edits 不能为空",
+  "step5_growth_result": "已替换 1 处 → C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532c",
+  "list_created": true
+}
