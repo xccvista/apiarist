@@ -25,9 +25,32 @@ pub(super) fn cancel(env: &ToolEnv<'_>, args: &Value) -> Result<ToolOutcome> {
     }
 }
 
+/// 取消围栏（复核修复）：`orch_cancel` 只能由编排者在当前会话所属项目内发起。
+///
+/// - worker 会话（`orch_task_id` 有值或 `audit_only`）一律拒绝：子任务不能取消兄弟任务；
+/// - 主会话必须已绑定项目，且目标任务/编排归属同一项目，跨项目一律拒绝。
+fn ensure_cancel_allowed(env: &ToolEnv<'_>, target_project_id: &str) -> Result<()> {
+    if env.orch_task_id.is_some() || env.audit_only {
+        anyhow::bail!(
+            "orch_cancel 在 worker 会话不可用：取消编排/子任务只能由编排者在所属项目内发起。\n\
+请把你的取消建议写进交付正文，由编排者决定是否取消。"
+        );
+    }
+    let session = env.store.get_session(env.session_id)?;
+    let Some(project_id) = session.and_then(|s| s.project_id) else {
+        anyhow::bail!("当前会话未绑定项目，无法取消编排；请先在会话中绑定项目。");
+    };
+    anyhow::ensure!(
+        project_id == target_project_id,
+        "不能取消其它项目的编排或子任务：当前会话项目为 {project_id}，目标属于 {target_project_id}。"
+    );
+    Ok(())
+}
+
 /// 取消单个子任务：终态吸收（已终态直接返回），否则置 cancelled + 事件 + 审计。
 fn cancel_task(env: &ToolEnv<'_>, task_id: &str) -> Result<ToolOutcome> {
     let task = env.store.get_task(task_id)?.context("子任务不存在。")?;
+    ensure_cancel_allowed(env, &task.project_id)?;
     if is_terminal(&task.status) {
         return Ok(ToolOutcome::ok(format!(
             "子任务「{}」已是终态（{}），无需取消。",
@@ -67,6 +90,7 @@ fn cancel_task(env: &ToolEnv<'_>, task_id: &str) -> Result<ToolOutcome> {
 /// 停止整个编排：scope 置 stopped，非终态子任务全部取消（终态吸收不覆盖已验证任务）。
 fn cancel_scope(env: &ToolEnv<'_>, scope_id: &str) -> Result<ToolOutcome> {
     let scope = env.store.get_scope(scope_id)?.context("编排不存在。")?;
+    ensure_cancel_allowed(env, &scope.project_id)?;
     if is_terminal_scope(&scope.status) {
         return Ok(ToolOutcome::ok(format!(
             "编排「{}」已结束（{}），无需停止。",
