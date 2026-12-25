@@ -21,12 +21,19 @@ use crate::worktree::{self, ISOLATION_WORKTREE};
 /// 拦截点已收进 [`crate::agent::run_one`]（主会话共用同一份），这里只提供名单。
 ///
 /// - `orch_create`：决策 2，DAG 由编排者创建与调度，worker 不递归建编排；
+/// - `orch_cancel`：子任务不能取消兄弟任务或停编排（复核修复），取消只能由编排者在所属项目内发起；
 /// - `worktree_request_merge`：ADR 0019 D6，合并是裁定行为，执行者不能自己批自己的改动。
-pub(super) const WORKER_TOOL_DENY: [DeniedTool; 2] = [
+pub(super) const WORKER_TOOL_DENY: [DeniedTool; 3] = [
     DeniedTool {
         name: "orch_create",
         message: "orch_create 在 worker 会话不可用：编排任务由编排者统一创建与调度。\n\
 请把你的拆分建议写进交付正文，由编排者决定是否建子任务。",
+    },
+    DeniedTool {
+        name: "orch_cancel",
+        message:
+            "orch_cancel 在 worker 会话不可用：取消编排/子任务只能由编排者在所属项目内发起。\n\
+请把你的取消建议写进交付正文，由编排者决定是否取消。",
     },
     DeniedTool {
         name: "worktree_request_merge",
