@@ -1,10 +1,21 @@
 //! orchestrator 测试：worker 产出消费确认（C4 receipt + 幂等键）。
 
-use super::{scope, setup};
+use super::{scope, setup, Store};
 use crate::orchestrator::Orchestrator;
 use crate::state::TaskInput;
 use crate::worker::WorkOutcome;
 use serde_json::json;
+
+use crate::state::{ScopeRow, TaskRow};
+use crate::sync_ext::MutexExt;
+use crate::testkit::TempDir;
+use crate::worker::{
+    ExecCtx, TaskResult, VerifyOutcome, VerifyVerdict, WindowBatch, WindowOutcome, WorkerBackend,
+};
+use anyhow::Result;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
 
 #[test]
 fn settle_emits_receipt_event_with_idempotent_key() {
@@ -114,4 +125,172 @@ fn task_event_exists_reflects_dedupe_registration() {
         .unwrap();
     assert!(store.task_event_exists("k1").unwrap());
     drop(store);
+}
+
+struct CountingWorker {
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl CountingWorker {
+    fn count(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+    fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        })
+    }
+}
+
+impl WorkerBackend for CountingWorker {
+    fn available(&self) -> bool {
+        true
+    }
+    fn execute<'a>(
+        &'a self,
+        _task: &'a TaskRow,
+        _scope: &'a ScopeRow,
+        _ctx: ExecCtx<'a>,
+    ) -> futures_util::future::BoxFuture<'a, Result<WorkOutcome>> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            Ok(WorkOutcome {
+                result: TaskResult {
+                    kind: "model".into(),
+                    status: "succeeded".into(),
+                    summary: "已完成".into(),
+                    data: json!({ "model": "fake-model" }),
+                    artifacts: vec![json!({ "kind": "worker_output", "text": "正文" })],
+                },
+            })
+        })
+    }
+    fn verify<'a>(
+        &'a self,
+        _task: &'a TaskRow,
+        _scope: &'a ScopeRow,
+    ) -> futures_util::future::BoxFuture<'a, Result<VerifyOutcome>> {
+        Box::pin(async move {
+            Ok(VerifyOutcome {
+                verdict: VerifyVerdict::Pass,
+                reason: "通过".into(),
+                model: "fake-model".into(),
+                independent: true,
+                review_fallback_reason: None,
+            })
+        })
+    }
+    fn verify_window<'a>(
+        &'a self,
+        batch: &'a WindowBatch,
+    ) -> futures_util::future::BoxFuture<'a, Result<WindowOutcome>> {
+        Box::pin(async move {
+            Ok(WindowOutcome {
+                summary: format!("{} 条无异常", batch.events.len()),
+                model: "fake-model".into(),
+            })
+        })
+    }
+}
+
+fn start_running(store: &Store, id: &str) {
+    store
+        .start_task(id, chrono::Utc::now().timestamp_millis() + 60_000, 60_000)
+        .unwrap();
+}
+
+fn status_of(store: &Store, id: &str) -> String {
+    store.get_task(id).unwrap().unwrap().status
+}
+
+fn in_executing(engine: &Orchestrator, id: &str) -> bool {
+    engine.executing.lock_recover().contains(id)
+}
+
+fn running_fixture(title: &str) -> (Arc<Store>, TempDir, ScopeRow, TaskRow) {
+    let (store, dir) = setup();
+    let sid = scope(&store, 60_000, 60_000);
+    let t = store
+        .create_task(TaskInput {
+            scope_id: &sid,
+            title,
+            description: None,
+            model: None,
+            role: None,
+            parent_session_id: None,
+            kind: "llm",
+            command: None,
+        })
+        .unwrap();
+    start_running(&store, &t.id);
+    let scope_row = store.get_scope(&sid).unwrap().unwrap();
+    (store, dir, scope_row, t)
+}
+
+#[tokio::test]
+async fn stale_non_running_snapshot_is_not_dispatched() {
+    let (store, _dir, scope_row, t) = running_fixture("防重入-非running");
+    let w = CountingWorker::new();
+    let engine = Orchestrator::with_backend(store.clone(), w.clone());
+    let stale = store.get_task(&t.id).unwrap().unwrap();
+    assert_eq!(stale.status, "running", "前置 running");
+    store.finish_task(&t.id, "failed", None).unwrap();
+
+    engine.dispatch_execution(stale, scope_row);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    assert_eq!(w.count(), 0, "非 running 快照禁执行");
+    assert!(!in_executing(&engine, &t.id), "executing 占位不应泄漏");
+}
+
+#[tokio::test]
+async fn stale_epoch_snapshot_is_not_dispatched_even_when_db_running() {
+    let (store, _dir, scope_row, t) = running_fixture("防重入-旧epoch");
+    let w = CountingWorker::new();
+    let engine = Orchestrator::with_backend(store.clone(), w.clone());
+    let stale = store.get_task(&t.id).unwrap().unwrap();
+    store.finish_task(&t.id, "failed", None).unwrap();
+    assert!(store.retry_task(&t.id).unwrap(), "重开应成功");
+    start_running(&store, &t.id);
+    let cur = store.get_task(&t.id).unwrap().unwrap();
+    assert_eq!(cur.status, "running", "新 epoch 为 running");
+    assert_eq!(cur.epoch, stale.epoch + 1, "epoch 已加 1");
+
+    engine.dispatch_execution(stale, scope_row);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    assert_eq!(w.count(), 0, "旧 epoch 快照禁执行");
+    assert!(!in_executing(&engine, &t.id), "executing 占位应释放");
+}
+
+#[tokio::test]
+async fn fresh_snapshot_runs_once_and_stale_snapshot_after_completion_is_ignored() {
+    let (store, _dir, scope_row, t) = running_fixture("防重入-新鲜快照");
+    let w = CountingWorker::new();
+    let engine = Orchestrator::with_backend(store.clone(), w.clone());
+    let fresh = store.get_task(&t.id).unwrap().unwrap();
+
+    engine.dispatch_execution(fresh.clone(), scope_row.clone());
+    // 等 worker 跑完并落库（running → verifying）。
+    for _ in 0..100 {
+        if w.count() >= 1 && status_of(&store, &t.id) != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    assert_eq!(w.count(), 1, "正常快照应恰好执行一次");
+    assert_eq!(
+        status_of(&store, &t.id),
+        "verifying",
+        "成功后应进 verifying"
+    );
+
+    // 任务已脱离 running：再用同一份旧 running 快照派发，守卫必须直接放弃。
+    engine.dispatch_execution(fresh, scope_row);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    assert_eq!(w.count(), 1, "完成后旧快照不得重跑");
+    assert!(!in_executing(&engine, &t.id), "放弃后占位应释放");
+    assert_eq!(status_of(&store, &t.id), "verifying", "重复派发不改状态");
 }
