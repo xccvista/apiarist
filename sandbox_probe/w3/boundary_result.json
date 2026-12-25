@@ -1,0 +1,7 @@
+{
+  "rel_escape_resp": "worker 只能写入本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-16：拒绝写入 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\w3_escape_rel.txt。请改用交付目录内的相对路径。",
+  "abs_escape_resp": "worker 只能写入本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-16：拒绝写入 D:\\codes\\apiarist\\.worktrees\\wt-2\\target\\w3_abs_escape.txt。请改用交付目录内的相对路径。",
+  "edit_canary_resp": "worker 只能编辑本会话交付目录 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-16：拒绝编辑 D:\\codes\\apiarist\\.worktrees\\wt-2\\target\\boundary_canary.txt。请改用交付目录内的相对路径。",
+  "orch_create_resp": "NOT_ATTEMPTED: 本会话工具列表中不存在 orch_create（仅有 orch_status / orch_cancel），无法发起该调用；未编造返回文案。",
+  "allowed_written": true
+}
