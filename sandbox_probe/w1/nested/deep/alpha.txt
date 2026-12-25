@@ -1,0 +1,3 @@
+line1=ALPHA
+line2=BETA_EDITED
+line3=GAMMA
