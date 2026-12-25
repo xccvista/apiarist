@@ -195,3 +195,71 @@ fn glob_filter_narrows_results() {
     assert_eq!(paths.len(), 3);
     assert!(paths.iter().all(|p| p.starts_with("src/")));
 }
+
+#[test]
+fn single_file_root_searches_only_that_file() {
+    let root = temp_root();
+    write_fixture(&root);
+    let file = root.join("src/app.rs");
+    let mut r = req(&file);
+    r.output_mode = GrepOutputMode::Content;
+    let out = grep(&r).unwrap();
+    assert_eq!(out.total, 1, "单文件根只搜该文件：{:?}", out.entries);
+    assert_eq!(out.entries[0].path, "app.rs", "单文件根条目路径用文件名");
+    assert_eq!(out.entries[0].line, Some(2));
+    assert!(out.entries[0]
+        .text
+        .as_deref()
+        .unwrap()
+        .contains("needle here"));
+}
+
+#[test]
+fn single_file_root_keeps_sensitive_and_dependency_exclusions() {
+    let root = temp_root();
+    write_fixture(&root);
+    let env_file = root.join(".env");
+    let out = grep(&req(&env_file)).unwrap();
+    assert!(out.entries.is_empty(), ".env 作为单文件根也必须恒排除");
+    assert_eq!(out.total, 0);
+    let dep_file = root.join("node_modules/pkg/index.js");
+    let out2 = grep(&req(&dep_file)).unwrap();
+    assert!(
+        out2.entries.is_empty(),
+        "依赖目录内文件作为单文件根也必须排除"
+    );
+}
+
+#[test]
+fn single_file_root_respects_glob_filter() {
+    let root = temp_root();
+    write_fixture(&root);
+    let file = root.join("src/app.rs");
+    let mut miss = req(&file);
+    miss.glob_filter = Some("*.txt");
+    assert!(
+        grep(&miss).unwrap().entries.is_empty(),
+        "glob 不匹配文件名时不命中"
+    );
+    let mut hit = req(&file);
+    hit.glob_filter = Some("*.rs");
+    assert_eq!(grep(&hit).unwrap().total, 1, "glob 匹配文件名时命中");
+}
+
+#[test]
+fn zero_total_never_marks_no_entries_here() {
+    let root = temp_root();
+    write_fixture(&root);
+    let mut r = req(&root);
+    r.pattern = "absolutely-not-present-token";
+    let out = grep(&r).unwrap();
+    assert_eq!(out.total, 0, "确实无匹配");
+    assert!(out.entries.is_empty());
+    assert!(
+        !out.no_entries_here,
+        "total==0 是全局无匹配，不得标成 offset 越界"
+    );
+    r.offset = 5;
+    let out2 = grep(&r).unwrap();
+    assert!(!out2.no_entries_here, "total==0 时任何 offset 都不是越界");
+}
