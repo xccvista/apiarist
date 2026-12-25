@@ -66,7 +66,7 @@ pub(crate) async fn grep_tool(
     // 单文件搜索根：核心按文件名产出条目，这里改写为相对会话工作目录的显示路径
     // （目录外文件放行后保留核心返回的文件名），便于模型直接用于 read_file / edit_file。
     if root.is_file() {
-        if let Ok(rel) = root.strip_prefix(&gate_path(&env.working_dir)) {
+        if let Ok(rel) = root.strip_prefix(gate_path(&env.working_dir)) {
             let display = rel.to_string_lossy().replace('\\', "/");
             for e in &mut out.entries {
                 e.path = display.clone();

@@ -72,7 +72,7 @@ pub fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "pattern": {"type": "string", "description": "搜索模式（默认正则）"},
-                    "path": {"type": "string", "description": "搜索根目录（可选，默认会话工作目录）"},
+                    "path": {"type": "string", "description": "搜索路径：目录或单个文件（可选，默认会话工作目录）"},
                     "glob": {"type": "string", "description": "只搜匹配该 glob 的文件（可选，相对搜索根的路径形态）"},
                     "output_mode": {
                         "type": "string",

@@ -103,7 +103,7 @@ async fn worker_plain_text_description_scales_round_budget() {
 }
 
 /// 无卡 JSON 的任务（description=None）仍按基线 8 停：第 9 次模型调用不会发出，
-/// 任务以「轮次预算耗尽」报错——自适应不改变无卡任务的既有行为。
+/// 以部分交付成功收尾进核对——自适应不改变无卡任务的停轮轮次。
 #[tokio::test]
 async fn worker_without_card_json_still_stops_at_base_rounds() {
     let script: Vec<String> = (0..9)
@@ -118,7 +118,7 @@ async fn worker_without_card_json_still_stops_at_base_rounds() {
     let (store, provider, dir) = setup(script).await;
     let (worker, session) = run_worker(&store, &provider, &dir).await;
 
-    let err = worker
+    let out = worker
         .execute(
             &task_row(),
             &scope_row(),
@@ -129,10 +129,17 @@ async fn worker_without_card_json_still_stops_at_base_rounds() {
             },
         )
         .await
-        .expect_err("基线 8 轮耗尽且无交付应报错");
+        .expect("撞工具轮次上限按部分交付进核对");
+    assert_eq!(out.result.status, "succeeded", "部分交付交核对裁定");
     assert!(
-        err.to_string().contains("轮次预算耗尽"),
-        "错误文案应指向轮次预算：{err}"
+        out.result.summary.contains("工具轮次上限"),
+        "摘要应说明撞了工具轮次上限：{}",
+        out.result.summary
+    );
+    assert!(
+        out.result.summary.contains("部分交付"),
+        "摘要应标注部分交付：{}",
+        out.result.summary
     );
     assert_eq!(
         provider.requests.lock().unwrap().len(),

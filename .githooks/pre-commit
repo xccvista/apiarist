@@ -17,6 +17,12 @@ set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+# 在 linked worktree 提交时 git 会把绝对 GIT_DIR / GIT_INDEX_FILE 等导出给钩子；
+# 若测试再拉起临时 git 仓库，继承这些变量会把临时仓库的提交写回本仓当前分支
+# （2026-12-26 实测：cargo test 内的 project_intake 夹具把 3 个提交落到 wt-4 的
+# agent/tool-fix 上并改写分支树）。跑门禁子进程前先清掉这些环境变量。
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
+
 # ---- 只有 Rust 相关文件进入暂存区时才跑 ---------------------------------------
 # 初始提交（无 HEAD）时 `git diff --cached` 没有比较基准、永远输出为空，
 # 会让下面的判定恒为「无 Rust 改动」而静默跳门禁（2026-12-14 开源初始提交踩到）。
