@@ -264,7 +264,10 @@ async fn orch_cancel_is_refused_in_worker_session() {
         content.contains("orch_cancel 在 worker 会话不可用"),
         "拒绝文案必须是中文且说明来路：{content}"
     );
-    assert!(content.contains("编排者"), "拒绝文案要指路编排者：{content}");
+    assert!(
+        content.contains("编排者"),
+        "拒绝文案要指路编排者：{content}"
+    );
     drop(reqs);
     assert!(
         !audits(&store)
