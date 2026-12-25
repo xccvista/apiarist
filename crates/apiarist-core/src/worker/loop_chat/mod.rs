@@ -26,8 +26,9 @@ mod tests;
 mod tool_run;
 
 use limits::{
-    empty_delivery_reason, round_budget, COMPACT_THRESHOLD_PCT, CONTINUE_TEXT, EMPTY_CONTINUE_TEXT,
-    MAX_CONTEXT_MESSAGES, MAX_CONTINUES, MAX_TOKENS, SUMMARY_CONTINUE_TEXT,
+    empty_delivery_reason, mark_tool_limit_partial, round_budget, COMPACT_THRESHOLD_PCT,
+    CONTINUE_TEXT, EMPTY_CONTINUE_TEXT, MAX_CONTEXT_MESSAGES, MAX_CONTINUES, MAX_TOKENS,
+    SUMMARY_CONTINUE_TEXT,
 };
 
 /// 在 worker 子会话中执行任务：一轮 agent → 交付正文。返回与单次补全一致的
@@ -201,6 +202,8 @@ async fn run_inner(
             break;
         }
     }
+    // 撞工具轮次上限的标记必须在收尾摘要续写之前快照：摘要轮会覆写 last_stop。
+    let hit_tool_limit = last_stop == "tool_limit";
     let files = completion_evidence(scope, &working_dir).await;
     // 文件已落盘但正文为空（且非取消）：模型全程靠工具干活没写摘要，续写一次收尾
     // 摘要让交付正文不再是空串。只续一次、单轮预算、禁用工具；失败只告警，
@@ -255,6 +258,17 @@ async fn run_inner(
                 );
             }
         }
+    }
+    // 用户裁定（2026-12-26）：撞工具轮次上限不再判「无交付」——已有正文/落盘
+    // 文件加部分交付标注后进入核对，由核对器按证据裁定完成度。
+    if hit_tool_limit {
+        return Ok(Completion {
+            text: mark_tool_limit_partial(&delivered, files.is_empty()),
+            usage,
+            files,
+            model: model.to_string(),
+            endpoint: ep.id.clone(),
+        });
     }
     // 靠 tool_calls 干活的模型（写交付文件）可能全程不产出正文——qwen4-35b 实测
     // 8 轮 write_file、assistant 正文 0 字，文件已落盘却被旧的「正文非空」判据判死。
