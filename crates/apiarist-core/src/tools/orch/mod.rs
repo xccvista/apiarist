@@ -14,6 +14,8 @@ mod create;
 mod status;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_guard;
 
 use super::{ToolEnv, ToolOutcome};
 /// `TaskSpec` / `parse_task_specs` 已搬到 `orchestrator::task_spec`，RPC 创建面与工具层共用同一套校验。
