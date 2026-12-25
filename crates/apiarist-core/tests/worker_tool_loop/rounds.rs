@@ -6,7 +6,7 @@
 use apiarist_core::worker::{ExecCtx, WorkerBackend};
 use serde_json::json;
 
-use crate::fakes::{text_round, tool_round};
+use crate::fakes::{text_round, tool_round, tool_round_with_text};
 use crate::fixtures::{scope_row, task_row};
 use crate::harness::{run_worker, setup};
 
@@ -145,6 +145,125 @@ async fn worker_without_card_json_still_stops_at_base_rounds() {
         provider.requests.lock().unwrap().len(),
         8,
         "第 9 次模型调用不应发出"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 撞 tool_limit 且已落盘交付文件：不再报无交付——内核续写收尾摘要后加部分交付
+/// 标注返回 succeeded，delivered_files 客观清单保留（缺失文件读取轮只是陪跑）。
+#[tokio::test]
+async fn tool_limit_with_written_files_returns_partial_delivery() {
+    let mut script = vec![tool_round(
+        "call_w",
+        "write_file",
+        json!({ "path": "partial.md", "content": "# 部分交付\n已落盘" }),
+    )];
+    for i in 0..7 {
+        script.push(tool_round(
+            &format!("call_r{i}"),
+            "read_file",
+            json!({ "path": format!("f{i}.txt") }),
+        ));
+    }
+    script.push(text_round("摘要完成。\nCLAIM: 已写入 partial.md"));
+    let (store, provider, dir) = setup(script).await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+
+    let out = worker
+        .execute(
+            &task_row(),
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect("撞上限且有落盘文件应按部分交付进核对");
+    assert_eq!(out.result.status, "succeeded");
+    assert_eq!(
+        provider.requests.lock().unwrap().len(),
+        9,
+        "8 个工具轮 + 1 个收尾摘要续写轮"
+    );
+    let files_artifact = out
+        .result
+        .artifacts
+        .iter()
+        .find(|a| a["kind"] == "delivered_files")
+        .expect("artifacts 应带 delivered_files 清单");
+    assert_eq!(files_artifact["files"][0]["name"], "partial.md");
+    let body = out
+        .result
+        .artifacts
+        .iter()
+        .find(|a| a["kind"] == "model_output")
+        .and_then(|a| a["text"].as_str())
+        .expect("应带 model_output 正文");
+    assert!(body.contains("部分交付"), "正文应标注部分交付：{body}");
+    assert!(body.contains("含已落盘文件"), "应说明含已落盘文件：{body}");
+    assert!(out.result.summary.contains("已写入 partial.md"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 撞 tool_limit 但轮次中已边说边写了正文：标注置于最前、末轮正文保留，不再续写摘要。
+#[tokio::test]
+async fn tool_limit_keeps_narration_and_marks_partial() {
+    let script: Vec<String> = (0..8)
+        .map(|i| {
+            tool_round_with_text(
+                &format!("call_n{i}"),
+                "read_file",
+                json!({ "path": format!("n{i}.txt") }),
+                &format!("第{i}步巡查记录；"),
+            )
+        })
+        .collect();
+    let (store, provider, dir) = setup(script).await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+
+    let out = worker
+        .execute(
+            &task_row(),
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect("撞上限但有正文应按部分交付进核对");
+    assert_eq!(out.result.status, "succeeded");
+    assert_eq!(
+        provider.requests.lock().unwrap().len(),
+        8,
+        "已有正文不触发收尾摘要续写"
+    );
+    let body = out
+        .result
+        .artifacts
+        .iter()
+        .find(|a| a["kind"] == "model_output")
+        .and_then(|a| a["text"].as_str())
+        .expect("应带 model_output 正文");
+    assert!(
+        body.contains("工具轮次上限"),
+        "标注应说明撞了轮次上限：{body}"
+    );
+    assert!(
+        body.contains("第7步巡查记录"),
+        "末轮正文应保留在标注之后：{body}"
+    );
+    assert!(
+        body.contains("未产出交付文件"),
+        "无落盘文件时标注应点明：{body}"
+    );
+    assert!(
+        out.result.summary.contains("部分交付"),
+        "{}",
+        out.result.summary
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
