@@ -2,10 +2,9 @@
 //!
 //! 纯同步函数，不碰 ToolEnv / 授权。敏感文件与依赖目录恒排除（walk 级过滤）。
 
-use crate::tools::search::ignore_rules::base_builder;
+use crate::tools::search::ignore_rules::{base_builder, is_dependency_dir, is_sensitive};
 use anyhow::{anyhow, Result};
 use globset::GlobSet;
-use ignore::DirEntry;
 use regex::Regex;
 use std::path::Path;
 
@@ -28,7 +27,7 @@ pub struct GrepRequest<'a> {
     pub pattern: &'a str,
     /// 字面量开关（pattern 含正则元字符时不炸）。
     pub literal: bool,
-    /// 搜索根目录。
+    /// 搜索路径：目录或单个文件。
     pub root: &'a Path,
     /// glob 过滤（只搜匹配的文件，相对 root 的路径形态）。
     pub glob_filter: Option<&'a str>,
@@ -86,39 +85,58 @@ pub fn grep(req: &GrepRequest) -> Result<GrepOutcome> {
         None => None,
     };
 
-    let walker = base_builder(req.root, req.include_ignored).build();
     let mut all: Vec<GrepEntry> = Vec::new();
-    for entry in walker {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
+    if req.root.is_file() {
+        // 单文件搜索根（复核修复）：WalkBuilder 只按目录遍历，单文件直接扫该文件，
+        // 敏感文件与依赖目录仍恒排除；路径条目用文件名，由接线层改写成相对工作目录。
+        let name = req
+            .root
+            .file_name()
+            .map(|n| n.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let parent = req
+            .root
+            .parent()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let included = match &filter {
+            Some(f) => f.is_match(&name),
+            None => true,
         };
-        if !entry.file_type().is_some_and(|t| t.is_file()) {
-            continue;
-        }
-        let rel = rel_posix(req.root, entry.path());
-        if let Some(f) = &filter {
-            if !f.is_match(&rel) {
-                continue;
+        if !is_sensitive(&name) && !is_dependency_dir(&parent) && included {
+            if let Ok(found) = scan_path(req.root, &re, &name, req.output_mode) {
+                all.extend(found);
             }
         }
-        match scan_file(&entry, &re, &rel, req.output_mode) {
-            Ok(found) => all.extend(found),
-            Err(_) => continue, // 不可读 / 二进制文件跳过，不中断整体检索
+    } else {
+        let walker = base_builder(req.root, req.include_ignored).build();
+        for entry in walker {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            if !entry.file_type().is_some_and(|t| t.is_file()) {
+                continue;
+            }
+            let rel = rel_posix(req.root, entry.path());
+            if let Some(f) = &filter {
+                if !f.is_match(&rel) {
+                    continue;
+                }
+            }
+            match scan_path(entry.path(), &re, &rel, req.output_mode) {
+                Ok(found) => all.extend(found),
+                Err(_) => continue, // 不可读 / 二进制文件跳过，不中断整体检索
+            }
         }
     }
 
     Ok(paginate(all, req.offset, req.limit))
 }
 
-/// 扫描单个文件，按输出模式产出条目。
-fn scan_file(
-    entry: &DirEntry,
-    re: &Regex,
-    rel: &str,
-    mode: GrepOutputMode,
-) -> Result<Vec<GrepEntry>> {
-    let bytes = std::fs::read(entry.path())?;
+/// 扫描单个文件路径，按输出模式产出条目。
+fn scan_path(path: &Path, re: &Regex, rel: &str, mode: GrepOutputMode) -> Result<Vec<GrepEntry>> {
+    let bytes = std::fs::read(path)?;
     if bytes.contains(&0) {
         return Ok(Vec::new()); // 二进制文件跳过
     }
@@ -167,6 +185,9 @@ fn scan_file(
 /// 分页：offset 越界 → 空 entries + no_entries_here 标注；limit 截断 → next_offset。
 fn paginate(all: Vec<GrepEntry>, offset: usize, limit: Option<usize>) -> GrepOutcome {
     let total = all.len();
+    if total == 0 {
+        return GrepOutcome::default();
+    }
     if offset >= total {
         return GrepOutcome {
             entries: Vec::new(),
