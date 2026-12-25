@@ -124,3 +124,104 @@ async fn new_epoch_verifies_despite_stalled_old_epoch_in_same_ledger() {
         .count();
     assert_eq!(stall_events, 1, "旧 epoch 挂起事件只有 1 条");
 }
+
+#[rustfmt::skip]
+fn new_verifying(title: &str) -> (Arc<Store>, Arc<Orchestrator>, crate::state::TaskRow, crate::testkit::TempDir) {
+    let (store, dir) = setup();
+    let w = Arc::new(ScriptedVerifier::new(vec![]));
+    let engine = Orchestrator::with_backend(store.clone(), w);
+    let sid = scope(&store, 60_000, 60_000);
+    let t = store.create_task(TaskInput {
+        scope_id: &sid, title, description: None, model: None, role: None,
+        parent_session_id: None, kind: "llm", command: None,
+    }).unwrap();
+    claim_into_verifying(&store, &t.id);
+    let snap = store.get_task(&t.id).unwrap().unwrap();
+    (store, engine, snap, dir)
+}
+
+#[rustfmt::skip]
+fn ev_count(store: &Store, kind: &str) -> usize {
+    store.list_task_events("default", 200).unwrap().iter()
+        .filter(|e| e.kind == kind).count()
+}
+
+#[tokio::test]
+#[rustfmt::skip]
+async fn late_unknown_after_failed_clears_ledger_and_skips_retry_event() {
+    let (store, engine, snap, _dir) = new_verifying("迟到未决");
+    engine.verify_ledger.lock_recover()
+        .insert(ledger_key(&snap.id, snap.epoch), Default::default());
+    assert!(store.finish_task_if_status(&snap.id, "failed", Some("failed"), "verifying").unwrap(),
+            "外部判 failed 应成功");
+
+    engine.record_verify_failure(&snap, "unknown", "迟到未决", Some("fake-model"));
+
+    assert_eq!(ev_count(&store, "task.verify_retry"), 0, "已判 failed 不应再发 verify_retry");
+    assert_eq!(ev_count(&store, "task.verify_stalled"), 0, "不应发 verify_stalled");
+    assert!(engine.verify_ledger.lock_recover()
+            .get(&ledger_key(&snap.id, snap.epoch)).is_none(), "账本键应被移除");
+    assert_eq!(store.get_task(&snap.id).unwrap().unwrap().status, "failed", "终态仍为 failed");
+}
+
+#[tokio::test]
+#[rustfmt::skip]
+async fn stale_epoch_failure_after_retry_does_not_pollute_current_verifying() {
+    let (store, engine, old_snap, _dir) = new_verifying("旧 epoch 迟到");
+    let old_epoch = old_snap.epoch;
+    engine.verify_ledger.lock_recover()
+        .insert(ledger_key(&old_snap.id, old_epoch), Default::default());
+    assert!(store.finish_task_if_status(&old_snap.id, "failed", Some("failed"), "verifying").unwrap(),
+            "判 failed");
+    assert!(store.retry_task(&old_snap.id).unwrap(), "重开");
+    claim_into_verifying(&store, &old_snap.id);
+
+    engine.record_verify_failure(&old_snap, "unknown", "旧 epoch 迟到", None);
+
+    assert_eq!(ev_count(&store, "task.verify_retry"), 0, "无 retry");
+    assert_eq!(ev_count(&store, "task.verify_stalled"), 0, "无 stalled");
+    {
+        let l = engine.verify_ledger.lock_recover();
+        assert!(l.get(&ledger_key(&old_snap.id, old_epoch)).is_none(), "旧账本键应被清");
+        assert!(l.get(&ledger_key(&old_snap.id, old_epoch + 1)).is_none(), "新 epoch 账本不得写入");
+    }
+    let cur = store.get_task(&old_snap.id).unwrap().unwrap();
+    assert_eq!(cur.status, "verifying", "新 epoch 仍在 verifying");
+    assert_eq!(cur.epoch, old_epoch + 1, "epoch 为 new");
+}
+
+#[tokio::test]
+#[rustfmt::skip]
+async fn settle_verifying_after_external_failed_keeps_failed_and_clears_ledger() {
+    let (store, engine, snap, _dir) = new_verifying("迟到收口");
+    let (raw_c, raw_e) = store.task_material_raw(&snap.id).unwrap().unwrap();
+    engine.verify_ledger.lock_recover()
+        .insert(ledger_key(&snap.id, snap.epoch), Default::default());
+    assert!(store.finish_task_if_status(&snap.id, "failed", Some("failed"), "verifying").unwrap(),
+            "判 failed");
+
+    engine.settle_verifying(&snap, "verified", "迟到的核对通过", json!({"verdict": "pass"}),
+                            &format!("test-late-{}", snap.id), (raw_c.as_deref(), raw_e.as_deref()));
+
+    assert_eq!(store.get_task(&snap.id).unwrap().unwrap().status, "failed", "不得覆盖外部 failed");
+    assert_eq!(ev_count(&store, "task.verified"), 0, "不得发 task.verified");
+    assert!(engine.verify_ledger.lock_recover()
+            .get(&ledger_key(&snap.id, snap.epoch)).is_none(), "Ok(false) 分支必须清账本");
+}
+
+#[tokio::test]
+#[rustfmt::skip]
+async fn active_verifying_unknown_still_schedules_retry() {
+    let (store, engine, snap, _dir) = new_verifying("正常核对中");
+
+    engine.record_verify_failure(&snap, "unknown", "证据不足", Some("fake-model"));
+
+    assert_eq!(ev_count(&store, "task.verify_retry"), 1, "应发恰好 1 条 verify_retry");
+    assert_eq!(ev_count(&store, "task.verify_stalled"), 0, "不应发 verify_stalled");
+    let l = engine.verify_ledger.lock_recover();
+    let entry = l.get(&ledger_key(&snap.id, snap.epoch)).expect("账本项应存在");
+    assert_eq!(entry.attempts, 1, "attempts 应为 1");
+    assert!(!entry.stalled, "不应 stalled");
+    drop(l);
+    assert_eq!(store.get_task(&snap.id).unwrap().unwrap().status, "verifying", "状态仍为 verifying");
+}
