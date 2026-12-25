@@ -188,6 +188,9 @@ impl Orchestrator {
             }
             Ok(false) => {
                 // 期间已被取消或人工裁决：不覆盖，也不补发终态事件。
+                self.verify_ledger
+                    .lock_recover()
+                    .remove(&ledger_key(&task.id, task.epoch));
             }
             Err(e) => log::warn!("核对终态原子写入失败（task={}）: {e}", task.id),
         }
@@ -201,6 +204,28 @@ impl Orchestrator {
         reason: &str,
         model: Option<&str>,
     ) {
+        // 迟到守卫：核对在途期间任务可能已被人工裁决、取消或重开（epoch 变化），
+        // 此时快照已失效，不得再写退避账本或发“任务保持核对中”类事件。
+        match self.store.get_task(&task.id) {
+            Err(e) => {
+                log::warn!("核对失败记录前查询任务状态出错（task={}）: {e}", task.id);
+                return;
+            }
+            Ok(None) => {
+                self.verify_ledger
+                    .lock_recover()
+                    .remove(&ledger_key(&task.id, task.epoch));
+                return;
+            }
+            Ok(Some(cur)) => {
+                if cur.status != "verifying" || cur.epoch != task.epoch {
+                    self.verify_ledger
+                        .lock_recover()
+                        .remove(&ledger_key(&task.id, task.epoch));
+                    return;
+                }
+            }
+        }
         let now_ms = chrono::Utc::now().timestamp_millis();
         let (attempts, outcome, next_at_ms) = {
             let mut ledger = self.verify_ledger.lock_recover();
