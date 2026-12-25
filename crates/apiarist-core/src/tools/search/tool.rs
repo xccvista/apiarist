@@ -29,9 +29,10 @@ pub(crate) async fn grep_tool(
         Authz::Denied(reason) => return Ok(denied(reason, "检索目录外目录")),
         Authz::Cancelled => return Ok(ToolOutcome::cancelled()),
     }
-    if !root.is_dir() {
+    // 搜索路径支持目录或单个文件（复核修复）：不存在时给明确指引，不把文件误报成「不是目录」。
+    if !root.exists() {
         return Ok(ToolOutcome::err(format!(
-            "搜索根目录不存在或不是目录：{}",
+            "搜索路径不存在：{}（path 支持目录或单个文件，缺省为会话工作目录）",
             root.display()
         )));
     }
@@ -61,7 +62,17 @@ pub(crate) async fn grep_tool(
             .and_then(|v| v.as_bool())
             .unwrap_or(false),
     };
-    let out = grep(&req)?;
+    let mut out = grep(&req)?;
+    // 单文件搜索根：核心按文件名产出条目，这里改写为相对会话工作目录的显示路径
+    // （目录外文件放行后保留核心返回的文件名），便于模型直接用于 read_file / edit_file。
+    if root.is_file() {
+        if let Ok(rel) = root.strip_prefix(&gate_path(&env.working_dir)) {
+            let display = rel.to_string_lossy().replace('\\', "/");
+            for e in &mut out.entries {
+                e.path = display.clone();
+            }
+        }
+    }
     // 条目按三态形态渲染：content 带行号（`路径:行号: 内容`）、count 带计数、
     // files_with_matches 只出路径——按字段有无分派，不重复携带 mode。
     let lines: Vec<String> = out
