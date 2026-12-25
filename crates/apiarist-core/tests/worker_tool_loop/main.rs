@@ -222,3 +222,55 @@ async fn worktree_merge_request_is_refused_in_worker_session() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 复核修复：orch_cancel 不给 worker 工具定义，硬调也中文拒绝且不执行（零工具审计）。
+#[tokio::test]
+async fn orch_cancel_is_refused_in_worker_session() {
+    let (store, provider, dir) = setup(vec![
+        tool_round("call_c", "orch_cancel", json!({ "taskId": "sibling-task" })),
+        text_round("明白，取消由编排者决定。\nCLAIM: 已把取消建议写进交付正文"),
+    ])
+    .await;
+    let (worker, session) = run_worker(&store, &provider, &dir).await;
+    let out = worker
+        .execute(
+            &task_row(),
+            &scope_row(),
+            ExecCtx {
+                worker_session: Some(&session),
+                upstream: "",
+                work_dir: None,
+            },
+        )
+        .await
+        .expect("拒绝后循环仍应收尾");
+    assert_eq!(out.result.status, "succeeded");
+
+    let reqs = provider.requests.lock().unwrap();
+    let offered: Vec<&str> = reqs[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["function"]["name"].as_str())
+        .collect();
+    assert!(
+        !offered.contains(&"orch_cancel"),
+        "工具面不应给出 orch_cancel：{offered:?}"
+    );
+    let msgs = reqs[1]["messages"].as_array().unwrap();
+    let tool_msg = msgs.iter().find(|m| m["role"] == "tool").unwrap();
+    let content = tool_msg["content"].as_str().unwrap();
+    assert!(
+        content.contains("orch_cancel 在 worker 会话不可用"),
+        "拒绝文案必须是中文且说明来路：{content}"
+    );
+    assert!(content.contains("编排者"), "拒绝文案要指路编排者：{content}");
+    drop(reqs);
+    assert!(
+        !audits(&store)
+            .iter()
+            .any(|a| a.action == "orch.worker.tool"),
+        "被拦截的调用未执行任何工具，不应产生工具审计"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
