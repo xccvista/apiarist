@@ -4,3 +4,4 @@ mod common;
 mod glob;
 mod grep;
 mod tool;
+mod tool_file;
