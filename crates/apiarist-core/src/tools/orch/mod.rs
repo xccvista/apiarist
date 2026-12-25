@@ -42,8 +42,8 @@ pub(super) fn definitions() -> Vec<Value> {
         创建后任务完成时会话会自动收到进度通知；也可用 orch_status 主动查询。 \
         需要当前会话已绑定项目；项目已归档时拒绝。 \
         写足迹注意：kind=command 在项目根目录执行（可直接改项目文件）； \
-        kind=llm 的 worker 运行在隔离工作目录，对项目文件只读（项目根仅作参考）， \
-        交付物是任务正文而非项目内改动——不要给 llm 子任务派发「直接修改项目源码」这类任务。",
+        kind=llm 的 worker 不直接改项目根——未启用 worktree 隔离时写交付目录，启用 worktree \
+        隔离时在独立 worktree 里改、由内核提交到任务分支再由编排者合并，请按隔离方式理解其改动落点。",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -121,7 +121,8 @@ pub(super) fn definitions() -> Vec<Value> {
                 "name": "orch_cancel",
                 "description": "取消编排中的子任务，或停止整个编排。 \
         带 taskId 时只取消该子任务；带 scopeId 时停止整个编排（非终态子任务全部取消）。 \
-        取消/停止会写审计与事件；已验证的任务不受影响（终态吸收）。",
+        取消/停止会写审计与事件；已验证的任务不受影响（终态吸收）。 \
+        仅编排者（主会话）在当前会话所属项目内可用：worker 子会话不可调用，也不能取消其它项目的编排或子任务。",
                 "parameters": {
                     "type": "object",
                     "properties": {
