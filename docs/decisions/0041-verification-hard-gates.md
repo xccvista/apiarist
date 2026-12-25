@@ -89,7 +89,7 @@
 - protected scope（`knowledge::delivery::scope::protected(store, &task.scope_id)` 为真）：**始终走 `resolve_for(task)`**，`independent = false`，`review_fallback_reason = None`，请求携带 `Review` `RequestCheck`。原因：`Review` 校验请求 `(endpoint, model)` 指纹必须等于知识授权接收端指纹；若因 `review` 角色绑定把核对请求发往另一个未获授权的模型，轻则报“核对授权已变化”核对失败，重则把 protected 知识发往未授权端点泄密。`Review` 授权失败时 `verify` 返回 `Err`，按 D3 进入退避/挂起（不静默绕过授权）。
 - 非 protected scope：
   - 查 `settings_roles::find(&store, "review")` 的非空 `model`（内置默认 `model = ""` 视为未绑定）。
-  - 有绑定：调用 `models.resolve_explicit(&endpoints, bound_model)`。成功 → 使用该核对端点与模型，`review_fallback_reason = None`；`independent` 按作者模型（`task.claim["model"]` 非空字符串，其次 `task.model` 非空字符串）与核对模型是否不同计算，作者模型未知时记 `true`（显式独立角色路由）。若返回 `Err`（模型已下线/不在目录），**回退** `resolve_for(task)`，置 `independent = false`，`review_fallback_reason = Some("review 绑定模型 {bound} 不可用，已回退默认解析链：{err}")`，不阻断核对。此处对 ADR 0040 D6“显式模型不可用报错不静默回落”做核对专用有界偏离，原因是核对失败会误伤执行任务，且偏离明确以 `independent=false` + 事件字段留痕，不冒充独立核对。
+  - 有绑定：调用 `models.resolve_explicit(&endpoints, bound_model)`。成功 → 使用该核对端点与模型，`review_fallback_reason = None`；`independent` 按作者模型（`task.claim["model"]` 非空字符串，其次 `task.model` 非空字符串）与核对模型是否不同计算，作者模型未知时记 `true`（显式独立角色路由）。若返回 `Err`（模型已下线/不在目录），**回退** `resolve_for(task)`，置 `independent = false`，`review_fallback_reason = Some("review 绑定模型 {bound} 不可用，已回退任务解析链：{err}")`，不阻断核对。此处对 ADR 0040 D6“显式模型不可用报错不静默回落”做核对专用有界偏离，原因是核对失败会误伤执行任务，且偏离明确以 `independent=false` + 事件字段留痕，不冒充独立核对。
   - 未配 `review` 模型：走 `resolve_for(task)`，`independent = false`，`review_fallback_reason = None`。`resolve_for` 本身严格性保持不变（ADR 0040 D6 及既有 `role_routing` 测试不动）。
   - 用最终核对模型跑 `complete`；protected 路径继续构造 `Review { store, task, endpoint: &ep }` 作为 `RequestCheck` 传入 `complete`，由于 `ep/model` 来自 `resolve_for(task)`，指纹与 `Review::prepare` 预期一致。
 
