@@ -16,10 +16,19 @@ use tokio::sync::watch;
 /// UTF-8 输出编码（5.1 默认控制台代码页会让中文乱码）。
 #[cfg(windows)]
 pub(crate) fn shell_invocation(command: &str) -> (String, Vec<String>) {
+    // 多行包装（复核修复）：显式捕获并 exit 透传退出码。旧写法 `...; {command}`
+    // 的退出码会被 PowerShell 末尾语义吞成 0（如 `... 2>&1 | Select-Object -Last 5`、
+    // cmd 原生命令失败），审计与模型都会误以为成功。
     let wrapped = format!(
-        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; \
-         $OutputEncoding=[System.Text.Encoding]::UTF8; \
-         {command}"
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8\n\
+         $OutputEncoding=[System.Text.Encoding]::UTF8\n\
+         $global:LASTEXITCODE = $null\n\
+         {command}\n\
+         $__apiarist_ok = $?\n\
+         $__apiarist_code = $LASTEXITCODE\n\
+         if ($null -ne $__apiarist_code -and $__apiarist_code -ne 0) {{ exit $__apiarist_code }}\n\
+         if (-not $__apiarist_ok) {{ exit 1 }}\n\
+         exit 0"
     );
     (
         "powershell".to_string(),
@@ -166,8 +175,45 @@ mod tests {
 
         assert_eq!(program, "powershell");
         assert_eq!(&args[..3], ["-NoProfile", "-NonInteractive", "-Command"]);
-        assert_eq!(args.len(), 4);
-        assert!(args[3].ends_with(script));
+        assert_eq!(args.len(), 4, "脚本必须整段作为单个 -Command 参数");
+        assert!(args[3].contains(script), "用户脚本应嵌在包装脚本中");
+        assert!(
+            args[3].contains("exit $__apiarist_code"),
+            "应透传非零退出码"
+        );
+        assert!(args[3].ends_with("exit 0"), "包装脚本应以 exit 0 结尾");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_shell_propagates_exit_codes() {
+        use std::process::Command;
+
+        let run = |script: &str| -> (i32, String) {
+            let (program, args) = shell_invocation(script);
+            let output = Command::new(&program)
+                .args(&args)
+                .output()
+                .expect("应能启动 powershell");
+            let code = output.status.code().unwrap_or(-1);
+            let text = String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr);
+            (code, text)
+        };
+
+        let (code, _) = run(r#"cmd /c "exit 7""#);
+        assert_eq!(code, 7, "原生命令非零退出码应原样透传");
+
+        // 复核实测的原始 bug 形态：stderr 经管道过滤后旧包装返回 0（假成功）。
+        let (code, text) =
+            run(r#"cmd /c "echo boom 1>&2 & exit 101" 2>&1 | Select-Object -Last 5"#);
+        assert_eq!(code, 101, "管道后仍应透传真实退出码，stderr={text}");
+
+        let (code, _) = run(r#"Write-Output "ok""#);
+        assert_eq!(code, 0, "成功命令应返回 0");
+
+        let (code, _) = run(r#"Get-Item C:\__apiarist_missing_exit_code_path__"#);
+        assert_ne!(code, 0, "失败的 PowerShell cmdlet 必须返回非零");
     }
 
     #[cfg(not(windows))]
