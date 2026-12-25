@@ -1,0 +1,10 @@
+{
+  "cargo_line1": "[workspace]",
+  "cargo_line16": "image = { version = \"0.25\", default-features = false, features = [\"png\", \"jpeg\", \"gif\", \"webp\"] }",
+  "grep_fn_line": 197,
+  "grep_count": 4,
+  "missing_file_err": "工具执行失败：读取 C:\\Users\\dev\\AppData\\Local\\apiarist-verify-review\\20261225-223217\\data\\worktrees\\7aa52b5d-d660-4669-9ea6-37532cf3c7b0\\wt-17\\sandbox_probe\\w4\\no_such_12345.txt 失败：系统找不到指定的路径。 (os error 3)",
+  "exit7_result_excerpt": "退出码：7\n--- stdout ---\nbefore_fail\n\n--- stderr ---\n",
+  "git_branch": "apiarist/wt-17",
+  "dir_item_count": 17
+}
