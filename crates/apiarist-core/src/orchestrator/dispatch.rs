@@ -33,6 +33,33 @@ impl Orchestrator {
         let _ = self.store.suspend_task_budget(&task.id);
         let engine = self.clone();
         tokio::spawn(async move {
+            // 启动前硬校验：tick 传入的可能是过期快照（任务已被别的线程收尾/推进）。
+            // 只有 DB 当前行仍是 running 且 epoch 一致才继续，否则摘占位直接放弃，
+            // 严禁建 worktree、建 session 或调用 worker.execute。
+            match engine.store.get_task(&task.id) {
+                Ok(Some(cur)) if cur.status == "running" && cur.epoch == task.epoch => {}
+                Ok(Some(cur)) => {
+                    engine.executing.lock_recover().remove(&task.id);
+                    log::info!(
+                        "放弃重复派发：任务 {} 当前状态 {}（epoch {}），与快照（epoch {}）不符",
+                        task.id,
+                        cur.status,
+                        cur.epoch,
+                        task.epoch
+                    );
+                    return;
+                }
+                Ok(None) => {
+                    engine.executing.lock_recover().remove(&task.id);
+                    log::info!("放弃重复派发：任务 {} 已不在数据库中", task.id);
+                    return;
+                }
+                Err(e) => {
+                    engine.executing.lock_recover().remove(&task.id);
+                    log::warn!("放弃重复派发：查询任务 {} 状态失败：{e}", task.id);
+                    return;
+                }
+            }
             // 租约先续上：worktree 准备要跑 git（单条上限 30s，见 worktree::git_exec），
             // 晚于建会话会让租约在准备期间先到期。
             let heartbeat = spawn_lease_keeper(
@@ -42,11 +69,13 @@ impl Orchestrator {
                 &["running"],
                 DEFAULT_LEASE_MS,
             );
-            // 准备阶段失败的统一收尾：停心跳、摘 executing、按执行失败落终态。
+            // 准备阶段失败的统一收尾：停心跳、按执行失败落终态、再摘 executing。
+            // 顺序关键：先落库推进状态再释放内存占位，避免收尾窗口内 tick 用旧
+            // running 快照重复派发（实测曾因此双起 worker）。
             let fail_prep = |msg: String| {
                 heartbeat.abort();
-                engine.executing.lock_recover().remove(&task.id);
                 engine.fail_execution(&task, msg);
+                engine.executing.lock_recover().remove(&task.id);
             };
             // v27 worktree 隔离：建不出工作区就按执行失败处理，不静默回落到交付目录
             // （回落会让「根本没改到代码」看起来像成功）。
@@ -127,12 +156,14 @@ impl Orchestrator {
             if let Some(dir) = worktree.as_deref() {
                 isolation::finalize(&engine.store, &task, dir).await;
             }
-            engine.executing.lock_recover().remove(&task.id);
+            // 同样先落库（settle_execution 内部把 status 从 running 推进到终态）
+            // 再摘 executing 占位，杜绝收尾窗口内的重复派发。
             engine.settle_execution(
                 &task,
                 &result,
                 worker_session.as_ref().map(|s| s.id.clone()),
             );
+            engine.executing.lock_recover().remove(&task.id);
         });
     }
 
