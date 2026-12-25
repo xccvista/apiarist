@@ -8,7 +8,7 @@
 
 use serde_json::json;
 
-use super::limits::{empty_delivery_reason, round_budget, CONTINUE_TEXT};
+use super::limits::{empty_delivery_reason, mark_tool_limit_partial, round_budget, CONTINUE_TEXT};
 
 /// A8：续跑话术必须携带截断原因与续读指引——只说「继续。」模型不知道
 /// 上一轮停在哪儿，容易复读已输出内容或从头再来（MC3 续跑教训）。
@@ -166,12 +166,44 @@ fn nonempty_body_or_files_is_not_empty_delivery() {
     );
 }
 
-/// 零交付 + tool_limit：指向预算耗尽，别笼统说「模型故障」（r6 教训）。
+/// 零交付 + tool_limit：已放宽为「部分交付进核对」（2026-12-26 用户裁定），
+/// 不再在适配层判空交付，交由 mark_tool_limit_partial 标注后进核对。
 #[test]
-fn empty_delivery_after_tool_limit_blames_budget() {
+fn empty_delivery_after_tool_limit_is_released_to_verification() {
     assert_eq!(
         empty_delivery_reason("tool_limit", true, true),
-        Some("轮次预算耗尽，模型仍在调用工具、未写出交付文件")
+        None,
+        "tool_limit 不再判空交付，应由部分交付标注与核对裁定"
+    );
+}
+
+/// tool_limit 部分交付标注（无文件）：说明达到轮次上限且未产出交付文件，原正文保留在标注之后。
+#[test]
+fn tool_limit_partial_marker_without_files_precedes_body() {
+    let marked = mark_tool_limit_partial("已完成第一步", true);
+    assert!(
+        marked.contains("工具轮次上限"),
+        "应说明达到工具轮次上限：{marked}"
+    );
+    assert!(
+        marked.contains("未产出交付文件"),
+        "无文件时应点明未产出交付文件：{marked}"
+    );
+    assert!(
+        marked.ends_with("已完成第一步"),
+        "原正文应保留在标注之后：{marked}"
+    );
+}
+
+/// tool_limit 部分交付标注（有文件）：正文为空也返回非空标注文本，避免空 claim 进核对。
+#[test]
+fn tool_limit_partial_marker_with_files_is_nonempty_for_empty_body() {
+    let marked = mark_tool_limit_partial("   ", false);
+    assert!(!marked.trim().is_empty(), "正文为空时标注文本也必须非空");
+    assert!(marked.contains("部分交付"), "应标注为部分交付：{marked}");
+    assert!(
+        marked.contains("含已落盘文件"),
+        "有文件时应说明含已落盘文件：{marked}"
     );
 }
 
