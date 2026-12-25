@@ -26,7 +26,7 @@ impl ApiaristView {
             let g = p
                 .industry
                 .as_deref()
-                .map(&pack_label)
+                .map(pack_label)
                 .unwrap_or_else(|| "未绑定行业包".to_string());
             match groups.iter_mut().find(|(name, _)| name == &g) {
                 Some((_, items)) => items.push(p),

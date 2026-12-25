@@ -71,48 +71,6 @@ pub(crate) fn expand_image_parts(messages: &mut [serde_json::Value]) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn tool_msg(content: &str, images: Vec<ImagePart>) -> ChatMessage {
-        ChatMessage {
-            role: "tool".into(),
-            content: content.into(),
-            images,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn text_only_tool_message_stays_byte_identical() {
-        let mut v = serde_json::to_value(vec![tool_msg("结果", Vec::new())]).unwrap();
-        let arr = v.as_array_mut().expect("应是数组");
-        let before = arr[0].clone();
-        expand_image_parts(arr);
-        assert_eq!(arr[0], before, "无图消息不得被整形");
-        assert!(arr[0].get("images").is_none());
-    }
-
-    #[test]
-    fn image_tool_message_becomes_parts_array() {
-        let img = ImagePart {
-            data: "QUJD".into(),
-            mime_type: "image/png".into(),
-        };
-        let mut v = serde_json::to_value(vec![tool_msg("已附图片", vec![img])]).unwrap();
-        let arr = v.as_array_mut().expect("应是数组");
-        expand_image_parts(arr);
-        let parts = arr[0]["content"].as_array().expect("应变成 parts 数组");
-        assert_eq!(parts[0], json!({ "type": "text", "text": "已附图片" }));
-        assert_eq!(parts[1]["type"], "image");
-        assert_eq!(parts[1]["data"], "QUJD");
-        assert_eq!(parts[1]["mimeType"], "image/png");
-        assert!(arr[0].get("images").is_none(), "内部键必须清掉");
-    }
-}
-
 /// 一次工具调用（请求与响应共用同一形状）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ToolCall {
@@ -170,4 +128,46 @@ pub enum Delta {
     Usage { usage: serde_json::Value },
     /// 流正常结束
     Done,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tool_msg(content: &str, images: Vec<ImagePart>) -> ChatMessage {
+        ChatMessage {
+            role: "tool".into(),
+            content: content.into(),
+            images,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn text_only_tool_message_stays_byte_identical() {
+        let mut v = serde_json::to_value(vec![tool_msg("结果", Vec::new())]).unwrap();
+        let arr = v.as_array_mut().expect("应是数组");
+        let before = arr[0].clone();
+        expand_image_parts(arr);
+        assert_eq!(arr[0], before, "无图消息不得被整形");
+        assert!(arr[0].get("images").is_none());
+    }
+
+    #[test]
+    fn image_tool_message_becomes_parts_array() {
+        let img = ImagePart {
+            data: "QUJD".into(),
+            mime_type: "image/png".into(),
+        };
+        let mut v = serde_json::to_value(vec![tool_msg("已附图片", vec![img])]).unwrap();
+        let arr = v.as_array_mut().expect("应是数组");
+        expand_image_parts(arr);
+        let parts = arr[0]["content"].as_array().expect("应变成 parts 数组");
+        assert_eq!(parts[0], json!({ "type": "text", "text": "已附图片" }));
+        assert_eq!(parts[1]["type"], "image");
+        assert_eq!(parts[1]["data"], "QUJD");
+        assert_eq!(parts[1]["mimeType"], "image/png");
+        assert!(arr[0].get("images").is_none(), "内部键必须清掉");
+    }
 }
