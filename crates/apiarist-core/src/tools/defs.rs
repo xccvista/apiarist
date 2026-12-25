@@ -67,7 +67,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         def(
             "grep",
-            "在会话工作目录内做内容检索（默认正则；literal=true 时 pattern 按字面量）。ALWAYS 用本工具做内容检索——不要经 run_script 调 grep/rg（会绕过过滤、分页与敏感文件排除）。默认排除 .gitignore 命中、隐藏文件与依赖/构建/缓存目录；敏感文件（.env、私钥、凭据等）恒排除，include_ignored 也绕不开。结果超过一页时返回 next_offset，续读请传 offset 并保留其余搜索参数。",
+            "在会话工作目录内做内容检索（默认正则；literal=true 时 pattern 按字面量）。ALWAYS 用本工具做内容检索——不要经 run_script 调 grep/rg（会绕过过滤、分页与敏感文件排除）。path 支持传目录或单个文件（传单个文件只搜该文件）。默认排除 .gitignore 命中、隐藏文件与依赖/构建/缓存目录；敏感文件（.env、私钥、凭据等）恒排除，include_ignored 也绕不开。结果超过一页时返回 next_offset，续读请传 offset 并保留其余搜索参数。",
             json!({
                 "type": "object",
                 "properties": {
