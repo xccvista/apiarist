@@ -149,7 +149,7 @@ impl Orchestrator {
 
     /// 原子条件终态收口：只有快照仍匹配且状态仍 `verifying` 才落库并发终态事件；
     /// 成功或机器判终态后同步清掉重试账本。
-    fn settle_verifying(
+    pub(super) fn settle_verifying(
         &self,
         task: &TaskRow,
         status: &str,
@@ -197,7 +197,7 @@ impl Orchestrator {
     }
 
     /// 记录一次未得出有效裁定（`unknown` 或 `Err`）的失败：限次退避，耗尽置 `stalled`。
-    fn record_verify_failure(
+    pub(super) fn record_verify_failure(
         &self,
         task: &TaskRow,
         cause: &str,
