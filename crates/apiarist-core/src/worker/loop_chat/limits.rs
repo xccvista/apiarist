@@ -94,9 +94,28 @@ pub(super) fn empty_delivery_reason(
     if !delivered_empty || !files_empty {
         return None;
     }
+    // tool_limit 已放宽为「部分交付进核对」（2026-12-26 用户裁定）：不在适配层判死，
+    // 由 mark_tool_limit_partial 标注后交语义核对按证据裁定。
+    if last_stop == "tool_limit" {
+        return None;
+    }
     Some(match last_stop {
-        "tool_limit" => "轮次预算耗尽，模型仍在调用工具、未写出交付文件",
         "empty" => "模型返回空响应（无正文、无工具调用），续跑后仍为空",
         _ => "模型未产出任何正文或交付文件",
     })
+}
+
+/// tool_limit 部分交付标注：达到工具轮次上限不再判「无交付」，已有正文与落盘
+/// 文件作为部分交付加标注后进入核对，由核对器按证据裁定完成度（2026-12-26 用户裁定）。
+pub(super) fn mark_tool_limit_partial(delivered: &str, files_empty: bool) -> String {
+    let note = if files_empty {
+        "[worker 达到工具轮次上限（轮次预算耗尽），未产出交付文件，以下为部分交付，未完成部分以核对结论为准]"
+    } else {
+        "[worker 达到工具轮次上限（轮次预算耗尽），以下为部分交付（含已落盘文件），未完成部分以核对结论为准]"
+    };
+    if delivered.trim().is_empty() {
+        note.to_string()
+    } else {
+        format!("{note}\n{delivered}")
+    }
 }
