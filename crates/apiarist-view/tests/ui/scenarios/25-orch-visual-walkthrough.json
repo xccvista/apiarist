@@ -163,6 +163,7 @@
     { "op": "assert_selector", "selector": "orch-event-7", "present": true },
     { "op": "assert_selector", "selector": "orch-export-btn", "present": true },
 
+    { "op": "scroll_to", "container": "orch-scroll", "selector": "task-answer-t4" },
     { "op": "click", "selector": "task-answer-t4" },
     { "op": "park" },
     { "op": "assert_selector", "selector": "task-answer-panel", "present": true },

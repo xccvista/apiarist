@@ -58,6 +58,13 @@ pub(crate) fn init_subscriptions(
             cx.stop_propagation();
             return;
         }
+        if weak_view_palette
+            .update(cx, |this, cx| this.page_handle_save_event(event, cx))
+            .unwrap_or(false)
+        {
+            cx.stop_propagation();
+            return;
+        }
         // Esc 逐层关闭（#106）：原型 5726–5732 的顺序是 **斜杠 > 面板 > modal**。
         // 三层判定收在这一个拦截器里做——多个拦截器之间的触发顺序不是可依赖的语义，
         // 分散处理会退化成「谁先注册谁吃键」。

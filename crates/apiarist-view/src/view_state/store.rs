@@ -58,6 +58,7 @@ pub fn encode(state: &ViewState) -> String {
         "inspectorCollapsed": state.inspector_collapsed,
         "sessionListCollapsed": state.session_list_collapsed,
         "sessionSort": state.session_sort,
+        "pages": encode_pages(&state.pages),
     })
     .to_string()
 }
@@ -65,7 +66,8 @@ pub fn encode(state: &ViewState) -> String {
 /// 解析视图态。**不做**与内核会话列表的比对（那是 [`prune_tabs`] 的事）。
 pub fn parse(raw: &str) -> Option<ViewState> {
     let v: Value = serde_json::from_str(raw).ok()?;
-    if v.get("version")?.as_u64()? != VERSION {
+    let version = v.get("version")?.as_u64()?;
+    if version != 1 && version != VERSION {
         return None;
     }
     let mut tabs: Vec<String> = Vec::new();
@@ -107,6 +109,7 @@ pub fn parse(raw: &str) -> Option<ViewState> {
             .and_then(|s| s.as_str())
             .unwrap_or_default()
             .to_string(),
+        pages: parse_pages(v.get("pages")),
     })
 }
 

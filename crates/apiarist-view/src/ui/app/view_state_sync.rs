@@ -34,6 +34,8 @@ impl ApiaristView {
             inspector_collapsed: self.overlay.insp_collapsed,
             session_list_collapsed: self.overlay.sess_col_collapsed,
             session_sort: self.sess_list.sort.key().to_string(),
+            // 页面集随视图态写入（v2）；当前项目缺省补默认工作台。
+            pages: self.pages.export_pages(&self.active_project),
         });
     }
 

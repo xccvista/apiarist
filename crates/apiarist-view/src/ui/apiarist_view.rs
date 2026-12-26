@@ -1,5 +1,4 @@
 //! ApiaristView 字段定义（所有 impl 位于 ui 后代模块，可访问 pub(crate) 字段）。
-
 use apiarist_core::client::KernelClient;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::*;
@@ -266,6 +265,7 @@ pub(crate) struct ApiaristView {
     pub(crate) tabs: Vec<String>,
     /// 文档区（tab 栏 + 正文 + 侧栏）状态；与会话 tab 分开，不持久化。
     pub(crate) doc: crate::ui::types::DocPaneState,
+    pub(crate) pages: PagePane, // 项目级页面栏（V2-03）：页面集持久化，正文仅内存
     /// 启动时读到、尚未与内核会话列表对齐的视图态
     pub(crate) pending_view_state: Option<view_state::ViewState>,
     /// 视图态是否已与内核会话列表对齐。对齐前不写盘，避免用空状态覆盖上次的 tab。

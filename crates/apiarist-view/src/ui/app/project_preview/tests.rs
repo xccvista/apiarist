@@ -124,6 +124,9 @@ fn git(dir: &std::path::Path, args: &[&str]) {
             "commit.gpgsign=false",
         ])
         .args(args)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", dir.join(".git-no-config"))
         .output()

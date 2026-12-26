@@ -101,6 +101,8 @@ impl ApiaristView {
             self.asset_page = 0;
             self.asset_edit_id = None;
             self.asset_register_open = false;
+            // 切项目丢弃上一项目未完成的关闭确认；页面集按项目隔离保留。
+            self.pages.close_confirm = None;
             self.asset_selected.clear();
             self.asset_detail = None;
             self.orch_selected_scope = None;

@@ -51,6 +51,7 @@ mod tests_keys;
 #[cfg(test)]
 mod tests_knowledge_reader;
 #[cfg(test)]
+mod tests_page_tabs;
 mod tests_parse;
 /// 窗口级授权浮层：三档裁定的 RPC 参数与按 requestId 精确消失。
 #[cfg(test)]

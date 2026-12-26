@@ -106,7 +106,7 @@ python scripts/gen_integration_manifest.py --check
 
 ## 10. 后续卡（本卡完成后）
 
-1. **视图态 v2 与页面栏 / 文件页只读（V2-03、V2-08）**：视图卡见 [V2-03/V2-08 页面标签与文件页视图卡](v2-03-page-tabs-view-card.md)（待执行）。`view-state.json` 升 v2（按项目 `pages` + `active_page`，旧文件缺字段按工作台默认恢复）；页面栏与文件页用 `asset/read` 取正文、不再直接读盘；关闭未保存页确认、切项目隔离、隐藏页不响应 `Ctrl+S`。
+1. **视图态 v2 与页面栏 / 文件页只读（V2-03、V2-08）**：视图卡见 [V2-03/V2-08 页面标签与文件页视图卡](v2-03-page-tabs-view-card.md)（已执行，2026-12-22）。`view-state.json` 升 v2（按项目 `pages` + `active_page`，旧文件缺字段按工作台默认恢复）；页面栏与文件页用 `asset/read` 取正文、不再直接读盘；关闭未保存页确认、切项目隔离、隐藏页不响应 `Ctrl+S`。
 2. **Markdown 三视图与同步编辑稿（FR-SHELL-13）**：原文 / 分栏 / 预览、滚动联动、预览基于打开时快照、外部写入冲突并列展示（消费 `asset/save` 冲突结果与 `asset/read`）、「同步到编辑稿」只写编辑草稿不发布（编辑稿契约随 O23）。
 3. **内置浏览器内容页（FR-SHELL-12）**：依赖 ADR 0036 探针 P1–P6（暂缓，待 Linux 环境）。
 

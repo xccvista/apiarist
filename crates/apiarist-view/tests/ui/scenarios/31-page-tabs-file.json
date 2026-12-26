@@ -1,0 +1,82 @@
+{
+  "name": "page-tabs-file",
+  "scene": "rail_only",
+  "replies": {
+    "project/list": {
+      "projects": [ { "id": "p1", "name": "P1", "path": "/tmp/apiarist-harness-w1", "current": true } ],
+      "activeProjectId": "p1"
+    },
+    "asset/list": {
+      "assets": [
+        { "id": "a1", "name": "notes.md", "kind": "artifact", "state": "artifact", "size": 12, "path": "/tmp/a1.md", "ref_count": 0, "session_id": "s1" }
+      ],
+      "stats": { "scratch": 0, "artifact": 1, "archived": 0 }
+    },
+    "asset/get": {
+      "detail": {
+        "asset": { "id": "a1", "name": "notes.md", "kind": "artifact", "state": "artifact", "purpose": "测试" },
+        "refs": [],
+        "events": [],
+        "delete_condition": "无引用时可删除"
+      }
+    },
+    "asset/read": {
+      "assetId": "a1",
+      "path": "/tmp/a1.md",
+      "content": "# 假内核正文\n第二行",
+      "contentHash": "hash-a1",
+      "updatedAt": 1790000000000
+    }
+  },
+  "steps": [
+    { "op": "emit_ready" },
+    { "op": "assert_selector", "selector": "page-bar", "present": true },
+    { "op": "assert_selector", "selector": "page-tab-workspace", "present": true },
+    { "op": "assert_selector", "selector": "page-tab-close-workspace", "present": false },
+
+    { "op": "click", "selector": "rail-assets" },
+    { "op": "assert_rpc", "method": "asset/list" },
+    { "op": "click", "selector": "asset-row-a1" },
+    { "op": "assert_state", "field": "asset_selected", "equals": 1 },
+    { "op": "assert_selector", "selector": "asset-open-page", "present": true },
+
+    { "op": "click", "selector": "asset-open-page" },
+    { "op": "park" },
+    { "op": "assert_rpc", "method": "asset/read", "params": { "assetId": "a1" } },
+    { "op": "assert_selector", "selector": "page-tab-file-a1", "present": true },
+    { "op": "assert_selector", "selector": "page-tab-close-a1", "present": true },
+    { "op": "assert_selector", "selector": "page-file-body", "present": true },
+    { "op": "assert_no_rpc", "method": "asset/save" },
+    { "op": "assert_no_rpc", "method": "asset/update" },
+    { "op": "assert_no_rpc", "method": "session/prompt" },
+    { "op": "dump", "label": "31-page-file-open", "selectors": [
+      "page-bar", "page-tab-workspace", "page-tab-file-a1", "page-tab-close-a1",
+      "page-file-body", "asset-open-page"
+    ] },
+
+    { "op": "click", "selector": "page-tab-workspace" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "page-file-body", "present": false },
+    { "op": "assert_selector", "selector": "page-tab-file-a1", "present": true },
+
+    { "op": "click", "selector": "page-tab-file-a1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "page-file-body", "present": true },
+    { "op": "assert_no_rpc", "method": "asset/save" },
+    { "op": "assert_no_rpc", "method": "asset/update" },
+    { "op": "assert_no_rpc", "method": "session/prompt" },
+
+    { "op": "click", "selector": "page-tab-close-a1" },
+    { "op": "park" },
+    { "op": "assert_selector", "selector": "page-tab-file-a1", "present": false },
+    { "op": "assert_selector", "selector": "page-tab-close-a1", "present": false },
+    { "op": "assert_selector", "selector": "page-file-body", "present": false },
+    { "op": "assert_selector", "selector": "page-tab-workspace", "present": true },
+    { "op": "assert_no_rpc", "method": "asset/save" },
+    { "op": "assert_no_rpc", "method": "asset/update" },
+    { "op": "assert_no_rpc", "method": "session/prompt" },
+    { "op": "dump", "label": "31-page-file-closed", "selectors": [
+      "page-bar", "page-tab-workspace", "page-tab-file-a1", "page-file-body"
+    ] }
+  ]
+}

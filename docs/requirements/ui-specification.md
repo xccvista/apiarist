@@ -350,9 +350,9 @@ V2.20 定稿（2026-12-17）在[开发指南](development-guide.md)新增 11 条
 
 | 条目 | 现状 | 原生基线落点 / 缺口 | 关联 OPEN / 决策 |
 |---|---|---|---|
-| FR-SHELL-11 页面标签与内容页管理 | 【未实现】 | 无页面栏；只有会话内页签与文档区 doc tab，`view-state.json` 只记会话 tab 与窗口几何 | O25；[ADR 0036](../decisions/0036-embedded-browser-content-page.md) |
+| FR-SHELL-11 页面标签与内容页管理 | 【部分实现】 | `view-state.json` 升 v2（按项目 `pages` + `activePage`，旧 v1 兼容恢复）；项目级页面栏（固定工作台、`file:<assetId>` 文件页、再次打开定位已有页、关闭当前页回退上一存活页、dirty 关闭确认条）；切页 / 切项目隔离且不发写 RPC；浏览器页暂缓（ADR 0036 探针未做） | O25；[ADR 0036](../decisions/0036-embedded-browser-content-page.md)；证据 `view_state/{types,pages,store}.rs`、`ui/types/pages.rs`、`ui/app/page_{actions,bar_render,file_render}.rs`、场景 `31-page-tabs-file.json` |
 | FR-SHELL-12 内置浏览器内容页 | 【未实现】 | 视图无任何 WebView / 引擎依赖，无原生窗口句柄暴露；`crates/apiarist-view/Cargo.toml`、`crates/` 检索为 0 | O22 已裁定（[ADR 0036](../decisions/0036-embedded-browser-content-page.md)，2026-12-19：CEF 离屏渲染、默认公网 HTTPS 只读、下载默认拒绝、Agent 打开页面无需授权仅记审计、读取逐次授权、不支持操作；D4 同日修订）；探针 P1–P6 暂缓（待 Linux 环境） |
-| FR-SHELL-13 Markdown 分栏编辑与引用 | 【部分实现】 | 内核 `asset/read` / `asset/save` 带摘要与外部写入冲突检测已落；文档区仍只读展示，无原文 / 分栏 / 预览三视图、无草稿保存与冲突界面 | O25 |
+| FR-SHELL-13 Markdown 分栏编辑与引用 | 【部分实现】 | 内核 `asset/read` / `asset/save` 带摘要与外部写入冲突检测已落；视图侧第一批：页面栏与文件页只读正文改走 `asset/read`（不直接读盘）、只读页 `Ctrl+S` 只消费不发 `asset/save`；无原文 / 分栏 / 预览三视图、无草稿保存与冲突界面 | O25 |
 | FR-CAP-05 智能接入 | 【未实现】 | 能力中心只列能力与贡献，无从描述 / 材料 / 会话提炼并分组的接入流程 | O15、O16 |
 | FR-MODEL-06 项目角色管理 | 【部分实现】 | 内核项目角色目录（v43，`orchestration/roles/*`）已落；模型页仍只管端点与绑定，无角色目录界面与任务冻结 | O24；ADR 0022 |
 | FR-REQ-01 需求对象、来源与建单去重 | 【部分实现】 | 内核已有需求对象与项目内编号（v44，`chain/requirement/{create,list,get}`）及旧 `chain/requirement/add`、`chain/source/*`（ADR 0029），缺来源去重与统一建单链路 | O23 |
