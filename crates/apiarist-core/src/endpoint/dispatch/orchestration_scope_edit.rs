@@ -22,7 +22,7 @@ pub(super) async fn dispatch_orchestration_scope_edit(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
             let current = match app.store.get_scope(scope_id) {
                 Ok(Some(s)) if s.project_id == pid => s,
                 Ok(Some(_)) => return error_frame(id, "编排不属于当前项目"),

@@ -5,6 +5,7 @@ use serde_json::json;
 use serde_json::Value;
 
 use super::inspector_data::cap_mount_count;
+use super::inspector_widgets::{empty, section};
 use crate::ui::*;
 
 impl ApiaristView {
@@ -232,21 +233,4 @@ impl ApiaristView {
             )
             .into_any()
     }
-}
-
-fn section(text: &str) -> AnyElement {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(ACCENT))
-        .child(SharedString::from(text.to_string()))
-        .into_any()
-}
-
-fn empty(text: &str) -> AnyElement {
-    div()
-        .text_xs()
-        .text_color(rgb(MUTED))
-        .child(SharedString::from(text.to_string()))
-        .into_any()
 }

@@ -50,10 +50,10 @@ pub(super) async fn dispatch_orchestration_schedule(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
-            let flow = params.get("flow").and_then(|v| v.as_str()).unwrap_or("");
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let cron = params.get("cron").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
+            let flow = param_str(params, "flow");
+            let name = param_str(params, "name");
+            let cron = param_str(params, "cron");
             let output = params.get("output").and_then(|v| v.as_str());
             // 唤醒收件人（v25，台账 D9b）：建规则的会话；不传 = 无收件人，收敛走收件箱兜底。
             let notify_session = params.get("sessionId").and_then(|v| v.as_str());
@@ -78,10 +78,7 @@ pub(super) async fn dispatch_orchestration_schedule(
         }
 
         "orchestration/schedule/update" => {
-            let schedule_id = params
-                .get("scheduleId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let schedule_id = param_str(params, "scheduleId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())
@@ -130,10 +127,7 @@ pub(super) async fn dispatch_orchestration_schedule(
         }
 
         "orchestration/schedule/toggle" => {
-            let schedule_id = params
-                .get("scheduleId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let schedule_id = param_str(params, "scheduleId");
             let enabled = params
                 .get("enabled")
                 .and_then(|v| v.as_bool())
@@ -160,10 +154,7 @@ pub(super) async fn dispatch_orchestration_schedule(
 
         "orchestration/schedule/delete" => {
             // 删除属于破坏性动作：登记待批准，不直接删除。
-            let schedule_id = params
-                .get("scheduleId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let schedule_id = param_str(params, "scheduleId");
             match crate::approval::request_schedule_delete(&app.store, schedule_id) {
                 Ok(item) => result_frame(id, json!({ "ok": true, "pending": true, "item": item })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -171,10 +162,7 @@ pub(super) async fn dispatch_orchestration_schedule(
         }
 
         "orchestration/schedule/run" => {
-            let schedule_id = params
-                .get("scheduleId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let schedule_id = param_str(params, "scheduleId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())

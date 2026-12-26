@@ -34,10 +34,7 @@ pub(super) async fn dispatch_changeset_1(
         }
 
         "changeset/get" => {
-            let change_id = params
-                .get("changeId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let change_id = param_str(params, "changeId");
             match app.store.get_change_set(change_id) {
                 Ok(Some(c)) => {
                     let diff = crate::diff::unified(
@@ -75,11 +72,8 @@ pub(super) async fn dispatch_changeset_1(
                 .get("sessionId")
                 .and_then(|s| s.as_str())
                 .unwrap_or("");
-            let dir = params.get("dir").and_then(|v| v.as_str()).unwrap_or("");
-            let decision = params
-                .get("decision")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let dir = param_str(params, "dir");
+            let decision = param_str(params, "decision");
             match app.store.set_change_review(sid, dir, decision) {
                 Ok(_) => result_frame(id, json!({ "ok": true, "state": decision })),
                 Err(e) => error_frame(id, &e.to_string()),

@@ -27,7 +27,7 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/get" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             match crate::industry::detail(&app.store, pack_id) {
                 Ok(detail) => result_frame(id, detail),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -49,7 +49,7 @@ pub(super) async fn dispatch_industry_pack(
                     Err(e) => error_frame(id, &e.to_string()),
                 }
             } else {
-                let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+                let pack_id = param_str(params, "packId");
                 match crate::industry::edit(&app.store, pack_id, &data, author, note) {
                     Ok(draft) => result_frame(id, json!({ "draft": draft })),
                     Err(e) => error_frame(id, &e.to_string()),
@@ -58,8 +58,8 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/draft_patch" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
-            let pointer = params.get("pointer").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
+            let pointer = param_str(params, "pointer");
             let value = params
                 .get("value")
                 .cloned()
@@ -75,7 +75,7 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/publish" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())
@@ -88,7 +88,7 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/toolgen/preview" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             let detail = match crate::industry::detail(&app.store, pack_id) {
                 Ok(d) => d,
                 Err(e) => return error_frame(id, &e.to_string()),
@@ -105,9 +105,9 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/toolgen/trial" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
-            let tool_id = params.get("toolId").and_then(|v| v.as_str()).unwrap_or("");
-            let input = params.get("input").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
+            let tool_id = param_str(params, "toolId");
+            let input = param_str(params, "input");
             let confirm_host = params
                 .get("confirmHost")
                 .and_then(|v| v.as_bool())
@@ -169,8 +169,8 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/toolgen/submit" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
-            let tool_id = params.get("toolId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
+            let tool_id = param_str(params, "toolId");
             let pid = match resolve_project(app, params.get("projectId").and_then(|v| v.as_str())) {
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
@@ -200,7 +200,7 @@ pub(super) async fn dispatch_industry_pack(
         }
 
         "industry/discard" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())
@@ -211,7 +211,7 @@ pub(super) async fn dispatch_industry_pack(
             }
         }
         "industry/delete" | "industry/restore" => {
-            let pack_id = params.get("packId").and_then(|v| v.as_str()).unwrap_or("");
+            let pack_id = param_str(params, "packId");
             let author = params
                 .get("author")
                 .and_then(|v| v.as_str())

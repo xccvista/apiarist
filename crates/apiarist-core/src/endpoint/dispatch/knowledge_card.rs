@@ -14,12 +14,9 @@ pub(super) async fn dispatch_knowledge_card(
 ) -> String {
     match method {
         "knowledge/card/create" => {
-            let snapshot_id = params
-                .get("snapshotId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
-            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            let snapshot_id = param_str(params, "snapshotId");
+            let title = param_str(params, "title");
+            let body = param_str(params, "body");
             let status = params
                 .get("status")
                 .and_then(|v| v.as_str())
@@ -92,8 +89,8 @@ pub(super) async fn dispatch_knowledge_card(
         }
 
         "knowledge/card/decide" => {
-            let card_id = params.get("cardId").and_then(|v| v.as_str()).unwrap_or("");
-            let status = params.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let card_id = param_str(params, "cardId");
+            let status = param_str(params, "status");
             match crate::knowledge::decide_card(&app.store, card_id, status) {
                 Ok(card) => {
                     let deep_link = app

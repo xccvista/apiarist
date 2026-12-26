@@ -1,6 +1,5 @@
 //! dispatch 分支：chain（第 1/1 片）。
 
-use anyhow::Result;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -21,7 +20,7 @@ pub(super) async fn dispatch_chain_1(
             }
         }
         "chain/projection" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
             match crate::chain::project(&app.store, spec_id) {
                 Ok(p) => result_frame(id, json!({ "projection": p })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -29,66 +28,11 @@ pub(super) async fn dispatch_chain_1(
         }
 
         "chain/session_progress" => {
-            struct ProjectId<'a>(Option<&'a str>);
-
-            impl<'a> From<ProjectId<'a>> for &'a str {
-                fn from(p: ProjectId<'a>) -> Self {
-                    p.0.unwrap_or("")
-                }
-            }
-
-            impl<'a> From<ProjectId<'a>> for Option<&'a str> {
-                fn from(p: ProjectId<'a>) -> Self {
-                    p.0
-                }
-            }
-
-            impl<'a> From<ProjectId<'a>> for String {
-                fn from(p: ProjectId<'a>) -> Self {
-                    p.0.unwrap_or("").to_string()
-                }
-            }
-
-            impl<'a> From<ProjectId<'a>> for Option<String> {
-                fn from(p: ProjectId<'a>) -> Self {
-                    p.0.map(str::to_string)
-                }
-            }
-
-            trait SessionProgressFrame {
-                fn into_frame(self) -> Result<Value, String>;
-            }
-
-            impl SessionProgressFrame for Value {
-                fn into_frame(self) -> Result<Value, String> {
-                    Ok(self)
-                }
-            }
-
-            impl<T: serde::Serialize, E: std::fmt::Debug> SessionProgressFrame for Result<T, E> {
-                fn into_frame(self) -> Result<Value, String> {
-                    match self {
-                        Ok(v) => serde_json::to_value(v).map_err(|e| e.to_string()),
-                        Err(e) => Err(format!("{:?}", e)),
-                    }
-                }
-            }
-
-            let session_id = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let project_id = params.get("projectId").and_then(|v| v.as_str());
-
-            match crate::chain::session_progress(
-                &app.store,
-                ProjectId(project_id).into(),
-                session_id,
-            )
-            .into_frame()
-            {
+            let session_id = param_str(params, "sessionId");
+            let project_id = param_str(params, "projectId");
+            match crate::chain::session_progress(&app.store, project_id, session_id) {
                 Ok(v) => result_frame(id, v),
-                Err(e) => error_frame(id, &e),
+                Err(e) => error_frame(id, &format!("{e:?}")),
             }
         }
 
@@ -104,9 +48,9 @@ pub(super) async fn dispatch_chain_1(
         }
 
         "chain/requirement/add" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
-            let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("");
-            let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
+            let key = param_str(params, "key");
+            let title = param_str(params, "title");
             let acceptance = params.get("acceptance").and_then(|v| v.as_str());
             match crate::chain::requirement::add_from_spec(
                 &app.store, spec_id, key, title, acceptance,
@@ -126,14 +70,11 @@ pub(super) async fn dispatch_chain_1(
         }
 
         "chain/link" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
-            let req_id = params
-                .get("requirementId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let ref_id = params.get("refId").and_then(|v| v.as_str()).unwrap_or("");
-            let segment = params.get("segment").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
+            let req_id = param_str(params, "requirementId");
+            let kind = param_str(params, "kind");
+            let ref_id = param_str(params, "refId");
+            let segment = param_str(params, "segment");
             match crate::chain::link(&app.store, spec_id, req_id, kind, ref_id, segment) {
                 Ok(inserted) => {
                     let mut ev = crate::audit::AuditEvent::new(None, "chain.link");

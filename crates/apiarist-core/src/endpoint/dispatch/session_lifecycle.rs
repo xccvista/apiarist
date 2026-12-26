@@ -126,10 +126,7 @@ pub(super) async fn dispatch_session_lifecycle(
 
         "session/fork" => {
             // D3：分叉会话——消息前缀复制进新会话（与 /fork 命令同一实现）。
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
             let upto = params.get("uptoRevision").and_then(|v| v.as_i64());
             match app.store.get_session(sid) {
                 Ok(Some(sess)) => match execute_fork(app, &sess, upto) {
@@ -189,10 +186,7 @@ pub(super) async fn dispatch_session_lifecycle(
         }
 
         "session/upgrade_industry" => {
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
             let sess = match app.store.get_session(sid) {
                 Ok(Some(s)) => s,
                 Ok(None) => return error_frame(id, &format!("会话不存在: {sid}")),
@@ -258,10 +252,7 @@ pub(super) async fn dispatch_session_lifecycle(
 
         "session/rewind" => {
             // D3：按 revision 回滚——删消息后缀 + 还原被覆盖文件（与 /rewind 同一实现）。
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
             let Some(revision) = params.get("revision").and_then(|v| v.as_i64()) else {
                 return error_frame(id, "缺少 revision");
             };

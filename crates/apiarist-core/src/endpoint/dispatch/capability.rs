@@ -31,8 +31,8 @@ pub(super) async fn dispatch_capability_1(
         }
 
         "capability/get" => {
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let cap_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = param_str(params, "kind");
+            let cap_id = param_str(params, "id");
             let activate = params
                 .get("activate")
                 .and_then(|v| v.as_bool())
@@ -80,9 +80,9 @@ pub(super) async fn dispatch_capability_1(
         }
 
         "capability/update" => {
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let cap_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = param_str(params, "kind");
+            let cap_id = param_str(params, "id");
+            let name = param_str(params, "name");
             let version = params.get("version").and_then(|v| v.as_str());
             let description = params.get("description").and_then(|v| v.as_str());
             let scope = params
@@ -132,9 +132,9 @@ pub(super) async fn dispatch_capability_1(
         }
 
         "capability/register" => {
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let cap_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = param_str(params, "kind");
+            let cap_id = param_str(params, "id");
+            let name = param_str(params, "name");
             let version = params.get("version").and_then(|v| v.as_str());
             let description = params.get("description").and_then(|v| v.as_str());
             let scope = params
@@ -184,8 +184,8 @@ pub(super) async fn dispatch_capability_1(
         }
 
         "capability/enable" => {
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            let cap_id = params.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = param_str(params, "kind");
+            let cap_id = param_str(params, "id");
             let enabled = params
                 .get("enabled")
                 .and_then(|v| v.as_bool())

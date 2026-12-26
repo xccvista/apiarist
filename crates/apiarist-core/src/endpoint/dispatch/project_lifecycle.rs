@@ -24,10 +24,7 @@ pub(super) async fn dispatch_project_lifecycle(
         },
 
         "project/scaffold" => {
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let pid = param_str(params, "projectId");
             match app.store.get_project(pid) {
                 Ok(Some(row)) => {
                     let Some(root_dir) = row
@@ -65,7 +62,7 @@ pub(super) async fn dispatch_project_lifecycle(
         }
 
         "project/create" => {
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let name = param_str(params, "name");
             let Some(root_dir) = params
                 .get("rootDir")
                 .and_then(|v| v.as_str())
@@ -118,10 +115,7 @@ pub(super) async fn dispatch_project_lifecycle(
         }
 
         "project/rebind-dir" => {
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let pid = param_str(params, "projectId");
             let root_dir = params
                 .get("rootDir")
                 .and_then(|v| v.as_str())
@@ -172,11 +166,8 @@ pub(super) async fn dispatch_project_lifecycle(
         }
 
         "project/rename" => {
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let pid = param_str(params, "projectId");
+            let name = param_str(params, "name");
             match app.store.rename_project(pid, name) {
                 Ok(_) => result_frame(id, json!({ "ok": true })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -185,10 +176,7 @@ pub(super) async fn dispatch_project_lifecycle(
 
         "project/archive" => {
             // 破坏性动作走「申请 → 批准 → 执行」：此处只登记，不归档。
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let pid = param_str(params, "projectId");
             match crate::approval::request_project_archive(&app.store, pid) {
                 Ok(item) => result_frame(id, json!({ "ok": true, "pending": true, "item": item })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -196,10 +184,7 @@ pub(super) async fn dispatch_project_lifecycle(
         }
 
         "project/delete" => {
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let pid = param_str(params, "projectId");
             match app.store.delete_project(pid) {
                 Ok(_) => {
                     // 删除当前选择的项目后回落到默认项目。

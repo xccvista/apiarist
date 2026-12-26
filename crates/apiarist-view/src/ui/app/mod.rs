@@ -49,6 +49,7 @@ pub(crate) mod inspector_changes_page;
 pub(crate) mod inspector_data;
 pub(crate) mod inspector_grants_page;
 pub(crate) mod inspector_render;
+pub(crate) mod inspector_widgets;
 pub(crate) mod intake;
 pub(crate) mod kernel_lifecycle;
 pub(crate) mod kn_confirm;

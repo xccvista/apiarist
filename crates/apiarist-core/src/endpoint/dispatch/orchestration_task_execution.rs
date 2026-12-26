@@ -17,7 +17,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
 ) -> String {
     match method {
         "orchestration/task/heartbeat" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             let task = match app.store.get_task(tid) {
                 Ok(Some(t)) => t,
                 Ok(None) => return error_frame(id, &format!("任务不存在: {tid}")),
@@ -35,7 +35,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
             }
         }
         "orchestration/task/await" | "orchestration/task/resume" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             let task = match app.store.get_task(tid) {
                 Ok(Some(t)) => t,
                 Ok(None) => return error_frame(id, &format!("任务不存在: {tid}")),
@@ -92,7 +92,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
         }
 
         "orchestration/task/claim" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             let claim = params.get("claim").cloned().unwrap_or(Value::Null);
             let evidence = params.get("evidence").cloned().unwrap_or_else(|| json!([]));
             match app.store.submit_claim(tid, &claim, &evidence) {
@@ -119,7 +119,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
         }
 
         "orchestration/task/artifact" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             let artifact = params.get("artifact").cloned().unwrap_or(Value::Null);
             if artifact.is_null() {
                 return error_frame(id, "缺少 artifact");
@@ -157,7 +157,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
         }
 
         "orchestration/task/cancel" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             match app.store.finish_task(tid, "cancelled", None) {
                 Ok(true) => {
                     if let Ok(Some(t)) = app.store.get_task(tid) {
@@ -182,7 +182,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
         }
 
         "orchestration/task/retry" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             match app.store.retry_task(tid) {
                 Ok(true) => {
                     if let Ok(Some(t)) = app.store.get_task(tid) {
@@ -212,7 +212,7 @@ pub(super) async fn dispatch_orchestration_task_execution(
         // max_tasks 上限）全部收口在 Store::answer_human_task；这里只解析入参、
         // 补记 dag.derived 审计事件（payload 契约见 HumanAnswerOutcome::payload）。
         "orchestration/task/answer" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
             let choices: Vec<String> = params
                 .get("choices")
                 .and_then(|v| v.as_array())

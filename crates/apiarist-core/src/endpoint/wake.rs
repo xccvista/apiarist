@@ -16,6 +16,7 @@
 
 use super::{emit_domain_change, run_active, run_prompt, App};
 use crate::logging::LogErr;
+use crate::orchestrator::status_zh;
 use crate::settings::AUTO_WAKE_KEY;
 use crate::state::{ScopeRow, TaskEventInput, WakeRow};
 use crate::sync_ext::MutexExt;
@@ -174,15 +175,4 @@ fn wake_text(app: &App, scope: &ScopeRow) -> String {
     }
     text.push_str("\n请查看结果并决定下一步；需要完整明细时用 orch_status 查询。");
     text
-}
-
-/// 与 orchestrator/notify.rs::status_zh 同口径（那边是拉模式通知，跨模块私有，此处镜像）。
-fn status_zh(status: &str) -> &'static str {
-    match status {
-        "verified" => "已验证",
-        "failed" => "已失败",
-        "cancelled" => "已取消",
-        "skipped" => "已跳过",
-        _ => "其它",
-    }
 }

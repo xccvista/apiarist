@@ -58,12 +58,4 @@ pub(crate) fn project_pill(
         .into_any()
 }
 
-pub(crate) fn dot(color: u32) -> AnyElement {
-    div()
-        .w(px(7.))
-        .h(px(7.))
-        .rounded_full()
-        .bg(rgb(color))
-        .flex_shrink_0()
-        .into_any()
-}
+pub(crate) use crate::ui::helpers_view::dot_color as dot;

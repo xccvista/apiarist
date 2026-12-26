@@ -17,8 +17,8 @@ pub(super) async fn dispatch_orchestration_status(
 ) -> String {
     match method {
         "orchestration/task/verdict" => {
-            let tid = params.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
-            let verdict = params.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
+            let tid = param_str(params, "taskId");
+            let verdict = param_str(params, "verdict");
             if !matches!(verdict, "verified" | "failed") {
                 return error_frame(id, "verdict 取值：verified | failed");
             }
@@ -168,7 +168,7 @@ pub(super) async fn dispatch_orchestration_status(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = param_str(params, "kind");
             match crate::chaos::apply(&app.store, &pid, kind) {
                 Ok(n) => {
                     let now = chrono::Utc::now().timestamp_millis();

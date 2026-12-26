@@ -53,12 +53,7 @@ pub(crate) fn archive_before_overwrite(
     }))
 }
 
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(bytes);
-    format!("{:x}", h.finalize())
-}
+pub(crate) use crate::audit::sha256_hex;
 
 pub(crate) fn short_hash(hex: &str) -> &str {
     hex.get(..12).unwrap_or(hex)

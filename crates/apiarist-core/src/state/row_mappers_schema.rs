@@ -139,14 +139,7 @@ pub(crate) fn capability_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Cap
         updated_at: r.get(15)?,
     })
 }
-pub(crate) fn is_slug(id: &str) -> bool {
-    let mut chars = id.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
-        _ => return false,
-    }
-    chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
-}
+pub(crate) use crate::capability::is_slug;
 pub(crate) fn schedule_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduleRow> {
     Ok(ScheduleRow {
         id: r.get(0)?,

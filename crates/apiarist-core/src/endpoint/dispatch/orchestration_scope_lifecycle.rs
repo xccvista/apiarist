@@ -16,7 +16,7 @@ fn single_spec(params: &Value) -> anyhow::Result<Vec<crate::orchestrator::task_s
     // description（v26 起执行与核对共用的任务定义）必须能透传：派发面只给标题的话，
     // worker 与语义核对都拿不到验收口径。trim / 空串口径与 task_spec 共用 opt_str。
     let opt = |key: &str| crate::orchestrator::task_spec::opt_str(params.get(key));
-    let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let title = param_str(params, "title");
     let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("llm");
 
     let mut item = serde_json::Map::new();
@@ -58,7 +58,7 @@ pub(super) async fn dispatch_orchestration_scope_lifecycle(
         | "orchestration/scope/resume"
         | "orchestration/scope/stop"
         | "orchestration/scope/delete" => {
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
             let scope = match app.store.get_scope(scope_id) {
                 Ok(Some(s)) => s,
                 Ok(None) => return error_frame(id, &format!("编排不存在: {scope_id}")),
@@ -130,7 +130,7 @@ pub(super) async fn dispatch_orchestration_scope_lifecycle(
             result_frame(id, json!({ "ok": true, "status": status }))
         }
         "orchestration/scope/takeover" | "orchestration/scope/release" => {
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
             let scope = match app.store.get_scope(scope_id) {
                 Ok(Some(s)) => s,
                 Ok(None) => return error_frame(id, &format!("编排不存在: {scope_id}")),
@@ -196,7 +196,7 @@ pub(super) async fn dispatch_orchestration_scope_lifecycle(
         }
 
         "orchestration/task/create" => {
-            let scope_id = params.get("scopeId").and_then(|v| v.as_str()).unwrap_or("");
+            let scope_id = param_str(params, "scopeId");
             let model = params.get("model").and_then(|v| v.as_str());
             // 角色绑定键（D5）：与 model 同为参数级透传，落库后由 resolve_for 消费。
             let role = params.get("role").and_then(|v| v.as_str());

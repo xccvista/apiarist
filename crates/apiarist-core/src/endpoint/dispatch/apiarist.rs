@@ -18,14 +18,8 @@ pub(super) async fn dispatch_apiarist_1(
             Err(e) => error_frame(id, &e.to_string()),
         },
         "_apiarist/session/project" => {
-            let sid = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let pid = params
-                .get("projectId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sid = param_str(params, "sessionId");
+            let pid = param_str(params, "projectId");
             let pid = match resolve_project(app, Some(pid)) {
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
@@ -55,11 +49,7 @@ pub(super) async fn dispatch_apiarist_1(
                 .and_then(|v| v.as_str())
                 .unwrap_or(&endpoint_id)
                 .to_string();
-            let base_url = params
-                .get("baseUrl")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
+            let base_url = param_str(params, "baseUrl").to_string();
             let api_key = params
                 .get("apiKey")
                 .and_then(|v| v.as_str())

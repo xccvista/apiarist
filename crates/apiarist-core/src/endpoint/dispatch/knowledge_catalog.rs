@@ -29,7 +29,7 @@ pub(super) async fn dispatch_knowledge_catalog(
                 Ok(p) => p,
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let name = param_str(params, "name");
             match app.store.create_spec(&pid, name) {
                 Ok(spec) => {
                     let mut ev = crate::audit::AuditEvent::new(None, "knowledge.spec.create");
@@ -57,16 +57,16 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/source/create" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
             // 项目归属以需求为准，避免客户端传错项目串数据（G2）。
             let pid = match app.store.get_spec(spec_id) {
                 Ok(Some(spec)) => spec.project_id,
                 Ok(None) => return error_frame(id, &format!("需求不存在: {spec_id}")),
                 Err(e) => return error_frame(id, &e.to_string()),
             };
-            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let name = param_str(params, "name");
             let path = params.get("path").and_then(|v| v.as_str());
-            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            let body = param_str(params, "body");
             match crate::knowledge::create_source(&app.store, &pid, spec_id, name, path, body) {
                 Ok(source) => result_frame(id, json!({ "source": source })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -74,11 +74,8 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/source/update" => {
-            let sid = params
-                .get("sourceId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            let sid = param_str(params, "sourceId");
+            let body = param_str(params, "body");
             // 编辑者用于写意图仲裁：视图传当前会话，CLI / 其他调用方回退到 user。
             let editor = params
                 .get("sessionId")
@@ -92,7 +89,7 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/source/list" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
             match app.store.list_kn_sources(spec_id) {
                 Ok(sources) => result_frame(id, json!({ "specId": spec_id, "sources": sources })),
                 Err(e) => error_frame(id, &e.to_string()),
@@ -100,7 +97,7 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/snapshot/lock" => {
-            let spec_id = params.get("specId").and_then(|v| v.as_str()).unwrap_or("");
+            let spec_id = param_str(params, "specId");
             let spec = match app.store.get_spec(spec_id) {
                 Ok(Some(s)) => s,
                 Ok(None) => return error_frame(id, &format!("需求不存在: {spec_id}")),
@@ -129,10 +126,7 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/snapshot/revoke" => {
-            let snapshot_id = params
-                .get("snapshotId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let snapshot_id = param_str(params, "snapshotId");
             let note = params.get("note").and_then(|v| v.as_str());
             match crate::knowledge::revoke(&app.store, snapshot_id, note) {
                 Ok(snapshot) => result_frame(id, json!({ "snapshot": snapshot })),
@@ -177,10 +171,7 @@ pub(super) async fn dispatch_knowledge_catalog(
         }
 
         "knowledge/snapshot/get" => {
-            let snapshot_id = params
-                .get("snapshotId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let snapshot_id = param_str(params, "snapshotId");
             match (
                 app.store.get_kn_snapshot(snapshot_id),
                 app.store.list_kn_snapshot_docs(snapshot_id),
