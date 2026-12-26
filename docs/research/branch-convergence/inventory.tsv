@@ -1,0 +1,77 @@
+group	branch	tip	disposition	evidence
+基线	main	5d334cf17	主线基线；dev 由 main 5d334cf 起步	
+目标	dev	5d334cf17	收敛目标分支（从 main 新建）	
+真实合入	agent/V2-03-page-tabs	d5164a5fa	直接合并进 dev（含批1-4 页面栏/文件页只读渲染）	V2-03 批1-4；35 文件 +1703
+真实合入	agent/nano-simplify	51c0eb756	直接合并进 dev（解决 grep.rs 冲突）	重构+报告 44 文件
+已并入 main	agent/tool-fix	5d334cf17	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	agent/verify-fix-guard	630d9126b	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	agent/verify-gate	835b58a32	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	apiarist/wt-22	a6277ed4f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	apiarist/wt-23	41d650be7	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	apiarist/wt-24	04817a816	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	apiarist/wt-25	41cda1f58	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	codex/docs-baseline	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K00	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K01	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K02	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K03	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K04	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K05	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K06	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K07	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K08	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/K09	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/O21-intake	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/O21-native	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-01-02-baseline	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-01-readonly-intake	2dde013fb	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-01-registration	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-09-inbox	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-09-live	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-09-native	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/V2-09-reshape	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/kn-tree-docs	8a955e56f	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/ui-design-v2	097372582	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+已并入 main	refactor/windows-native	cee496356	已包含（main 祖先，dev 由 main 起步）	git merge-base --is-ancestor 成立
+V2-03 簇	apiarist/wt-1	4f3079e4f	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-10	5655407db	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-11	18a71c58f	随 agent/V2-03-page-tabs 合入（其祖先）	git merge-base --is-ancestor <b> agent/V2-03-page-tabs 成立
+V2-03 簇	apiarist/wt-12	70e14715b	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-13	3c8b0c1ef	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-2	bbace8884	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-3	65dd61b23	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-4	a90a601b1	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-5	6b960fdd6	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-6	28d6f5b04	随 agent/V2-03-page-tabs 合入（其祖先）	git merge-base --is-ancestor <b> agent/V2-03-page-tabs 成立
+V2-03 簇	apiarist/wt-7	51956a0db	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+V2-03 簇	apiarist/wt-8	28d6f5b04	随 agent/V2-03-page-tabs 合入（其祖先）	git merge-base --is-ancestor <b> agent/V2-03-page-tabs 成立
+V2-03 簇	apiarist/wt-9	dec9b7eb9	被 agent/V2-03-page-tabs 最终版取代；-s ours 记录收敛	中间批次文件为旧版；不进 dev 工作树
+补丁等价	apiarist/wt-32	4e26c9a5a	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-33	8b98e3f7f	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-34	5ac144381	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-35	6688c0e57	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-36	ae2bcb908	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-37	41e531002	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-38	a064dfbf1	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-39	84a136a65	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-40	502a9d07e	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-41	bc383c3fe	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-42	ef902f1d9	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-43	0619a50e9	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-44	209f74048	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-45	9fe5af218	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+补丁等价	apiarist/wt-46	360bd5a4b	git cherry main 全为 -（已 cherry-pick 入 main）；-s ours 记录收敛	补丁等价，不改 dev 树
+旧修复被取代	apiarist/wt-19	6d54bd145	main 1ff6db5 已含等价修复（dispatch.rs 逐字节一致）；-s ours 记录收敛	交付报告 delivery-report.md 留分支
+旧修复被取代	apiarist/wt-20	1113398e0	main a6277ed 后续版本取代（task_verify.rs 主分支更新）；-s ours 记录收敛	交付报告 delivery-report.md 留分支
+旧测试被取代	apiarist/wt-21	5f7256ba2	main 同名测试文件已为超集（分支独有测试函数 0）；-s ours 记录收敛	task_verify_epoch.rs
+旧测试被取代	apiarist/wt-26	a0f939c2c	main 同名测试文件已为超集（分支独有测试函数 0）；-s ours 记录收敛	receipt.rs
+测试探针	apiarist/wt-14	25653e6bf	测试探针产物（sandbox_probe/*）；-s ours 记录收敛	仅测试产物且含本机路径，不进 dev 工作树
+测试探针	apiarist/wt-15	bb772c1b0	测试探针产物（sandbox_probe/*）；-s ours 记录收敛	仅测试产物且含本机路径，不进 dev 工作树
+测试探针	apiarist/wt-16	eb179cbdc	测试探针产物（sandbox_probe/*）；-s ours 记录收敛	仅测试产物且含本机路径，不进 dev 工作树
+测试探针	apiarist/wt-17	d01e6115b	测试探针产物（sandbox_probe/*）；-s ours 记录收敛	仅测试产物且含本机路径，不进 dev 工作树
+测试探针	apiarist/wt-18	8e3233f5c	测试探针产物（sandbox_probe/*）；-s ours 记录收敛	仅测试产物且含本机路径，不进 dev 工作树
+测试探针	apiarist/wt-27	da036bbae	复核说明测试文档（docs/review-probe/*）；-s ours 记录收敛	测试用途虚拟文档，不进 dev 工作树
+测试探针	apiarist/wt-28	53ae15a1f	复核说明测试文档（docs/review-probe/*）；-s ours 记录收敛	测试用途虚拟文档，不进 dev 工作树
+测试探针	apiarist/wt-29	066d43d18	复核说明测试文档（docs/review-probe/*）；-s ours 记录收敛	测试用途虚拟文档，不进 dev 工作树
+测试探针	apiarist/wt-30	d2fd60ef2	复核说明测试文档（docs/review-probe/*）；-s ours 记录收敛	测试用途虚拟文档，不进 dev 工作树
+测试探针	apiarist/wt-31	b3a28d8c9	复核说明测试文档（docs/review-probe/*）；-s ours 记录收敛	测试用途虚拟文档，不进 dev 工作树
